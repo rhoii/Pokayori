@@ -1,56 +1,42 @@
-# Pokayori — Autonomous Agentic IDE Prompt Loop Kit
+# Pokayori
 
-This kit instructs your agentic IDE to autonomously build **Pokayori** (*Movies, Anime, Manga & Manhwa under one cozy roof*) **phase by phase**, running a strict **bug-hunt, edge-case, and build audit** after every single phase before moving on.
+A personal Next.js app for discovering, tracking, watching, and reading **Movies, TV Series, Anime, Manga, and Manhwa** under one warm roof.
 
-> **Scope Note:** Community/social lounges are intentionally excluded from v1 per project scope.
+## Features
 
----
+- **Editorial Discovery**: Home showcase, **Top 10** charts (`Today` / `Week` / `Month` across formats), drag-to-scroll shelves, and mood-based curation.
+- **Unified Explore**: Live search and filtering across AniList (Anime, Manga, Manhwa) and TMDB (Movies, TV Series) with format, mood, status, and sort controls.
+- **Story Hub & Seasons**: Dedicated hub for each title with prequel/sequel navigation, collapsed side-story/special drawers, cross-media bridges (anime ↔ manga/manhwa), and personal shelf tracking.
+- **Custom Player & Reader**: HLS/video playback with quality, playback speed, customizable subtitles, **Skip Opening / Skip Outro** controls and timeline highlights, local media playback, and a chapter reader.
+- **Themes**: Switchable Dark, Sepia, and Light themes.
 
-## Quick Start
+## Tech Stack
 
-1. **Extract** this zip into a new, empty project folder (for example, `pokayori/`).
-2. **Open** that folder in your agentic IDE.
-3. *(Optional)* If you have a free TMDB API key for live movie data, create `.env.local` with:
-   ```env
-   TMDB_API_KEY=your_tmdb_key_here
+- **Framework**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS
+- **Data & Persistence**: AniList GraphQL API, TMDB API, SQLite (`node:sqlite`), `localStorage` shelf state
+- **Testing & Tooling**: Vitest, Testing Library, ESLint
+
+## Getting Started
+
+1. Install dependencies:
+   ```bash
+   npm install
    ```
-   > **No API key required to start:** AniList works with no key, and Pokayori includes a rich curated fallback dataset + cross-media bridge mappings so the app works 100% out-of-the-box even offline or without keys.
-4. **Paste the Starting Prompt** (provided in chat, or copy it from `START_PROMPT.md`) into your IDE agent and let it run while you are away.
+2. *(Optional)* Create `.env.local` in the project root to enable live TMDB Movies & TV Series search:
+   ```env
+   TMDB_API_KEY=your_tmdb_api_key
+   ```
+3. Start the development server:
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000) in your browser.
 
----
+## Scripts
 
-## What's Inside
-
-| File | Purpose |
-| :--- | :--- |
-| `START_PROMPT.md` | Copy-paste starting prompt to launch the autonomous loop |
-| `MASTER_LOOP.md` | Rules, loop controller, retry policy, and anti-shortcut guardrails |
-| `BRAND_AND_SPEC.md` | Pokayori brand identity, cozy design tokens, architecture & non-goals |
-| `AUDIT_CHECKLIST.md` | Mandatory QA, bug-hunt, and edge-case checklist run after every phase |
-| `STATE.json` | Live progress tracker updated automatically by the agent |
-| `phases/phase-01` .. `phase-06` | Self-contained build instructions for each phase |
-
----
-
-## Monitoring Progress When You Return
-
-- Check `STATE.json` to see which phases are `passed`.
-- Open `audits/phase-01-audit.md` through `audits/phase-06-audit.md` to inspect what the agent tested, what bugs it caught, and how it fixed them.
-- Run `npm run dev` to explore **Pokayori** in your browser.
-
-## Online episode API
-
-Pokayori can use a configured online episode API while continuing to run on localhost
-with the existing Next.js backend. Set ONLINE_ANIME_API_URL in .env.local to an
-HTTPS endpoint you are authorized to use. The application requests that endpoint
-with title, year, episode, alternative title (when available), and MAL ID (when
-available).
-
-Example response format (illustrative URLs only):
-
-    {"options":[{"url":"https://media.example/episode-2.m3u8","hls":true,"label":"720p","tracks":[{"src":"https://media.example/en.vtt","label":"English"}]}]}
-
-Direct HTTPS MP4, WebM, M4V and HLS are supported. The remote media server must
-permit browser playback and cross-origin HLS requests. No separate app or download
-is needed. Automatic mode includes this source. No API is bundled or assumed to
-be available. Empty results and upstream errors are reported separately.
+- `npm run dev` — Start development server
+- `npm run build` — Build for production
+- `npm run start` — Start production server
+- `npm run typecheck` — Run TypeScript type checking (`tsc --noEmit`)
+- `npm run lint` — Run ESLint
+- `npm test` — Run Vitest test suite
