@@ -1,0 +1,65 @@
+import type { StoryItem } from '@/types/story';
+
+const curated = new Map<string, number>([
+  ['frieren-anime',52991], ['solo-leveling-anime',52299], ['tower-of-god-anime',40221],
+  ['laid-back-camp-anime',34798], ['mushishi-anime',457], ['apothecary-diaries-anime',54492],
+  ['spirited-away-movie',129], ['parasite-movie',496243], ['oldboy-movie',670],
+  ['past-lives-movie',666277], ['a-silent-voice-movie',378064], ['look-back-movie',1244492],
+]);
+
+const curatedAnilist = new Map<string, number>([
+  ['frieren-anime',154587], ['solo-leveling-anime',151807], ['tower-of-god-anime',115230],
+  ['laid-back-camp-anime',98444], ['mushishi-anime',457], ['apothecary-diaries-anime',161645],
+]);
+
+export function anilistId(story: Pick<StoryItem,'id'|'mediaType'>) {
+  if (story.mediaType !== 'anime') return null;
+  const id = story.id.startsWith('anilist-anime-') ? Number(story.id.slice('anilist-anime-'.length)) : curatedAnilist.get(story.id);
+  return id && Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function providerId(story: Pick<StoryItem,'id'|'mediaType'|'malId'>) {
+  const prefix = story.mediaType === 'anime' ? 'jikan-anime-' : 'tmdb-' + story.mediaType + '-';
+  const id = story.id.startsWith(prefix) ? Number(story.id.slice(prefix.length)) :
+    curated.get(story.id) ?? (story.mediaType === 'anime' ? story.malId : undefined);
+  return id && Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function embedUrl(type:string, id:number, season:number, episode:number, dub:boolean, alternate:boolean, seconds:number) {
+  const path = type === 'movie' ? 'movie/' + id : type === 'tv' ? 'tv/' + id + '/' + season + '/' + episode :
+    'anime/' + id + '/' + episode + (dub ? '/dub' : '/sub');
+  if (alternate && type !== 'anime') return 'https://vidsrc.sh/embed/' + path;
+  return 'https://vidlink.pro/' + path + '?autoplay=false&fallback=true&startAt=' + seconds;
+}
+
+export function justPlayUrl(mal:number, episode:number, dub:boolean, pahe:boolean) {
+  const params = new URLSearchParams({
+    mal:String(mal), ep:String(episode), lang:dub && !pahe ? 'dub':'sub', autoplay:'0'
+  });
+  if (pahe) params.set('provider','pahe');
+  return 'https://justplay.boo/embed/?'+params;
+}
+
+export function bingeApiUrl(type:string, id:number, season:number, episode:number) {
+  const path = type === 'movie' ? 'movie/' + id : 'tv/' + id + '/' + season + '/' + episode;
+  return 'https://bingeapi.st/embed/' + path + '?autoplay=0';
+}
+
+export function vidNestUrl(anilist:number, episode:number, dub:boolean) {
+  return 'https://vidnest.fun/anime/' + anilist + '/' + episode + '/' + (dub ? 'dub' : 'sub');
+}
+
+export function megaPlayUrl(episode:number, dub:boolean, mal?:number|null, ani?:number|null) {
+  const lang = dub ? 'dub' : 'sub';
+  if (mal) return 'https://megaplay.buzz/stream/mal/' + mal + '/' + episode + '/' + lang;
+  if (ani) return 'https://megaplay.buzz/stream/ani/' + ani + '/' + episode + '/' + lang;
+  return '';
+}
+
+export function aniXoUrl(anilist:number, episode:number, dub:boolean) {
+  return 'https://anixo.buzz/embed/ani/' + anilist + '/' + episode + '/' + (dub ? 'dub' : 'sub');
+}
+
+export function megaVidUrl(mal:number, episode:number, dub:boolean) {
+  return 'https://megavid.buzz/mal/' + mal + '/' + episode + '/' + (dub ? 'dub' : 'sub') + '?autoplay=false';
+}

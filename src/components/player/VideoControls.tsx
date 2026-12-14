@@ -1,0 +1,854 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Maximize,
+  Minimize,
+  Music,
+  Pause,
+  PictureInPicture2,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Server,
+  Settings,
+  SkipForward,
+  Subtitles,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+
+export interface QualityLevel {
+  index: number;
+  label: string;
+}
+
+export interface SubtitleTrackOption {
+  src: string;
+  label: string;
+}
+
+export interface StreamOption {
+  label: string;
+}
+
+interface VideoControlsProps {
+  srcKey?: string;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  levels: QualityLevel[];
+  getLevels?: () => QualityLevel[];
+  quality: number;
+  onQualityChange: (level: number) => void;
+  speed: number;
+  onSpeedChange: (speed: number) => void;
+  tracks: SubtitleTrackOption[];
+  options?: StreamOption[];
+  selectedOption?: number;
+  onSelectOption?: (index: number) => void;
+  autoNext?: boolean;
+  onAutoNextChange?: (auto: boolean) => void;
+  intro?: { start: number; end: number } | null;
+  outro?: { start: number; end: number } | null;
+}
+
+type ActiveMenu = 'none' | 'settings' | 'subtitles' | 'quality' | 'servers';
+
+interface SubStyle {
+  position: number; // % from bottom (2..40)
+  size: number; // px (12..40)
+  bold: boolean;
+  bgOpacity: number; // % (0..100)
+}
+
+const DEFAULT_SUB_STYLE: SubStyle = {
+  position: 10,
+  size: 18,
+  bold: false,
+  bgOpacity: 50,
+};
+
+function loadSubStyle(): SubStyle {
+  try {
+    const raw = localStorage.getItem('pokayori:player:subStyle');
+    if (!raw) return DEFAULT_SUB_STYLE;
+    const parsed = JSON.parse(raw) as Partial<SubStyle> & { size?: unknown; bg?: unknown };
+    const pos = Number(parsed.position);
+    const legacySizes: Record<string, number> = { sm: 14, md: 18, lg: 24, xl: 30 };
+    const rawSize = typeof parsed.size === 'string' ? legacySizes[parsed.size] : Number(parsed.size);
+    const legacyBg: Record<string, number> = { transparent: 0, soft: 50, dark: 80 };
+    const rawBg = parsed.bgOpacity !== undefined ? Number(parsed.bgOpacity) : typeof parsed.bg === 'string' ? legacyBg[parsed.bg] : NaN;
+    return {
+      position: Number.isFinite(pos) ? Math.max(2, Math.min(40, Math.round(pos))) : DEFAULT_SUB_STYLE.position,
+      size: Number.isFinite(rawSize) ? Math.max(12, Math.min(40, Math.round(rawSize))) : DEFAULT_SUB_STYLE.size,
+      bold: typeof parsed.bold === 'boolean' ? parsed.bold : DEFAULT_SUB_STYLE.bold,
+      bgOpacity: Number.isFinite(rawBg) ? Math.max(0, Math.min(100, Math.round(rawBg))) : DEFAULT_SUB_STYLE.bgOpacity,
+    };
+  } catch {
+    return DEFAULT_SUB_STYLE;
+  }
+}
+
+function formatTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.floor(sec);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+export function VideoControls({
+  srcKey,
+  videoRef,
+  containerRef,
+  levels,
+  getLevels,
+  quality,
+  onQualityChange,
+  speed,
+  onSpeedChange,
+  tracks,
+  options = [],
+  selectedOption = 0,
+  onSelectOption,
+  autoNext,
+  onAutoNextChange,
+  intro,
+  outro,
+}: VideoControlsProps) {
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [activeTrack, setActiveTrack] = useState(0);
+  const [cueText, setCueText] = useState<string[]>([]);
+  const [subStyle, setSubStyle] = useState<SubStyle>(loadSubStyle);
+  const [menu, setMenu] = useState<ActiveMenu>('none');
+  const [fullscreen, setFullscreen] = useState(false);
+  const [idle, setIdle] = useState(false);
+  const [skipStep, setSkipStep] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('pokayori:player:skipStep'));
+      return [5, 10, 15, 30].includes(saved) ? saved : 10;
+    } catch {
+      return 10;
+    }
+  });
+  const [autoSkip, setAutoSkip] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('pokayori:player:autoSkip') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const autoSkippedRef = useRef<{ key?: string; intro: boolean; outro: boolean }>({
+    key: srcKey,
+    intro: false,
+    outro: false,
+  });
+
+  useEffect(() => {
+    autoSkippedRef.current = { key: srcKey, intro: false, outro: false };
+  }, [srcKey]);
+
+  useEffect(() => {
+    setActiveTrack(tracks.length ? 0 : -1);
+    setCueText([]);
+  }, [tracks]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v?.textTracks) return;
+    const list = v.textTracks;
+    const syncCues = () => {
+      if (activeTrack < 0 || activeTrack >= list.length) {
+        setCueText([]);
+        return;
+      }
+      const track = list[activeTrack];
+      // Keep native rendering hidden so our custom positioned/styled overlay renders instead.
+      if (track.mode !== 'hidden') track.mode = 'hidden';
+      const cues = track.activeCues;
+      if (!cues || !cues.length) {
+        setCueText([]);
+        return;
+      }
+      const lines: string[] = [];
+      for (let i = 0; i < cues.length; i += 1) {
+        const text = (cues[i] as VTTCue).text;
+        if (text) lines.push(text.replace(/<[^>]+>/g, ''));
+      }
+      setCueText(lines);
+    };
+
+    for (let i = 0; i < list.length; i += 1) {
+      list[i].mode = i === activeTrack ? 'hidden' : 'disabled';
+    }
+    syncCues();
+    const active = activeTrack >= 0 && activeTrack < list.length ? list[activeTrack] : null;
+    active?.addEventListener('cuechange', syncCues);
+    v.addEventListener('timeupdate', syncCues);
+    return () => {
+      active?.removeEventListener('cuechange', syncCues);
+      v.removeEventListener('timeupdate', syncCues);
+    };
+  }, [videoRef, activeTrack, tracks, srcKey]);
+
+  const updateSubStyle = (patch: Partial<SubStyle>) => {
+    setSubStyle((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem('pokayori:player:subStyle', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    setPlaying(!v.paused && !v.ended);
+    setCurrentTime(v.currentTime || 0);
+    setDuration(Number.isFinite(v.duration) ? v.duration : 0);
+    setMuted(v.muted);
+    setVolume(v.volume);
+    const syncPlay = () => setPlaying(!v.paused && !v.ended);
+    const syncTime = () => {
+      setCurrentTime(v.currentTime || 0);
+      setDuration(Number.isFinite(v.duration) ? v.duration : 0);
+    };
+    const syncVol = () => {
+      setMuted(v.muted);
+      setVolume(v.volume);
+    };
+    v.addEventListener('play', syncPlay);
+    v.addEventListener('pause', syncPlay);
+    v.addEventListener('ended', syncPlay);
+    v.addEventListener('timeupdate', syncTime);
+    v.addEventListener('loadedmetadata', syncTime);
+    v.addEventListener('durationchange', syncTime);
+    v.addEventListener('volumechange', syncVol);
+    return () => {
+      v.removeEventListener('play', syncPlay);
+      v.removeEventListener('pause', syncPlay);
+      v.removeEventListener('ended', syncPlay);
+      v.removeEventListener('timeupdate', syncTime);
+      v.removeEventListener('loadedmetadata', syncTime);
+      v.removeEventListener('durationchange', syncTime);
+      v.removeEventListener('volumechange', syncVol);
+    };
+  }, [videoRef, srcKey]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wake = () => {
+      setIdle(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setIdle(true), 2500);
+    };
+    const sleep = () => {
+      clearTimeout(timer);
+      setIdle(true);
+    };
+    wake();
+    el.addEventListener('mousemove', wake);
+    el.addEventListener('pointerdown', wake);
+    el.addEventListener('mouseleave', sleep);
+    return () => {
+      clearTimeout(timer);
+      el.removeEventListener('mousemove', wake);
+      el.removeEventListener('pointerdown', wake);
+      el.removeEventListener('mouseleave', sleep);
+    };
+  }, [containerRef]);
+
+  const controlsHidden = playing && idle && menu === 'none';
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.style.cursor = controlsHidden ? 'none' : '';
+    return () => {
+      el.style.cursor = '';
+    };
+  }, [containerRef, controlsHidden]);
+
+  const togglePlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+  };
+
+  const seekBy = (delta: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    const max = Number.isFinite(v.duration) ? v.duration : (v.currentTime || 0) + Math.abs(delta);
+    v.currentTime = Math.max(0, Math.min(max, (v.currentTime || 0) + delta));
+  };
+
+  const skipTo = (targetSec: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    const max = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : targetSec;
+    v.currentTime = Math.max(0, Math.min(max, targetSec));
+  };
+
+  const inIntro = Boolean(intro && currentTime >= intro.start && currentTime < intro.end - 0.5);
+  const inOutro = Boolean(!inIntro && outro && currentTime >= outro.start && currentTime < outro.end - 0.5);
+
+  useEffect(() => {
+    if (!autoSkip || !playing) return;
+    if (inIntro && intro && !autoSkippedRef.current.intro) {
+      autoSkippedRef.current.intro = true;
+      skipTo(intro.end);
+    } else if (inOutro && outro && !autoSkippedRef.current.outro) {
+      autoSkippedRef.current.outro = true;
+      skipTo(outro.end);
+    }
+  });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        seekBy(-skipStep);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        seekBy(skipStep);
+      } else if ((e.key === ' ' || e.key.toLowerCase() === 'k') && target?.tagName !== 'BUTTON') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key.toLowerCase() === 'm') {
+        toggleMute();
+      } else if (e.key.toLowerCase() === 'f') {
+        toggleFullscreen();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const toggleMute = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = !v.muted;
+  };
+
+  const selectTrack = (idx: number) => {
+    setActiveTrack(idx);
+    if (idx < 0) setCueText([]);
+  };
+
+  const togglePiP = () => {
+    const v = videoRef.current;
+    if (!v || typeof document.exitPictureInPicture !== 'function') return;
+    if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
+    else if (typeof v.requestPictureInPicture === 'function') void v.requestPictureInPicture().catch(() => {});
+  };
+
+  const toggleFullscreen = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else if (typeof el.requestFullscreen === 'function') void el.requestFullscreen().catch(() => {});
+  };
+
+  const toggleMenu = (target: ActiveMenu) => setMenu((cur) => (cur === target ? 'none' : target));
+  const activeLevels = levels.length > 0 ? levels : (getLevels?.() ?? []);
+  const currentQualityLabel =
+    quality === -1 ? 'Auto' : (activeLevels.find((l) => l.index === quality)?.label ?? 'Auto');
+
+  useEffect(() => {
+    const onFs = () => setFullscreen(document.fullscreenElement === containerRef.current);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, [containerRef]);
+
+  return (
+    <>
+      {cueText.length > 0 && activeTrack >= 0 && (
+        <div
+          style={{ bottom: `${subStyle.position}%` }}
+          className="pointer-events-none absolute inset-x-4 z-10 flex flex-col items-center gap-1 text-center"
+        >
+          {cueText.map((line, i) => {
+            const isMusic = /[♪♫♬]|\b(?:music|singing|song|bgm|instrumental)\b/i.test(line);
+            const isSound = !isMusic && /^\s*[\[(].*[\])]\s*$/.test(line);
+            return (
+              <span
+                key={i}
+                style={{
+                  fontSize: `${(subStyle.size / 8.5).toFixed(2)}cqw`,
+                  backgroundColor: `rgba(0, 0, 0, ${subStyle.bgOpacity / 100})`,
+                }}
+                className={`inline-flex max-w-[90%] items-center gap-1.5 whitespace-pre-line rounded-md px-2.5 py-1 leading-snug text-white [text-shadow:0_2px_4px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,0.95)] ${
+                  subStyle.bold ? 'font-bold' : 'font-medium'
+                }`}
+              >
+                {isMusic && <Music className="h-[0.9em] w-[0.9em] shrink-0 text-accent" aria-hidden="true" />}
+                {isSound && <Volume2 className="h-[0.9em] w-[0.9em] shrink-0 text-zinc-300" aria-hidden="true" />}
+                <span>{line}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {(inIntro || inOutro) && (
+        <button
+          type="button"
+          onClick={() => skipTo(inIntro ? intro!.end : outro!.end)}
+          className="pointer-events-auto absolute bottom-16 right-4 z-30 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur transition-colors hover:border-accent hover:bg-accent hover:text-black"
+        >
+          <span>{inIntro ? 'Skip Opening' : 'Skip Outro'}</span>
+          <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+      <div
+        className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end bg-gradient-to-t from-black/95 via-black/55 to-transparent p-3 pt-12 text-white transition-opacity duration-300 ${
+          controlsHidden ? 'opacity-0' : 'opacity-100'
+        }`}
+      >
+      {menu !== 'none' && (
+        <div className="pointer-events-auto mb-2.5 ml-auto w-64 space-y-2.5 rounded-xl border border-white/15 bg-zinc-950/95 p-3 text-xs shadow-2xl backdrop-blur">
+          {menu === 'quality' && (
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Quality</p>
+              <div className="max-h-48 space-y-1 overflow-y-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onQualityChange(-1);
+                    setMenu('none');
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
+                    quality === -1 ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                  }`}
+                >
+                  <span>Auto</span>
+                  {quality === -1 && <span>✓</span>}
+                </button>
+                {activeLevels.map((lvl) => (
+                  <button
+                    key={lvl.index}
+                    type="button"
+                    onClick={() => {
+                      onQualityChange(lvl.index);
+                      setMenu('none');
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
+                      quality === lvl.index ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                    }`}
+                  >
+                    <span>{lvl.label}</span>
+                    {quality === lvl.index && <span>✓</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {menu === 'subtitles' && (
+            <div className="space-y-2.5">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Subtitles / CC</p>
+                <div className="max-h-32 space-y-1 overflow-y-auto">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      selectTrack(-1);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
+                      activeTrack === -1 ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                    }`}
+                  >
+                    <span>Off</span>
+                    {activeTrack === -1 && <span>✓</span>}
+                  </button>
+                  {tracks.map((track, idx) => (
+                    <button
+                      key={track.src}
+                      type="button"
+                      onClick={() => {
+                        selectTrack(idx);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
+                        activeTrack === idx ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="truncate">{track.label}</span>
+                      {activeTrack === idx && <span>✓</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-white/10 pt-2">
+                <label className="block space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <span>Position</span>
+                    <span className="tabular-nums text-zinc-200">{subStyle.position}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Subtitle position"
+                    min={2}
+                    max={40}
+                    step={1}
+                    value={subStyle.position}
+                    onChange={(e) => updateSubStyle({ position: +e.target.value })}
+                    className="h-1.5 w-full cursor-pointer accent-accent"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <span>Size</span>
+                    <span className="tabular-nums text-zinc-200">{subStyle.size}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Subtitle size"
+                    min={12}
+                    max={40}
+                    step={1}
+                    value={subStyle.size}
+                    onChange={(e) => updateSubStyle({ size: +e.target.value })}
+                    className="h-1.5 w-full cursor-pointer accent-accent"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <span>Background</span>
+                    <span className="tabular-nums text-zinc-200">{subStyle.bgOpacity}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Subtitle background"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={subStyle.bgOpacity}
+                    onChange={(e) => updateSubStyle({ bgOpacity: +e.target.value })}
+                    className="h-1.5 w-full cursor-pointer accent-accent"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between rounded-lg bg-zinc-800 px-2.5 py-1.5 text-white">
+                  <span>Bold</span>
+                  <input
+                    type="checkbox"
+                    aria-label="Bold subtitles"
+                    checked={subStyle.bold}
+                    onChange={(e) => updateSubStyle({ bold: e.target.checked })}
+                    className="accent-accent"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {menu === 'servers' && options.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Stream / Audio</p>
+              <div className="max-h-48 space-y-1 overflow-y-auto">
+                {options.map((opt, idx) => (
+                  <button
+                    key={opt.label + idx}
+                    type="button"
+                    onClick={() => {
+                      onSelectOption?.(idx);
+                      setMenu('none');
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
+                      selectedOption === idx ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                    }`}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    {selectedOption === idx && <span>✓</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {menu === 'settings' && (
+            <>
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Quality</span>
+                <select
+                  aria-label="Player quality"
+                  className="w-full rounded-lg bg-zinc-800 px-2 py-1.5 text-white"
+                  value={quality}
+                  onChange={(e) => onQualityChange(+e.target.value)}
+                >
+                  <option value={-1}>Auto</option>
+                  {activeLevels.map((lvl) => (
+                    <option key={lvl.index} value={lvl.index}>
+                      {lvl.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Playback speed</span>
+                <select
+                  aria-label="Player speed"
+                  className="w-full rounded-lg bg-zinc-800 px-2 py-1.5 text-white"
+                  value={speed}
+                  onChange={(e) => onSpeedChange(+e.target.value)}
+                >
+                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                    <option key={rate} value={rate}>
+                      {rate === 1 ? 'Normal (1x)' : `${rate}x`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Seek step</span>
+                <select
+                  aria-label="Seek step"
+                  className="w-full rounded-lg bg-zinc-800 px-2 py-1.5 text-white"
+                  value={skipStep}
+                  onChange={(e) => {
+                    const next = +e.target.value;
+                    setSkipStep(next);
+                    try {
+                      localStorage.setItem('pokayori:player:skipStep', String(next));
+                    } catch {}
+                  }}
+                >
+                  {[5, 10, 15, 30].map((sec) => (
+                    <option key={sec} value={sec}>
+                      {sec} seconds
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {tracks.length > 0 && (
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Subtitles</span>
+                  <select
+                    aria-label="Subtitle language"
+                    className="w-full rounded-lg bg-zinc-800 px-2 py-1.5 text-white"
+                    value={activeTrack}
+                    onChange={(e) => selectTrack(+e.target.value)}
+                  >
+                    <option value={-1}>Off</option>
+                    {tracks.map((track, idx) => (
+                      <option key={track.src} value={idx}>
+                        {track.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {onAutoNextChange && (
+                <label className="flex cursor-pointer items-center justify-between pt-1 text-zinc-200">
+                  <span>Auto next episode</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(autoNext)}
+                    onChange={(e) => onAutoNextChange(e.target.checked)}
+                    className="accent-accent"
+                  />
+                </label>
+              )}
+
+              <label className="flex cursor-pointer items-center justify-between pt-1 text-zinc-200">
+                <span>Auto-skip OP / ED</span>
+                <input
+                  type="checkbox"
+                  checked={autoSkip}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setAutoSkip(next);
+                    try {
+                      localStorage.setItem('pokayori:player:autoSkip', next ? '1' : '0');
+                    } catch {}
+                  }}
+                  className="accent-accent"
+                />
+              </label>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="pointer-events-auto flex flex-col gap-2">
+        <div className="relative flex h-3 w-full items-center">
+          {duration > 0 &&
+            [
+              intro ? { ...intro, label: 'Opening' } : null,
+              outro ? { ...outro, label: 'Outro' } : null,
+            ]
+              .filter((seg): seg is { start: number; end: number; label: string } => Boolean(seg && seg.end > seg.start))
+              .map((seg) => {
+                const startPct = Math.max(0, Math.min(100, (seg.start / duration) * 100));
+                const endPct = Math.max(startPct, Math.min(100, (seg.end / duration) * 100));
+                const widthPct = endPct - startPct;
+                if (widthPct <= 0) return null;
+                return (
+                  <span
+                    key={seg.label}
+                    aria-hidden="true"
+                    title={seg.label}
+                    style={{ left: `${startPct}%`, width: `${widthPct}%` }}
+                    className="pointer-events-none absolute top-1/2 z-20 h-1 -translate-y-1/2 rounded-full bg-sky-400/90"
+                  />
+                );
+              })}
+          <input
+            type="range"
+            aria-label="Seek"
+            min={0}
+            max={duration || 100}
+            step={1}
+            value={Math.min(currentTime, duration || 100)}
+            onChange={(e) => {
+              if (videoRef.current) videoRef.current.currentTime = +e.target.value;
+            }}
+            className="relative z-10 h-1 w-full cursor-pointer accent-accent"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5 text-xs">
+          <button
+            type="button"
+            aria-label={playing ? 'Pause' : 'Play'}
+            onClick={togglePlay}
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
+          >
+            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
+          </button>
+
+          <button
+            type="button"
+            aria-label={`Rewind ${skipStep} seconds`}
+            title={`Rewind ${skipStep}s (←)`}
+            onClick={() => seekBy(-skipStep)}
+            className="flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span className="text-[10px] font-semibold">{skipStep}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label={`Forward ${skipStep} seconds`}
+            title={`Forward ${skipStep}s (→)`}
+            onClick={() => seekBy(skipStep)}
+            className="flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
+          >
+            <RotateCw className="h-4 w-4" />
+            <span className="text-[10px] font-semibold">{skipStep}</span>
+          </button>
+
+          <button type="button" aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute} className="rounded p-1.5 hover:bg-white/15">
+            {muted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          </button>
+          <input
+            type="range"
+            aria-label="Volume"
+            min={0}
+            max={1}
+            step={0.05}
+            value={muted ? 0 : volume}
+            onChange={(e) => {
+              const v = videoRef.current;
+              if (!v) return;
+              v.muted = false;
+              v.volume = +e.target.value;
+            }}
+            className="hidden h-1 w-16 cursor-pointer accent-accent sm:block"
+          />
+
+          <span className="ml-1 tabular-nums text-zinc-200">
+            {formatTime(currentTime)} / {formatTime(duration)}
+          </span>
+
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Quality"
+              title="Quality"
+              onClick={() => toggleMenu('quality')}
+              className={`rounded px-1.5 py-1 text-[10px] font-bold tracking-wide hover:bg-white/15 ${
+                menu === 'quality' ? 'bg-accent text-black' : 'border border-white/25 text-zinc-100'
+              }`}
+            >
+              {currentQualityLabel === 'Auto' ? 'HD' : currentQualityLabel}
+            </button>
+
+            {tracks.length > 0 && (
+              <button
+                type="button"
+                aria-label="Subtitles"
+                title="Subtitles"
+                aria-expanded={menu === 'subtitles'}
+                onClick={() => toggleMenu('subtitles')}
+                className={`rounded p-1.5 hover:bg-white/15 ${
+                  menu === 'subtitles' || activeTrack >= 0 ? 'text-accent' : 'text-zinc-300'
+                }`}
+              >
+                <Subtitles className="h-4 w-4" />
+              </button>
+            )}
+
+            {options.length > 1 && onSelectOption && (
+              <button
+                type="button"
+                aria-label="Servers and audio"
+                title="Stream / Audio"
+                aria-expanded={menu === 'servers'}
+                onClick={() => toggleMenu('servers')}
+                className={`rounded p-1.5 hover:bg-white/15 ${menu === 'servers' ? 'text-accent' : 'text-zinc-200'}`}
+              >
+                <Server className="h-4 w-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              aria-label="Player settings"
+              title="Settings"
+              aria-expanded={menu === 'settings'}
+              onClick={() => toggleMenu('settings')}
+              className={`rounded p-1.5 hover:bg-white/15 ${menu === 'settings' ? 'text-accent' : 'text-zinc-200'}`}
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+
+            <button type="button" aria-label="Picture in picture" title="Picture in picture" onClick={togglePiP} className="rounded p-1.5 hover:bg-white/15">
+              <PictureInPicture2 className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              title="Fullscreen"
+              onClick={toggleFullscreen}
+              className="rounded p-1.5 hover:bg-white/15"
+            >
+              {fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    </>
+  );
+}

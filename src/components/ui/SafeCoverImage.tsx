@@ -1,0 +1,102 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import type { MediaType } from './MediaTypeBadge';
+
+interface SafeCoverImageProps {
+  src?: string | null;
+  alt: string;
+  mediaType?: MediaType;
+  className?: string;
+}
+
+const POSTER_PALETTES: Record<
+  MediaType,
+  { bg: string; stripe: string; label: string }
+> = {
+  movie: {
+    bg: 'from-[#2e2018] via-[#1c1512] to-[#120e0c]',
+    stripe: 'border-amber-500/40 text-amber-300/90',
+    label: 'CINEMA',
+  },
+  tv: {
+    bg: 'from-[#261d30] via-[#1a1521] to-[#110e15]',
+    stripe: 'border-violet-400/40 text-violet-300/90',
+    label: 'SERIES',
+  },
+  anime: {
+    bg: 'from-[#2f1f18] via-[#1e1512] to-[#130e0d]',
+    stripe: 'border-orange-500/40 text-orange-300/90',
+    label: 'ANIME',
+  },
+  manga: {
+    bg: 'from-[#1a2820] via-[#151e19] to-[#0f1411]',
+    stripe: 'border-emerald-500/40 text-emerald-300/90',
+    label: 'MANGA',
+  },
+  manhwa: {
+    bg: 'from-[#18242e] via-[#141c24] to-[#0e1318]',
+    stripe: 'border-sky-500/40 text-sky-300/90',
+    label: 'MANHWA',
+  },
+};
+
+export function SafeCoverImage({
+  src,
+  alt,
+  mediaType = 'anime',
+  className = '',
+}: SafeCoverImageProps) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    const palette = POSTER_PALETTES[mediaType];
+    return (
+      <div
+        role="img"
+        aria-label={alt}
+        className={`relative flex flex-col justify-between overflow-hidden bg-gradient-to-b p-4 ${palette.bg} ${className}`}
+      >
+        {/* Subtle editorial frame */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-2.5 rounded-md border border-white/10"
+        />
+        <div className="relative flex items-center justify-between">
+          <span
+            className={`border-b pb-0.5 text-[9px] font-semibold tracking-[0.2em] ${palette.stripe}`}
+          >
+            {palette.label}
+          </span>
+          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent/70" />
+        </div>
+
+        <div className="relative my-auto py-2">
+          <span className="line-clamp-4 block font-display text-base font-semibold leading-snug tracking-tight text-[#f2ebe1]">
+            {alt}
+          </span>
+        </div>
+
+        <div className="relative flex items-center justify-between text-[9px] tracking-widest text-[#f2ebe1]/45">
+          <span>POKAYORI</span>
+          <span>EDITION</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={`object-cover ${className}`}
+    />
+  );
+}

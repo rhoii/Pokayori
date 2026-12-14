@@ -1,0 +1,62 @@
+{
+  "project": "Pokayori",
+  "version": "0.1.0",
+  "current_phase": 6,
+  "max_audit_retries": 3,
+  "phases": [
+    {
+      "id": 1,
+      "name": "Foundation & Cozy Design System",
+      "file": "phases/phase-01-foundation-and-design-system.md",
+      "status": "passed",
+      "audit_report": "audits/phase-01-audit.md",
+      "retries": 1,
+      "last_updated": "2026-12-04T13:15:00+08:00"
+    },
+    {
+      "id": 2,
+      "name": "Unified Data Layer & API Connectors",
+      "file": "phases/phase-02-data-layer-and-api-connectors.md",
+      "status": "passed",
+      "audit_report": "audits/phase-02-audit.md",
+      "retries": 0,
+      "last_updated": "2026-12-04T13:18:20+08:00"
+    },
+    {
+      "id": 3,
+      "name": "Cozy Home & Mood-Based Discovery",
+      "file": "phases/phase-03-cozy-home-and-mood-discovery.md",
+      "status": "passed",
+      "audit_report": "audits/phase-03-audit.md",
+      "retries": 1,
+      "last_updated": "2026-12-04T13:22:00+08:00"
+    },
+    {
+      "id": 4,
+      "name": "Unified Story Hub & Continue Bridge",
+      "file": "phases/phase-04-unified-story-hub-and-bridge.md",
+      "status": "passed",
+      "audit_report": "audits/phase-04-audit.md",
+      "retries": 0,
+      "last_updated": "2026-12-04T13:24:10+08:00"
+    },
+    {
+      "id": 5,
+      "name": "Personal Shelf & Progress Tracker",
+      "file": "phases/phase-05-personal-shelf-and-tracker.md",
+      "status": "passed",
+      "audit_report": "audits/phase-05-audit.md",
+      "retries": 1,
+      "last_updated": "2026-12-04T13:27:45+08:00"
+    },
+    {
+      "id": 6,
+      "name": "Polish, Accessibility & Final E2E Audit",
+      "file": "phases/phase-06-polish-accessibility-and-final-audit.md",
+      "status": "passed",
+      "audit_report": "audits/phase-06-audit.md",
+      "retries": 0,
+      "last_updated": "2026-12-04T13:29:30+08:00"
+    }
+  ]
+}
