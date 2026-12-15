@@ -25,6 +25,19 @@ const seriesCache = new Map<string, { slug: string; episodes: AnikotoEpisode[]; 
 
 const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
+function isTitleMatch(candidateTitle: string | undefined, accepted: Set<string>): boolean {
+  if (!candidateTitle) return false;
+  const norm = normalize(candidateTitle);
+  if (!norm) return false;
+  if (accepted.has(norm)) return true;
+  for (const target of accepted) {
+    if (target.length >= 4 && (norm.includes(target) || target.includes(norm))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function extractAnikotoCandidates(html: string) {
   const $ = load(html);
   const seen = new Set<string>();
@@ -112,7 +125,8 @@ async function resolveViaDdns(
           (r.title && accepted.has(normalize(r.title))) ||
           (r.titleJp && accepted.has(normalize(r.titleJp)))
       );
-      slug = (exact ?? results[0]).slug || '';
+      const loose = exact ?? results.find((r) => isTitleMatch(r.title, accepted) || isTitleMatch(r.titleJp, accepted));
+      slug = loose?.slug || '';
       if (slug) break;
     } catch {
       continue;
@@ -210,7 +224,8 @@ export async function resolveAnikoto(
       const candidates = extractAnikotoCandidates(await res.text());
       if (!candidates.length) continue;
       const exact = candidates.find((c) => c.title && accepted.has(normalize(c.title)));
-      slug = (exact ?? candidates[0]).slug;
+      const loose = exact ?? candidates.find((c) => isTitleMatch(c.title, accepted));
+      slug = loose?.slug || '';
       if (slug) break;
     }
     if (!slug) return null;

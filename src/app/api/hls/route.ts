@@ -19,13 +19,14 @@ function parseTarget(raw: string | null): URL | null {
   }
 }
 
-function rewritePlaylist(content: string, base: URL): string {
+function rewritePlaylist(content: string, base: URL, refParam?: string | null): string {
   const proxy = (rawRef: string) => {
     try {
       const resolved = new URL(rawRef, base);
-      return resolved.protocol === 'https:'
-        ? `/api/hls?url=${encodeURIComponent(resolved.href)}`
-        : rawRef;
+      if (resolved.protocol !== 'https:') return rawRef;
+      const params = new URLSearchParams({ url: resolved.href });
+      if (refParam) params.set('ref', refParam);
+      return `/api/hls?${params.toString()}`;
     } catch {
       return rawRef;
     }
@@ -45,15 +46,19 @@ function rewritePlaylist(content: string, base: URL): string {
 }
 
 export async function GET(request: Request) {
-  const target = parseTarget(new URL(request.url).searchParams.get('url'));
+  const reqUrl = new URL(request.url);
+  const target = parseTarget(reqUrl.searchParams.get('url'));
   if (!target) {
     return new Response('Invalid stream URL', { status: 400 });
   }
+  const customRef = parseTarget(reqUrl.searchParams.get('ref'));
+  const referer = customRef ? customRef.href : 'https://megaplay.buzz/';
+  const origin = customRef ? customRef.origin : 'https://megaplay.buzz';
 
   const upstream = await fetch(target, {
     headers: {
-      Referer: 'https://megaplay.buzz/',
-      Origin: 'https://megaplay.buzz',
+      Referer: referer,
+      Origin: origin,
       'User-Agent':
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     },
@@ -71,7 +76,7 @@ export async function GET(request: Request) {
 
   if (isPlaylist) {
     const text = await upstream.text();
-    const rewritten = rewritePlaylist(text, target);
+    const rewritten = rewritePlaylist(text, target, customRef?.href);
     return new Response(rewritten, {
       status: 200,
       headers: {

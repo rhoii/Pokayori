@@ -29,7 +29,7 @@ export function embedUrl(type:string, id:number, season:number, episode:number, 
   const path = type === 'movie' ? 'movie/' + id : type === 'tv' ? 'tv/' + id + '/' + season + '/' + episode :
     'anime/' + id + '/' + episode + (dub ? '/dub' : '/sub');
   if (alternate && type !== 'anime') return 'https://vidsrc.sh/embed/' + path;
-  return 'https://vidlink.pro/' + path + '?autoplay=false&fallback=true&startAt=' + seconds;
+  return 'https://vidlink.pro/' + path + '?primaryColor=f4a261&secondaryColor=a2a2a2&iconColor=f2ebe1&autoplay=false&fallback=true&startAt=' + seconds;
 }
 
 export function justPlayUrl(mal:number, episode:number, dub:boolean, pahe:boolean) {
@@ -43,6 +43,16 @@ export function justPlayUrl(mal:number, episode:number, dub:boolean, pahe:boolea
 export function bingeApiUrl(type:string, id:number, season:number, episode:number) {
   const path = type === 'movie' ? 'movie/' + id : 'tv/' + id + '/' + season + '/' + episode;
   return 'https://bingeapi.st/embed/' + path + '?autoplay=0';
+}
+
+export function cineSrcUrl(type:string, id:number, season:number, episode:number) {
+  if (type === 'movie') return 'https://cinesrc.st/embed/movie/' + id;
+  return 'https://cinesrc.st/embed/tv/' + id + '?s=' + season + '&e=' + episode;
+}
+
+export function vixSrcUrl(type:string, id:number, season:number, episode:number) {
+  const path = type === 'movie' ? 'movie/' + id : 'tv/' + id + '/' + season + '/' + episode;
+  return 'https://vixsrc.to/' + path + '?primaryColor=f4a261&autoplay=false';
 }
 
 export function vidNestUrl(anilist:number, episode:number, dub:boolean) {

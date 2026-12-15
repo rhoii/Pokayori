@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-bg text-ink">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-bg text-ink">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#110f0d]"
@@ -39,40 +39,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
 
-      {/* Slim editorial header */}
-      <header className="sticky top-0 z-40 border-b border-border/40 bg-bg/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-6">
-            <Link
-              href="/"
-              aria-label="Pokayori Home"
-              className="rounded-lg transition-opacity hover:opacity-85"
-            >
-              <PokayoriLogo />
-            </Link>
+      {/* Floating glass pill header */}
+      <header className="sticky top-3 z-40 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-full border border-border/50 bg-surface/80 px-4 shadow-cozy backdrop-blur-xl">
+          <Link
+            href="/"
+            aria-label="Pokayori Home"
+            className="shrink-0 rounded-lg pl-1 transition-opacity hover:opacity-85"
+          >
+            <PokayoriLogo />
+          </Link>
 
-            <nav aria-label="Main navigation" className="hidden items-center gap-1.5 md:flex">
-              {NAV_ITEMS.map(({ href, label }) => {
-                const active = href === '/' ? pathname === '/' : pathname?.startsWith(href);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    aria-current={active ? 'page' : undefined}
-                    className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 ${
-                      active
-                        ? 'bg-surface text-accent'
-                        : 'text-muted hover:bg-surface/60 hover:text-ink'
-                    }`}
-                  >
-                    {label}
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
+          <nav
+            aria-label="Main navigation"
+            className="hidden items-center gap-1 md:flex"
+          >
+            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+              const active = href === '/' ? pathname === '/' : pathname?.startsWith(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-150 ${
+                    active
+                      ? 'bg-accent text-[#110f0d] font-semibold shadow-sm'
+                      : 'text-muted hover:bg-elevated/70 hover:text-ink'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <form onSubmit={handleHeaderSearch} className="relative hidden sm:block">
               <Search
                 className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
@@ -83,11 +85,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ref={searchRef}
                 value={navSearch}
                 onChange={(e) => setNavSearch(e.target.value)}
-                placeholder="Search all titles..."
+                placeholder="What do you want to watch?"
                 aria-label="Quick search Pokayori"
-                className="w-52 appearance-none rounded-full border border-border/70 bg-surface py-1.5 pl-9 pr-3.5 text-xs text-ink placeholder:text-muted transition-all focus:w-72 focus:border-accent focus:outline-none"
-                style={{ backgroundColor: 'var(--surface)', color: 'var(--text-primary)' }}
+                className="w-52 appearance-none rounded-full border border-border/50 bg-bg/65 py-1.5 pl-9 pr-12 text-xs text-ink placeholder:text-muted transition-all focus:w-64 focus:border-accent focus:outline-none"
+                style={{ backgroundColor: 'var(--bg)', color: 'var(--text-primary)' }}
               />
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border/60 bg-surface/80 px-1.5 py-0.5 text-[10px] font-medium text-muted"
+              >
+                Ctrl K
+              </kbd>
             </form>
 
             <ThemeSwitcher compact />
@@ -97,7 +105,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-24 pt-5 sm:px-6 md:pb-16 lg:px-8"
+        className="mx-auto w-full max-w-[1400px] flex-1 px-5 pb-24 pt-8 sm:px-8 md:pb-20 lg:px-10"
       >
         {children}
       </main>

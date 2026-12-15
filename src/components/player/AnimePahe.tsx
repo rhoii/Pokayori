@@ -36,6 +36,7 @@ function loadHls() {
 
 const PROVIDER_LABELS: Record<string, string> = {
   Anikoto: 'Yorozuya',
+  Miruro: 'Shinpachi',
   BingeAPI: 'Sadaharu',
   Online: 'Okita',
 };
@@ -74,6 +75,7 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
     if(alias) params.set('alternative',alias);
     const mal=story.mediaType==='anime' ? providerId(story) : null;
     if(mal) params.set('mal',String(mal));
+    if(aniId) params.set('ani',String(aniId));
     async function lookup(name:string):Promise<Result> {
       const response=await fetch('/api/animepahe?'+params+'&source='+name,{signal:controller.signal,cache:'no-store'});
       const data=await response.json();
@@ -87,7 +89,7 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
       }
       if(!response.ok || !data || !Array.isArray(data.options) || !data.options.length)
         throw new Error(data?.error || data?.notice || 'No playable episode found');
-      return {...data,provider:data.provider || (name==='binge'?'BingeAPI':name==='online'?'Online':'Anikoto')};
+      return {...data,provider:data.provider || (name==='binge'?'BingeAPI':name==='miruro'?'Miruro':name==='online'?'Online':'Anikoto')};
     }
     let backup:ReturnType<typeof setTimeout>|undefined;
     let stopped=false;
@@ -109,15 +111,19 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
             return;
           }
           try {
-            data = await lookup('binge');
-          } catch (secondaryErr) {
-            if (onlineEnabled) {
-              data = await lookup('online');
-            } else {
-              throw new AggregateError(
-                [primaryErr, secondaryErr],
-                'No playable source found'
-              );
+            data = await lookup('miruro');
+          } catch {
+            try {
+              data = await lookup('binge');
+            } catch (secondaryErr) {
+              if (onlineEnabled) {
+                data = await lookup('online');
+              } else {
+                throw new AggregateError(
+                  [primaryErr, secondaryErr],
+                  'No playable source found'
+                );
+              }
             }
           }
         }
@@ -249,7 +255,7 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
       <select className="rounded-lg bg-zinc-800 p-2" aria-label="Streaming source" value={source} onChange={e=>{
         setSource(e.target.value);setIndex(0);setResult(undefined);setError('');
       }}>
-        <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
+        <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
       </select>
       <button type="button" className="text-accent underline" onClick={()=>{
         setSource('auto');setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
@@ -266,7 +272,7 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
       <select aria-label="Streaming source" className="rounded-lg bg-bg p-2" value={source} onChange={e=>{
         setSource(e.target.value); setResult(undefined); setIndex(0);
       }}>
-        <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
+        <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
       </select>
       <select aria-label="Quality and audio" className="max-w-full rounded-lg bg-bg p-2" value={index} onChange={e=>setIndex(+e.target.value)}>
         {result.options.map((item,i)=><option key={`${item.label}:${item.url}:${i}`} value={i}>{item.label}</option>)}

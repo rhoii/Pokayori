@@ -49,12 +49,12 @@ export function HomeClient({
 
 
   return (
-    <div className="space-y-12">
-      {/* 1. Seamless Editorial Hero Showcase */}
+    <div className="space-y-16">
+      {/* 1. Full-Bleed Editorial Hero Showcase */}
       {hero && (
         <section
           aria-label="Featured story"
-          className="relative overflow-hidden rounded-3xl bg-surface"
+          className="relative left-1/2 -mt-24 w-screen -translate-x-1/2 overflow-hidden bg-surface pt-24"
         >
           {/* Backdrop image with seamless vignette into page bg */}
           <div className="absolute inset-0">
@@ -64,22 +64,22 @@ export function HomeClient({
                 src={hero.bannerImage ?? hero.coverImage ?? ''}
                 alt=""
                 aria-hidden="true"
-                className="h-full w-full scale-105 object-cover object-center opacity-55 transition-all duration-700"
+                className="h-full w-full scale-105 object-cover object-center opacity-60 transition-all duration-700"
               />
             ) : null}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-[#110f0d] via-[#110f0d]/80 to-[#110f0d]/15"
+              className="absolute inset-0 bg-gradient-to-r from-[#110f0d] via-[#110f0d]/75 to-[#110f0d]/15"
             />
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#110f0d] via-[#110f0d]/25 to-transparent"
+              className="absolute inset-0 bg-gradient-to-t from-bg via-[#110f0d]/25 to-[#110f0d]/45"
             />
           </div>
 
-          <div className="relative grid min-h-[26rem] grid-cols-1 items-end gap-8 p-6 sm:p-10 lg:grid-cols-12 lg:p-12">
+          <div className="relative mx-auto grid min-h-[28rem] max-w-[1400px] grid-cols-1 items-end gap-8 px-5 pb-12 pt-8 sm:px-8 lg:min-h-[32rem] lg:grid-cols-12 lg:px-10">
             {/* Editorial Copy */}
-            <div className="space-y-4 lg:col-span-7">
+            <div className="space-y-4 lg:col-span-6">
               <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium tracking-wide text-[#f2ebe1]/80">
                 <span className="rounded-md bg-accent px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[#110f0d]">
                   {hero.mediaType}
@@ -145,31 +145,33 @@ export function HomeClient({
             </div>
 
             {/* Right-side filmstrip selector */}
-            <div className="no-scrollbar flex min-w-0 items-end justify-start gap-2.5 overflow-x-auto pb-1 lg:col-span-5 lg:justify-end">
-              {featuredStories.map((item, idx) => {
-                const active = idx === heroIndex;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setHeroIndex(idx)}
-                    aria-label={`Feature ${item.title}`}
-                    aria-pressed={active}
-                    className={`group relative shrink-0 overflow-hidden rounded-xl transition-all duration-300 ${
-                      active
-                        ? 'h-32 w-20 ring-2 ring-accent sm:h-36 sm:w-24'
-                        : 'h-24 w-16 opacity-60 ring-1 ring-white/15 hover:opacity-95 sm:h-28 sm:w-20'
-                    }`}
-                  >
-                    <SafeCoverImage
-                      src={item.coverImage}
-                      alt={item.title}
-                      mediaType={item.mediaType}
-                      className="h-full w-full"
-                    />
-                  </button>
-                );
-              })}
+            <div className="lg:col-span-6 lg:flex lg:justify-end">
+              <div className="no-scrollbar flex max-w-full items-end gap-2.5 overflow-x-auto p-1">
+                {featuredStories.map((item, idx) => {
+                  const active = idx === heroIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setHeroIndex(idx)}
+                      aria-label={`Feature ${item.title}`}
+                      aria-pressed={active}
+                      className={`group relative shrink-0 overflow-hidden rounded-xl transition-all duration-300 ${
+                        active
+                          ? 'h-32 w-20 ring-2 ring-accent sm:h-36 sm:w-24'
+                          : 'h-24 w-16 opacity-65 ring-1 ring-white/15 hover:opacity-95 sm:h-28 sm:w-20'
+                      }`}
+                    >
+                      <SafeCoverImage
+                        src={item.coverImage}
+                        alt={item.title}
+                        mediaType={item.mediaType}
+                        className="h-full w-full"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </section>

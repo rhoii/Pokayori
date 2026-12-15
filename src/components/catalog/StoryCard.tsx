@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { Bookmark, Check, Star } from 'lucide-react';
+import { BookOpen, Bookmark, Check, Play, Star } from 'lucide-react';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import type { StoryItem } from '@/types/story';
 import { formatUnitText } from '@/lib/utils/sanitize';
@@ -21,43 +20,21 @@ export function StoryCard({ story }: { story: StoryItem }) {
   const { getEntry, upsertFromStory, mounted } = useShelf();
   const entry = mounted ? getEntry(story.id) : undefined;
   const [hovered, setHovered] = useState(false);
-  const [coords, setCoords] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0, top: 0 });
-  const cardRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!hovered) return;
-    const close = () => setHovered(false);
-    window.addEventListener('scroll', close, { passive: true, capture: true });
-    return () => window.removeEventListener('scroll', close, { capture: true });
-  }, [hovered]);
-
-  const openPopup = () => {
-    const rect = cardRef.current?.getBoundingClientRect();
-    if (rect) {
-      const popupWidth = 256;
-      const left = Math.max(
-        12,
-        Math.min(window.innerWidth - popupWidth - 12, rect.left + rect.width / 2 - popupWidth / 2)
-      );
-      if (window.innerHeight - rect.bottom >= 230 || rect.top < 280) {
-        setCoords({ left, top: Math.max(72, rect.bottom + 8) });
-      } else {
-        setCoords({ left, bottom: window.innerHeight - rect.top + 8 });
-      }
-    }
-    setHovered(true);
-  };
+  const isRead = story.mediaType === 'manga' || story.mediaType === 'manhwa';
+  const unitText =
+    story.status === 'upcoming' && story.totalUnits === null
+      ? 'Upcoming'
+      : formatUnitText(story.totalUnits, story.unitLabel);
 
   return (
     <article
-      ref={cardRef}
-      onMouseEnter={openPopup}
+      onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={openPopup}
+      onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
-      className="group relative flex flex-col hover:z-30 focus-within:z-30"
+      className="group relative flex flex-col"
     >
-      {/* Clean poster-first container (Letterboxd / MUBI feel) */}
+      {/* Clean poster-first container with in-card hover overlay */}
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-surface ring-1 ring-white/5 transition-all duration-300 group-hover:-translate-y-1 group-hover:ring-accent/60 group-hover:shadow-cozy">
         <Link href={`/story/${story.id}`} className="block h-full w-full">
           <SafeCoverImage
@@ -68,24 +45,58 @@ export function StoryCard({ story }: { story: StoryItem }) {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/20 to-transparent opacity-80 transition-opacity group-hover:opacity-100"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/20 to-transparent opacity-80 transition-opacity duration-200 group-hover:opacity-0"
           />
+
+          {/* In-card hover overlay */}
+          {hovered && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#110f0d]/95 via-[#110f0d]/55 to-[#110f0d]/25 p-3.5 transition-opacity duration-200"
+            >
+              <div className="m-auto flex h-11 w-11 items-center justify-center rounded-full bg-accent text-[#110f0d] shadow-lg">
+                {isRead ? (
+                  <BookOpen className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4 translate-x-[1px] fill-current" />
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <p className="line-clamp-3 font-display text-sm font-semibold leading-snug text-[#f2ebe1]">
+                  {story.title}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#f2ebe1]/80">
+                  <span>{story.year ?? 'Classic'}</span>
+                  {story.rating !== null && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-accent">
+                        <Star className="h-3 w-3 fill-accent text-accent" />
+                        {story.rating.toFixed(1)}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </Link>
 
-        {/* Minimal format tag bottom-left */}
-        <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#f2ebe1]/90 backdrop-blur-sm">
+        {/* Minimal format tag bottom-left (fades out on hover) */}
+        <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#f2ebe1]/90 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-0">
           {TYPE_LABEL[story.mediaType]}
         </span>
 
-        {/* Rating bottom-right */}
+        {/* Rating bottom-right (fades out on hover) */}
         {story.rating !== null && (
-          <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-0.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-[#f2ebe1] backdrop-blur-sm">
+          <span className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-0.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-[#f2ebe1] backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-0">
             <Star className="h-2.5 w-2.5 fill-accent text-accent" aria-hidden="true" />
             {story.rating.toFixed(1)}
           </span>
         )}
 
-        {/* Quick shelf bookmark button top-right (appears on hover or when saved) */}
+        {/* Quick shelf bookmark button top-right */}
         <button
           type="button"
           onClick={(e) => {
@@ -118,49 +129,9 @@ export function StoryCard({ story }: { story: StoryItem }) {
           </h3>
         </Link>
         <p className="text-[11px] text-muted">
-          {story.year ?? 'Classic'} ·{' '}
-          {story.status === 'upcoming' && story.totalUnits === null
-            ? 'Upcoming'
-            : formatUnitText(story.totalUnits, story.unitLabel)}
+          {story.year ?? 'Classic'} · {unitText}
         </p>
       </div>
-
-      {/* Clean hover popup rendered in a portal so overflow-x rails never clip it */}
-      {hovered &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            aria-hidden="true"
-            style={{ left: coords.left, top: coords.top, bottom: coords.bottom }}
-            className="pointer-events-none fixed z-30 w-64 overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
-          >
-            {(story.bannerImage || story.coverImage) && (
-              <div className="relative h-24 w-full bg-elevated">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={story.bannerImage || story.coverImage || ''}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-surface to-transparent" />
-              </div>
-            )}
-            <div className="p-3 pt-2">
-              <p className="font-display text-xs font-semibold leading-snug text-ink">{story.title}</p>
-              <p className="mt-1 text-[11px] text-muted">
-                {TYPE_LABEL[story.mediaType]} · {story.year ?? 'Classic'} ·{' '}
-                {story.status === 'upcoming' && story.totalUnits === null
-                  ? 'Upcoming'
-                  : formatUnitText(story.totalUnits, story.unitLabel)}
-                {story.genres.length > 0 ? ` · ${story.genres.slice(0, 2).join(', ')}` : ''}
-              </p>
-              {story.synopsis && (
-                <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-muted">{story.synopsis}</p>
-              )}
-            </div>
-          </div>,
-          document.body
-        )}
     </article>
   );
 }

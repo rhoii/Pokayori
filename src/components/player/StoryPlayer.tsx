@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { StoryItem } from '@/types/story';
-import { anilistId, aniXoUrl, bingeApiUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl } from '@/lib/media/providers';
+import { anilistId, aniXoUrl, bingeApiUrl, cineSrcUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl, vixSrcUrl } from '@/lib/media/providers';
 import { EpisodePicker } from './EpisodePicker';
 import { AnimePahe } from './AnimePahe';
 
@@ -10,6 +10,8 @@ import { Button } from '../ui/Button';
 
 const SERVER_LABELS: Record<string, string> = {
   BingeAPI: 'Sadaharu',
+  VixSrc: 'Otae',
+  CineSrc: 'Takasugi',
   VidSrc: 'Hijikata',
   VidLink: 'Katsura',
   MegaPlay: 'Gintoki',
@@ -39,9 +41,13 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
   const [dub,setDub] = useState(false);
   const solo = type === 'anime' && id === 52299;
   const anime = type === 'anime';
+  const isAnimeLike =
+    anime ||
+    (story.genres ?? []).some((g) => /anime|animation/i.test(g)) ||
+    ['spirited-away-movie', 'a-silent-voice-movie', 'look-back-movie'].includes(story.id);
   const max = solo ? 12 : anime && story.totalUnits ? story.totalUnits : 9999;
   const [episode,setEpisode] = useState(() => Math.min(saved(key+':episode') || 1,max));
-  const [server,setServer] = useState(anime ? 'Episodes' : type === 'movie' ? 'Yorozuya' : 'BingeAPI');
+  const [server,setServer] = useState(anime ? 'Episodes' : isAnimeLike ? 'Yorozuya' : 'BingeAPI');
   const position = key + ':' + season + ':' + episode;
   const [showPlayers,setShowPlayers] = useState(false);
   const [auto,setAuto] = useState(true);
@@ -61,6 +67,8 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
     solo && server === 'BingeAPI' ? bingeApiUrl('tv',127532,1,episode) :
     solo && server === 'VidSrc' ? embedUrl('tv',127532,1,episode,false,true,0) :
     id && server === 'BingeAPI' ? bingeApiUrl(type,id,season,episode) :
+    id && server === 'VixSrc' ? vixSrcUrl(type,id,season,episode) :
+    id && server === 'CineSrc' ? cineSrcUrl(type,id,season,episode) :
     id && server === 'JustPlay' ? justPlayUrl(id,episode,dub,hardSub) :
     id ? embedUrl(type,id,season,episode,dub,server === 'VidSrc',start) : '';
 
@@ -119,7 +127,7 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
         onClick={()=>setShowPlayers(!showPlayers)}>{showPlayers ? 'Hide alternate players' : 'Show alternate players'}</button>}
       <div className={anime && server === 'Episodes' && !showPlayers ? 'hidden' : 'flex flex-wrap items-center gap-2 rounded-xl bg-bg/60 p-2.5'}>
         <span className="px-1.5 text-xs font-semibold uppercase tracking-wider text-muted">Server</span>
-        {(type === 'anime' ? ['Episodes',...(id || aniId ? ['MegaPlay'] : []),...(aniId ? ['AniXo'] : []),...(id ? ['MegaVid'] : []),...(solo ? ['BingeAPI','VidSrc'] : [])] : ['Yorozuya','BingeAPI','VidSrc','VidLink'].filter(n => type === 'movie' || n !== 'Yorozuya' ? true : true)).map(name =>
+        {(type === 'anime' ? ['Episodes',...(id || aniId ? ['MegaPlay'] : []),...(aniId ? ['AniXo'] : []),...(id ? ['MegaVid'] : []),...(solo ? ['BingeAPI','VidSrc'] : [])] : isAnimeLike ? ['Yorozuya','BingeAPI','VixSrc','CineSrc','VidSrc','VidLink'] : ['BingeAPI','VixSrc','CineSrc','VidSrc','VidLink']).map(name =>
           <Button key={name} aria-pressed={server === name} variant={server === name ? 'primary':'secondary'} onClick={() => {
             setShowPlayers(false); setServer(name); setFailoverNote(''); setStart(saved(position));
           }}>{serverLabel(name)}</Button>)}

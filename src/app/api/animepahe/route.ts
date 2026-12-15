@@ -1,6 +1,7 @@
 import {resolveOnlineEpisode} from '@/lib/scraper/online';
 import {resolveHiAnime} from '@/lib/scraper/hianime';
 import {resolveAnikoto} from '@/lib/scraper/anikoto';
+import {resolveMiruro} from '@/lib/scraper/miruro';
 import {resolveTmdbAnime} from '@/lib/scraper/tmdbAnime';
 import {animeGG} from '@/lib/scraper/animegg';
 import {findEpisode} from '@/lib/scraper/animepahe';
@@ -44,6 +45,16 @@ export async function GET(req:Request) {
     } catch(error) {
       const message=error instanceof Error && error.message.startsWith('Anikoto API HTTP') ? error.message : 'Anikoto unavailable';
       return Response.json({error:message},{status:502});
+    }
+  }
+  if(params.get('source')==='miruro') {
+    const mal=Number(params.get('mal'));
+    const ani=Number(params.get('ani'));
+    try {
+      const result=await resolveMiruro(title,episode,Number.isSafeInteger(ani)&&ani>0?ani:undefined,Number.isSafeInteger(mal)&&mal>0?mal:undefined);
+      return episodeResponse(result);
+    } catch {
+      return Response.json({error:'Miruro unavailable'},{status:502});
     }
   }
   if(params.get('source')==='hianime') {

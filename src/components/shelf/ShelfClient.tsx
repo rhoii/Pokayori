@@ -46,7 +46,7 @@ const FORMAT_SHORT: Record<MediaType, string> = {
   manhwa: 'Manhwa',
 };
 
-export function ShelfClient() {
+export function ShelfClient({ coverOverrides = {} }: { coverOverrides?: Record<string, string> } = {}) {
   const {
     entries,
     customLists,
@@ -195,7 +195,7 @@ export function ShelfClient() {
       {/* AniList / Letterboxd 2-column library layout */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left Sidebar: Clean borderless navigation */}
-        <aside className="space-y-7 lg:col-span-3">
+        <aside className="space-y-5 lg:col-span-3">
           {/* Status List */}
           <div>
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-muted">
@@ -401,7 +401,7 @@ export function ShelfClient() {
                       className="block h-full w-full"
                     >
                       <SafeCoverImage
-                        src={entry.coverImage}
+                        src={coverOverrides[entry.storyId] || entry.coverImage}
                         alt={entry.title}
                         mediaType={entry.mediaType}
                         className="h-full w-full"
@@ -457,7 +457,7 @@ export function ShelfClient() {
                             className="h-12 w-9 shrink-0 overflow-hidden rounded bg-elevated"
                           >
                             <SafeCoverImage
-                              src={entry.coverImage}
+                              src={coverOverrides[entry.storyId] || entry.coverImage}
                               alt={entry.title}
                               mediaType={entry.mediaType}
                               className="h-full w-full"

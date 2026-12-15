@@ -130,7 +130,7 @@ function useDragScroll<T extends HTMLElement = HTMLDivElement>() {
 function Rail({title,items,href}:{title:string;items:StoryItem[];href:string}){
   const { rail, dragging, scroll, dragProps } = useDragScroll();
   if(!items.length)return null;
-  return <section aria-label={title} className="space-y-4">
+  return <section aria-label={title} className="space-y-5">
     <div className="flex items-center justify-between gap-3">
       <h2 className="font-display text-xl font-semibold text-ink sm:text-2xl">{title}</h2>
       <div className="flex items-center gap-2">
@@ -142,11 +142,11 @@ function Rail({title,items,href}:{title:string;items:StoryItem[];href:string}){
     <div
       ref={rail}
       {...dragProps}
-      className={`no-scrollbar flex gap-3 overflow-x-auto pb-3 pt-1 select-none sm:gap-4 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] ${
+      className={`no-scrollbar flex gap-4 overflow-x-auto pb-4 pt-1 select-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] ${
         dragging ? 'snap-none cursor-grabbing' : 'snap-x cursor-grab'
       }`}
     >
-      {items.map(story=><div className="w-[43%] max-w-[12rem] shrink-0 snap-start sm:w-[28%] md:w-[21%] lg:w-[15.5%]" key={story.id}><StoryCard story={story}/></div>)}
+      {items.map(story=><div className="w-[44%] max-w-[12.5rem] shrink-0 snap-start sm:w-[29%] md:w-[22%] lg:w-[16%]" key={story.id}><StoryCard story={story}/></div>)}
     </div>
   </section>;
 }
@@ -181,16 +181,16 @@ export function CatalogDiscovery({stories,watchOnly=false}:{stories:StoryItem[];
   const picked=types.find(f=>f.id===format);
   const topPicked=types.find(f=>f.id===activeTopFormat);
   const periodLabel = topPeriod === 'today' ? 'Today' : topPeriod === 'week' ? 'This week' : 'This month';
-  return <section aria-label="Discover your next story" className="space-y-7">
-    <div className="flex flex-wrap items-end justify-between gap-3">
+  return <section aria-label="Discover your next story" className="space-y-10">
+    <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[.18em] text-accent">Discover</p>
-        <h2 className="mt-1 font-display text-2xl font-semibold text-ink sm:text-3xl">{watchOnly?'What will you watch next?':'One place for every story'}</h2>
-        <p className="mt-1 text-sm text-muted">{watchOnly?'Choose a film, anime or series from your catalog.':'Find something to watch or read, from any format.'}</p>
+        <h2 className="mt-1.5 font-display text-2xl font-semibold text-ink sm:text-3xl">{watchOnly?'What will you watch next?':'One place for every story'}</h2>
+        <p className="mt-1.5 text-sm text-muted">{watchOnly?'Choose a film, anime or series from your catalog.':'Find something to watch or read, from any format.'}</p>
       </div>
       <Link href="/explore" className="flex items-center gap-2 text-sm text-accent"><Compass size={16}/> Browse catalog <ArrowRight size={14}/></Link>
     </div>
-    <div role="group" aria-label="Discovery format" className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+    <div role="group" aria-label="Discovery format" className="no-scrollbar flex gap-2.5 overflow-x-auto pb-1">
       {[{id:'all' as const,label:'Everything',icon:Compass},...types].map(({id,label,icon:Icon})=>{
         const count=id==='all'?available.length:available.filter(s=>s.mediaType===id).length;
         return <button key={id} type="button" aria-pressed={format===id} onClick={()=>setFormat(id)}
@@ -199,10 +199,10 @@ export function CatalogDiscovery({stories,watchOnly=false}:{stories:StoryItem[];
         </button>;
       })}
     </div>
-    <div className="space-y-8">
-      {!!ranked.length&&<section aria-label="Highest rated" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-12">
+      {!!ranked.length&&<section aria-label="Highest rated" className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <div>
               <h2 className="font-display text-xl font-semibold text-ink sm:text-2xl">
                 Top 10 {topPicked ? topPicked.label : 'in Pokayori'}
@@ -255,24 +255,24 @@ export function CatalogDiscovery({stories,watchOnly=false}:{stories:StoryItem[];
         <ol
           ref={topRail}
           {...topDragProps}
-          className={`no-scrollbar flex gap-3 overflow-x-auto pb-3 pt-1 select-none sm:gap-4 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] ${
+          className={`no-scrollbar flex gap-4 overflow-x-auto pb-4 pt-1 select-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] ${
             topDragging ? 'snap-none cursor-grabbing' : 'snap-x cursor-grab'
           }`}
         >
-          {ranked.map((story,index)=><li key={story.id} className="w-[70%] max-w-[16rem] shrink-0 snap-start sm:w-[42%] md:w-[30%] lg:w-[22%]">
-            <Link href={'/story/'+story.id} className="group flex items-center gap-3 rounded-xl border border-border/60 bg-surface/70 p-3 transition-colors hover:border-accent/50 hover:bg-elevated">
+          {ranked.map((story,index)=><li key={story.id} className="w-[78%] max-w-[18.5rem] shrink-0 snap-start sm:w-[46%] md:w-[34%] lg:w-[25%]">
+            <Link href={'/story/'+story.id} className="group flex items-center gap-3.5 rounded-2xl border border-border/60 bg-surface/70 p-4 transition-colors hover:border-accent/50 hover:bg-elevated">
               <span className="w-7 shrink-0 text-center font-display text-2xl font-bold tabular-nums text-muted/60 transition-colors group-hover:text-accent">{String(index+1).padStart(2,'0')}</span>
-              <div className="h-20 w-14 shrink-0 overflow-hidden rounded-lg ring-1 ring-white/5"><SafeCoverImage src={story.coverImage} alt={story.title} mediaType={story.mediaType} className="h-full w-full"/></div>
-              <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-sm font-semibold text-ink group-hover:text-accent">{story.title}</p>
-                <p className="mt-0.5 text-[11px] capitalize text-muted">{story.mediaType} · {story.year ?? 'Classic'} · {formatUnitText(story.totalUnits,story.unitLabel)}</p>
-                <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-accent"><Star size={11} fill="currentColor"/>{story.rating?.toFixed(1)}</p>
+              <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-white/5"><SafeCoverImage src={story.coverImage} alt={story.title} mediaType={story.mediaType} className="h-full w-full"/></div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="line-clamp-2 text-sm font-semibold leading-snug text-ink group-hover:text-accent">{story.title}</p>
+                <p className="text-[11px] capitalize text-muted">{story.mediaType} · {story.year ?? 'Classic'} · {formatUnitText(story.totalUnits,story.unitLabel)}</p>
+                <p className="flex items-center gap-1 text-xs font-semibold text-accent"><Star size={11} fill="currentColor"/>{story.rating?.toFixed(1)}</p>
               </div>
             </Link>
           </li>)}
         </ol>
       </section>}
-      <div className="min-w-0 space-y-8">
+      <div className="min-w-0 space-y-12">
         <Rail title={picked?'Recently released '+picked.label.toLowerCase():'Recently released titles'} items={newest} href={'/explore?sort=newest'+query}/>
         {!!upcoming.length&&<Rail title="Upcoming titles" items={upcoming} href={'/explore?status=upcoming&sort=newest'+query}/>}
         {format==='all'&&types.map(type=><Rail key={type.id} title={type.label} items={available.filter(s=>s.mediaType===type.id).slice(0,18)} href={'/explore?media='+type.id}/>)}
