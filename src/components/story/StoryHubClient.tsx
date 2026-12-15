@@ -29,7 +29,16 @@ import { useShelf } from '@/lib/store/shelfStore';
 
 const StoryPlayer = dynamic(() => import('../player/StoryPlayer').then(m => m.StoryPlayer), {
   ssr: false,
-  loading: () => <div role="status" className="aspect-video rounded-2xl bg-surface p-5">Loading player...</div>,
+  loading: () => (
+    <div
+      role="status"
+      aria-label="Loading player"
+      className="animate-pk-fade flex aspect-video flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-6 text-center"
+    >
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
+      <span className="font-display text-xs tracking-wide text-muted">Loading player…</span>
+    </div>
+  ),
 });
 
 const STATUS_LABELS: Record<ShelfStatus, string> = {
@@ -101,7 +110,7 @@ export function StoryHubClient({
             key={rel.id}
             href={`/story/${rel.id}`}
             onClick={() => setSwitchingTo(rel.title)}
-            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition-all duration-200 ${
+            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs transition-all duration-150 active:scale-95 ${
               switchingTo === rel.title
                 ? 'border-accent bg-accent/20 text-ink'
                 : 'border-border bg-surface hover:border-accent/60 hover:bg-elevated'
@@ -153,7 +162,7 @@ export function StoryHubClient({
               )}
             </div>
             {showExtras && extras.length > 0 && (
-              <div className="flex max-h-48 flex-wrap gap-2 overflow-y-auto rounded-2xl border border-border bg-surface/60 p-3">
+              <div className="animate-pk-fade flex max-h-48 flex-wrap gap-2 overflow-y-auto rounded-2xl border border-border bg-surface p-3">
                 {extras.map(renderLink)}
               </div>
             )}
@@ -354,11 +363,11 @@ export function StoryHubClient({
                       type="button"
                       onClick={() => decrementProgress(story.id)}
                       aria-label="Decrease progress"
-                      className="rounded-lg p-1 text-muted hover:bg-elevated hover:text-ink"
+                      className="rounded-lg p-1 text-muted transition-all duration-150 hover:bg-elevated hover:text-ink active:scale-90"
                     >
                       <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                    <span className="min-w-[4.5rem] text-center text-xs font-semibold text-ink">
+                    <span className="min-w-[4.5rem] text-center text-xs font-semibold tabular-nums text-ink">
                       {entry.progress}
                       {entry.totalUnits ? ` / ${entry.totalUnits}` : ''} {entry.unitLabel}
                     </span>
@@ -366,7 +375,7 @@ export function StoryHubClient({
                       type="button"
                       onClick={() => incrementProgress(story.id)}
                       aria-label="Increase progress"
-                      className="rounded-lg p-1 text-accent hover:bg-elevated"
+                      className="rounded-lg p-1 text-accent transition-all duration-150 hover:bg-elevated active:scale-90"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -429,7 +438,7 @@ export function StoryHubClient({
           </h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {siblings.map((sibling) => (
-              <Link key={sibling.id} href={`/story/${sibling.id}`}>
+              <Link key={sibling.id} href={`/story/${sibling.id}`} className="group block">
                 <Card hover className="flex items-center gap-4 p-3.5">
                   <div className="h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-border">
                     <SafeCoverImage
@@ -441,7 +450,7 @@ export function StoryHubClient({
                   </div>
                   <div className="min-w-0 flex-1 space-y-1">
                     <MediaTypeBadge mediaType={sibling.mediaType} />
-                    <h3 className="truncate font-display text-sm font-semibold text-ink">
+                    <h3 className="truncate font-display text-sm font-semibold text-ink transition-colors group-hover:text-accent">
                       {sibling.title}
                     </h3>
                     <p className="text-xs text-muted">
@@ -449,7 +458,7 @@ export function StoryHubClient({
                       {formatUnitText(sibling.totalUnits, sibling.unitLabel)}
                     </p>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden="true" />
                 </Card>
               </Link>
             ))}

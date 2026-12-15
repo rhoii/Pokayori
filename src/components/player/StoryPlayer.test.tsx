@@ -138,19 +138,21 @@ it('plays a Sadaharu response without an external page and filters episodes in l
   await screen.findByText('Sadaharu',{selector:'strong'});
 });
 
-it('uses BingeAPI by default for TV and handles bingeapi_player postMessage events',()=>{
-  const story={...CURATED_STORIES[0],id:'tmdb-tv-1396',mediaType:'tv' as const,title:'Breaking Bad',malId:null,totalUnits:62};
+it('defaults to Sadaharu for TV and switches to Pokayori HLS (CinePro) cleanly',async()=>{
+  const fetchMock = vi.fn().mockResolvedValue(
+    Response.json({ sources: [], subtitles: [], backendConfigured: true, error: 'No sources' }, { status: 404 })
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  const story={...CURATED_STORIES[0],id:'tmdb-tv-1396',mediaType:'tv' as const,title:'Breaking Bad',malId:null,totalUnits:62,genres:['Drama']};
   render(<StoryPlayer story={story}/>);
-  const frame=screen.getByTitle(story.title) as HTMLIFrameElement;
-  expect(frame.src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0');
-  fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,origin:'https://bingeapi.st',data:{source:'bingeapi_player',event:'time',info:42}}));
-  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('42');
-  fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,origin:'https://example.org',data:{source:'bingeapi_player',event:'ended',info:null}}));
-  expect(screen.getByLabelText('Episode')).toHaveValue(1);
-  fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,origin:'https://bingeapi.st',data:{source:'bingeapi_player',event:'ended',info:null}}));
-  expect(screen.getByLabelText('Episode')).toHaveValue(2);
-  const nextFrame=screen.getByTitle(story.title) as HTMLIFrameElement;
-  fireEvent(window,new MessageEvent('message',{source:nextFrame.contentWindow,origin:'https://bingeapi.st',data:{source:'bingeapi_player',event:'error',info:'No sources'}}));
-  expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://vidsrc.sh/embed/tv/1396/1/2');
+  expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0');
+  fireEvent.click(screen.getByRole('button',{name:'Pokayori HLS (CinePro)'}));
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/cinepro?type=tv&id=1396&season=1&episode=1',
+    expect.objectContaining({ cache: 'no-store' })
+  );
+  fireEvent.click(screen.getByRole('button',{name:'Next'}));
+  expect(screen.getByText(/Season 1 · Episode 2/)).toBeTruthy();
+  expect(await screen.findByText(/No direct stream available from CinePro Core/i)).toBeTruthy();
 });
 

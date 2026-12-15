@@ -56,17 +56,26 @@ export function HomeClient({
           aria-label="Featured story"
           className="relative left-1/2 -mt-24 w-screen -translate-x-1/2 overflow-hidden bg-surface pt-24"
         >
-          {/* Backdrop image with seamless vignette into page bg */}
+          {/* Stacked backdrops for flicker-free cinematic crossfade */}
           <div className="absolute inset-0">
-            {hero.bannerImage || hero.coverImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={hero.bannerImage ?? hero.coverImage ?? ''}
-                alt=""
-                aria-hidden="true"
-                className="h-full w-full scale-105 object-cover object-center opacity-60 transition-all duration-700"
-              />
-            ) : null}
+            {(featuredStories.length > 0 ? featuredStories : [hero]).map((item, idx) => {
+              const isCurrent = item.id === hero.id;
+              const imgSrc = item.bannerImage ?? item.coverImage;
+              if (!imgSrc) return null;
+              return (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={item.id}
+                  src={imgSrc}
+                  alt=""
+                  aria-hidden="true"
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  className={`absolute inset-0 h-full w-full object-cover object-center transition-[opacity,transform] duration-500 ease-out will-change-[opacity,transform] ${
+                    isCurrent ? 'scale-[1.02] opacity-60' : 'scale-105 opacity-0'
+                  }`}
+                />
+              );
+            })}
             <div
               aria-hidden="true"
               className="absolute inset-0 bg-gradient-to-r from-[#110f0d] via-[#110f0d]/75 to-[#110f0d]/15"
@@ -79,7 +88,7 @@ export function HomeClient({
 
           <div className="relative mx-auto grid min-h-[28rem] max-w-[1400px] grid-cols-1 items-end gap-8 px-5 pb-12 pt-8 sm:px-8 lg:min-h-[32rem] lg:grid-cols-12 lg:px-10">
             {/* Editorial Copy */}
-            <div className="space-y-4 lg:col-span-6">
+            <div key={hero.id} className="animate-pk-hero-copy space-y-4 lg:col-span-6">
               <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium tracking-wide text-[#f2ebe1]/80">
                 <span className="rounded-md bg-accent px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[#110f0d]">
                   {hero.mediaType}
@@ -123,7 +132,7 @@ export function HomeClient({
                   onClick={() =>
                     upsertFromStory(hero, heroEntry ? heroEntry.status : 'in_progress')
                   }
-                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium backdrop-blur-md transition-colors ${
+                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium backdrop-blur-md transition-all duration-150 active:scale-[0.97] ${
                     heroEntry
                       ? 'border-sage/50 bg-sage/20 text-[#f2ebe1]'
                       : 'border-white/20 bg-white/10 text-[#f2ebe1] hover:border-accent hover:bg-white/15'
@@ -156,10 +165,10 @@ export function HomeClient({
                       onClick={() => setHeroIndex(idx)}
                       aria-label={`Feature ${item.title}`}
                       aria-pressed={active}
-                      className={`group relative shrink-0 overflow-hidden rounded-xl transition-all duration-300 ${
+                      className={`group relative shrink-0 overflow-hidden rounded-xl transition-all duration-300 ease-out active:scale-95 ${
                         active
                           ? 'h-32 w-20 ring-2 ring-accent sm:h-36 sm:w-24'
-                          : 'h-24 w-16 opacity-65 ring-1 ring-white/15 hover:opacity-95 sm:h-28 sm:w-20'
+                          : 'h-24 w-16 opacity-65 ring-1 ring-white/15 hover:-translate-y-0.5 hover:opacity-95 sm:h-28 sm:w-20'
                       }`}
                     >
                       <SafeCoverImage
@@ -207,7 +216,7 @@ export function HomeClient({
                 <Link
                   key={entry.storyId}
                   href={`/story/${entry.storyId}`}
-                  className="group flex items-center gap-3.5 rounded-xl border border-border/70 bg-surface/80 p-3 transition-colors hover:border-accent/50 hover:bg-elevated"
+                  className="group flex items-center gap-3.5 rounded-xl border border-border/70 bg-surface/80 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:bg-elevated"
                 >
                   <div className="h-16 w-11 shrink-0 overflow-hidden rounded-md">
                     <SafeCoverImage
@@ -340,7 +349,7 @@ export function HomeClient({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedMood(mood)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
                   active
                     ? 'bg-ink text-bg'
                     : 'bg-surface text-muted hover:bg-elevated hover:text-ink'
@@ -352,7 +361,7 @@ export function HomeClient({
           })}
         </div>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
+        <div key={selectedMood} className="animate-pk-fade grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
           {moodStories.slice(0, 12).map((story) => (
             <StoryCard key={story.id} story={story} />
           ))}

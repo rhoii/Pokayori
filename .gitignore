@@ -24,6 +24,7 @@ next-env.d.ts
 
 # External reference directory
 /Yorumi-main/
+/backend/cinepro/core/
 
 # Local planning & audit docs
 /docs/

@@ -1,6 +1,7 @@
 import React,{useState,useEffect} from 'react';
 
 import type {StoryItem} from '@/types/story';
+import {episodeKey, type EpisodeWatchMap} from '@/lib/media/watched';
 import {AnimePahe} from './AnimePahe';
 
 const episodes = [
@@ -47,7 +48,7 @@ function Video({file,onNext}:{file:File;onNext:()=>void}) {
   </>;
 }
 
-export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onUseServer}:{onlineEnabled?:boolean;story:StoryItem;solo:boolean;episode:number;select:(n:number)=>void;onUseServer?:(server:string)=>void}) {
+export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onUseServer,watchStates,onProgress,onComplete,onToggleWatched}:{onlineEnabled?:boolean;story:StoryItem;solo:boolean;episode:number;select:(n:number)=>void;onUseServer?:(server:string)=>void;watchStates?:EpisodeWatchMap;onProgress?:(n:number,fraction:number)=>void;onComplete?:(n:number)=>void;onToggleWatched?:(n:number)=>void}) {
   const [knownTotal,setKnownTotal]=useState<number|null>(null);
   useEffect(()=>setKnownTotal(null),[story.id]);
   useEffect(()=>{
@@ -100,18 +101,74 @@ export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onU
         <button className="rounded-lg bg-surface px-3 text-xs" onClick={()=>setList(!list)}>{list?'Grid':'List'}</button>
       </div>
       <div className={'grid max-h-80 gap-1.5 overflow-y-auto '+(list?'grid-cols-1':'grid-cols-6')}>
-        {numbers.map(n=><button key={n} aria-label={'Episode '+n} aria-pressed={episode===n} onClick={()=>jump(n)}
-          className={'h-9 rounded-lg text-xs font-semibold '+(episode===n?'bg-accent text-black':'bg-surface hover:text-accent')}>{list?'Episode ':''}{n}</button>)}
+        {numbers.map(n=>{
+          const isActive = episode===n;
+          const state = watchStates?.[episodeKey(1,n)];
+          const isWatched = !isActive && state?.status === 'watched';
+          const isInProgress = !isActive && state?.status === 'in_progress';
+          const pct = state?.progress !== undefined ? Math.round(state.progress * 100) : null;
+          const barWidth = Math.max(22, pct ?? 35);
+          const statusLabel = isWatched
+            ? 'Watched (right-click to unmark)'
+            : isInProgress
+              ? `In progress${pct !== null ? ` (${pct}%)` : ''} · Right-click to mark watched`
+              : 'Right-click to mark watched';
+          return (
+            <button
+              key={n}
+              type="button"
+              aria-label={'Episode '+n+(isWatched?' (watched)':isInProgress?' (in progress)':'')}
+              aria-pressed={isActive}
+              title={`Episode ${n} · ${statusLabel}`}
+              onClick={()=>jump(n)}
+              onContextMenu={onToggleWatched ? (e)=>{e.preventDefault(); onToggleWatched(n);} : undefined}
+              className={
+                'relative flex h-9 items-center overflow-hidden rounded-lg text-xs font-semibold transition-all duration-150 active:scale-95 ' +
+                (list ? 'justify-between px-3 ' : 'justify-center ') +
+                (isActive
+                  ? 'bg-accent text-[#110f0d]'
+                  : isWatched
+                    ? 'border border-border bg-bg text-muted hover:text-accent'
+                    : isInProgress
+                      ? 'border border-border bg-surface text-ink hover:text-accent'
+                      : 'bg-surface text-ink hover:text-accent')
+              }
+            >
+              <span>{list?'Episode ':''}{n}</span>
+              {isWatched && (
+                list ? (
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true">
+                    <path d="M3.5 8.5 6.5 11.5 12.5 5" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="absolute right-1 top-1 h-2.5 w-2.5 text-accent" aria-hidden="true">
+                    <path d="M3.5 8.5 6.5 11.5 12.5 5" />
+                  </svg>
+                )
+              )}
+              {isInProgress && list && (
+                <span className="text-[10px] font-medium text-accent">
+                  {pct !== null ? `${pct}%` : 'In progress'}
+                </span>
+              )}
+              {isInProgress && (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-bg">
+                  <span className="block h-full bg-accent" style={{ width: `${barWidth}%` }} />
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
       {!numbers.length && <p className="text-sm">Episode outside this season.</p>}
     </aside>
     <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1">
-    {!file && <AnimePahe onlineEnabled={onlineEnabled} key={episode} story={story} episode={episode} onNext={episode<max?()=>select(episode+1):undefined} onUseServer={onUseServer} onTotalEpisodes={setKnownTotal}/>}
-    {file && <Video key={episode+file.name+file.lastModified} file={file} onNext={()=>{if(files[episode+1])select(episode+1);}}/>}
+    {!file && <AnimePahe onlineEnabled={onlineEnabled} key={episode} story={story} episode={episode} onNext={episode<max?()=>select(episode+1):undefined} onUseServer={onUseServer} onTotalEpisodes={setKnownTotal} onProgress={onProgress ? (frac)=>onProgress(episode,frac) : undefined} onComplete={onComplete ? ()=>onComplete(episode) : undefined}/>}
+    {file && <Video key={episode+file.name+file.lastModified} file={file} onNext={()=>{onComplete?.(episode); if(files[episode+1])select(episode+1);}}/>}
     <div className="flex items-center justify-between gap-2 text-sm">
-      <button disabled={episode<=1} className="rounded-lg bg-bg px-3 py-2 disabled:opacity-40" onClick={()=>jump(episode-1)}>Previous</button>
+      <button disabled={episode<=1} className="rounded-lg bg-bg px-3 py-2 transition-all duration-150 hover:text-accent active:scale-95 disabled:opacity-40" onClick={()=>jump(episode-1)}>Previous</button>
       <span className="text-muted">Episode {episode}</span>
-      <button disabled={episode>=max} className="rounded-lg bg-bg px-3 py-2 disabled:opacity-40" onClick={()=>jump(episode+1)}>Next</button>
+      <button disabled={episode>=max} className="rounded-lg bg-bg px-3 py-2 transition-all duration-150 hover:text-accent active:scale-95 disabled:opacity-40" onClick={()=>jump(episode+1)}>Next</button>
     </div>
     </div>
     </div>

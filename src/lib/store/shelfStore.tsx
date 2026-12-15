@@ -437,3 +437,7 @@ export function useShelf(): ShelfContextValue {
   }
   return ctx;
 }
+
+export function useOptionalShelf(): ShelfContextValue | null {
+  return useContext(ShelfContext) ?? null;
+}

@@ -29,9 +29,9 @@ export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
             aria-label={`Switch to ${item.label} theme`}
             aria-pressed={active}
             title={item.label}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition-colors duration-200 ${
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium transition-all duration-150 active:scale-95 ${
               active
-                ? 'bg-accent text-[#110f0d]'
+                ? 'bg-accent text-[#110f0d] shadow-sm'
                 : 'text-muted hover:text-ink'
             }`}
           >

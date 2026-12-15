@@ -176,7 +176,7 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
                 type="button"
                 aria-pressed={active}
                 onClick={() => setMedia(opt.value)}
-                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
                   active
                     ? 'border-accent bg-accent text-[#181512]'
                     : 'border-border bg-bg text-muted hover:border-accent/50 hover:text-ink'
@@ -208,13 +208,13 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
           ))}
         </div>
       ) : items.length > 0 ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
+        <div className="animate-pk-fade grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
           {items.map((story) => (
             <StoryCard key={story.id} story={story} />
           ))}
         </div>
       ) : (
-        <Card className="p-10 text-center">
+        <Card className="animate-pk-fade p-10 text-center">
           <h2 className="font-display text-xl font-semibold text-ink">
             No stories matched that exact vibe
           </h2>

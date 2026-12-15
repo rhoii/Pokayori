@@ -43,9 +43,9 @@ const PROVIDER_LABELS: Record<string, string> = {
 const displayProvider = (name?: string) => (name && PROVIDER_LABELS[name]) || 'Yorozuya';
 
 type Result = {provider?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
-type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void};
+type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void;onProgress?:(fraction:number)=>void;onComplete?:()=>void};
 
-export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,onTotalEpisodes}:Props) {
+export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,onTotalEpisodes,onProgress,onComplete}:Props) {
   const [result,setResult]=useState<Result>();
   const [index,setIndex]=useState(0);
   const [source,setSource]=useState('auto');
@@ -57,6 +57,7 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
   const [speed,setSpeed]=useState(1);
   const hlsRef=useRef<Player|null>(null);
   const playerBox=useRef<HTMLDivElement>(null);
+  const lastReportedProgress=useRef<number>(-1);
   const [fallbackDub,setFallbackDub]=useState(false);
   const [fallbackPlayer,setFallbackPlayer]=useState<'megaplay'|'anixo'|'megavid'|'vidlink'|'vidnest'|'justplay'|'pahe'>('megaplay');
   const video=useRef<HTMLVideoElement>(null);
@@ -248,11 +249,11 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
         allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-xl bg-black"/>
     </div>;
   }
-  if(error) return <div role="status" className="flex aspect-video flex-col items-center justify-center rounded-xl bg-black p-4 text-center text-sm text-white">
-    <strong>Episode {episode} could not load</strong><details open className="my-2 max-w-full break-words text-xs text-zinc-300"><summary>Source details</summary>{error}</details>
+  if(error) return <div role="status" className="flex aspect-video flex-col items-center justify-center rounded-xl border border-border bg-surface p-6 text-center text-sm text-ink">
+    <strong className="font-display text-base">Episode {episode} could not load</strong><details open className="my-2 max-w-full break-words text-xs text-muted"><summary className="cursor-pointer">Source details</summary>{error}</details>
     <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
       {onUseServer && aniId && <button type="button" className="rounded-lg bg-accent px-3 py-2 font-semibold text-black" onClick={()=>onUseServer('MegaPlay')}>Play with Gintoki</button>}
-      <select className="rounded-lg bg-zinc-800 p-2" aria-label="Streaming source" value={source} onChange={e=>{
+      <select className="rounded-lg border border-border bg-bg p-2 text-ink" aria-label="Streaming source" value={source} onChange={e=>{
         setSource(e.target.value);setIndex(0);setResult(undefined);setError('');
       }}>
         <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
@@ -262,10 +263,28 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
       }}>Retry sources</button>
     </div>
   </div>;
-  if(result && !url) return <div className="text-sm" role="status">
+  if(result && !url) return <div className="text-sm text-muted" role="status">
     {result.notice || 'The episode was listed but no playable stream was returned.'}
   </div>;
-  if(!result || !url) return <div role="status" className="grid aspect-video place-items-center rounded-xl bg-black text-sm text-white">Finding episode {episode}...</div>;
+  if(!result || !url) return (
+    <div
+      role="status"
+      aria-label={`Loading episode ${episode}`}
+      className="relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-border bg-surface px-6 text-center"
+    >
+      <div className="relative z-10 flex flex-col items-center gap-3.5">
+        <div className="h-9 w-9 animate-spin rounded-full border-2 border-border border-t-accent" />
+        <div className="space-y-1">
+          <p className="font-display text-base font-medium text-ink line-clamp-1">
+            {story.title}
+          </p>
+          <p className="text-xs tracking-wide text-muted">
+            Preparing <span className="font-medium text-accent">Episode {episode}</span>…
+          </p>
+        </div>
+      </div>
+    </div>
+  );
   return <div className="flex flex-col gap-3">
     <div className="order-last flex flex-wrap items-center gap-3 text-sm">
             <strong>{displayProvider(result.provider)}</strong>
@@ -291,9 +310,18 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
           }}
           onTimeUpdate={e=>{
             const v=e.currentTarget;
-            if(!v.ended && v.currentTime>0) try {localStorage.setItem(bookmark,String(Math.floor(v.currentTime)));} catch {}
+            if(!v.ended && v.currentTime>0) {
+              try {localStorage.setItem(bookmark,String(Math.floor(v.currentTime)));} catch {}
+              if(onProgress && v.currentTime>=3 && Number.isFinite(v.duration) && v.duration>0) {
+                const frac=v.currentTime/v.duration;
+                if(Math.abs(frac-lastReportedProgress.current)>=0.03 || frac>=0.85) {
+                  lastReportedProgress.current=frac;
+                  onProgress(frac);
+                }
+              }
+            }
           }}
-          onEnded={()=>{try{localStorage.removeItem(bookmark);}catch{} if(auto) onNext?.();}}>
+          onEnded={()=>{try{localStorage.removeItem(bookmark);}catch{} onComplete?.(); if(auto) onNext?.();}}>
           {result.options[index].tracks?.map((track,i)=><track key={track.src} kind="subtitles" src={track.src} label={track.label} srcLang={/^en/i.test(track.label)?'en':'und'} default={i===0}/>)}
         </video>
         <VideoControls

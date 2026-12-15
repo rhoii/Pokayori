@@ -52,9 +52,9 @@ export function StoryCard({ story }: { story: StoryItem }) {
           {hovered && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#110f0d]/95 via-[#110f0d]/55 to-[#110f0d]/25 p-3.5 transition-opacity duration-200"
+              className="animate-pk-fade pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#110f0d]/95 via-[#110f0d]/55 to-[#110f0d]/25 p-3.5"
             >
-              <div className="m-auto flex h-11 w-11 items-center justify-center rounded-full bg-accent text-[#110f0d] shadow-lg">
+              <div className="animate-pk-pop m-auto flex h-11 w-11 items-center justify-center rounded-full bg-accent text-[#110f0d] shadow-lg">
                 {isRead ? (
                   <BookOpen className="h-4 w-4" />
                 ) : (
@@ -107,7 +107,7 @@ export function StoryCard({ story }: { story: StoryItem }) {
             entry ? `${story.title} is on your shelf` : `Add ${story.title} to your shelf`
           }
           title={entry ? 'On your shelf' : 'Add to shelf'}
-          className={`absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md transition-all duration-200 ${
+          className={`absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full backdrop-blur-md transition-all duration-150 active:scale-90 ${
             entry
               ? 'bg-sage text-[#110f0d] opacity-100'
               : 'bg-black/65 text-[#f2ebe1] opacity-100 hover:bg-accent hover:text-[#110f0d]'

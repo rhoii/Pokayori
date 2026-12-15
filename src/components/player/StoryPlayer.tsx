@@ -3,8 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { StoryItem } from '@/types/story';
 import { anilistId, aniXoUrl, bingeApiUrl, cineSrcUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl, vixSrcUrl } from '@/lib/media/providers';
+import { getEpisodeStates, markEpisodeInProgress, markEpisodeWatched, toggleEpisodeWatched, type EpisodeWatchMap } from '@/lib/media/watched';
 import { EpisodePicker } from './EpisodePicker';
 import { AnimePahe } from './AnimePahe';
+import { CineProPlayer } from './CineProPlayer';
+import { TvEpisodePanel } from './TvEpisodePanel';
 
 import { Button } from '../ui/Button';
 
@@ -45,8 +48,10 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
     anime ||
     (story.genres ?? []).some((g) => /anime|animation/i.test(g)) ||
     ['spirited-away-movie', 'a-silent-voice-movie', 'look-back-movie'].includes(story.id);
-  const max = solo ? 12 : anime && story.totalUnits ? story.totalUnits : 9999;
+  const [seasonMax, setSeasonMax] = useState<number | null>(null);
+  const max = solo ? 12 : type === 'tv' && seasonMax ? seasonMax : anime && story.totalUnits ? story.totalUnits : 9999;
   const [episode,setEpisode] = useState(() => Math.min(saved(key+':episode') || 1,max));
+  const [watchStates,setWatchStates] = useState<EpisodeWatchMap>(() => ({}));
   const [server,setServer] = useState(anime ? 'Episodes' : isAnimeLike ? 'Yorozuya' : 'BingeAPI');
   const position = key + ':' + season + ':' + episode;
   const [showPlayers,setShowPlayers] = useState(false);
@@ -81,6 +86,30 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
   }
 
   useEffect(() => {
+    if (type === 'movie') return;
+    setWatchStates(getEpisodeStates(story.id));
+  }, [story.id, type]);
+
+  // For external iframe servers that don't expose <video> timeupdate, mark as in_progress on open.
+  useEffect(() => {
+    if (type === 'movie') return;
+    if (server === 'Episodes' || server === 'Yorozuya' || server === 'CinePro') return;
+    setWatchStates(markEpisodeInProgress(story.id, season, episode));
+  }, [story.id, type, server, season, episode]);
+
+  function handleProgress(s: number, e: number, fraction: number) {
+    setWatchStates(markEpisodeInProgress(story.id, s, e, fraction));
+  }
+
+  function handleComplete(s: number, e: number) {
+    setWatchStates(markEpisodeWatched(story.id, s, e));
+  }
+
+  function handleToggleWatched(s: number, e: number) {
+    setWatchStates(toggleEpisodeWatched(story.id, s, e));
+  }
+
+  useEffect(() => {
     if (legacy || (server !== 'VidLink' && server !== 'BingeAPI')) return;
     function receive(event:MessageEvent) {
       if (event.source !== frame.current?.contentWindow) return;
@@ -88,6 +117,7 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
         if (event.origin !== 'https://bingeapi.st' || event.data?.source !== 'bingeapi_player') return;
         if (event.data.event === 'ended') {
           remember(position,0);
+          handleComplete(season, episode);
           if (auto && next) select(season,episode+1);
         } else if (event.data.event === 'time' && Number.isFinite(event.data.info) && event.data.info >= 0) {
           remember(position,Math.floor(event.data.info));
@@ -101,9 +131,13 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
       const data = event.data.data;
       if (data?.event === 'ended') {
         remember(position,0);
+        handleComplete(season, episode);
         if (auto && next) select(season,episode+1);
       } else if (Number.isFinite(data?.currentTime) && data.currentTime >= 0) {
         remember(position,Math.floor(data.currentTime));
+        if (Number.isFinite(data?.duration) && data.duration > 0) {
+          handleProgress(season, episode, data.currentTime / data.duration);
+        }
       }
     }
     window.addEventListener('message',receive);
@@ -127,15 +161,53 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
         onClick={()=>setShowPlayers(!showPlayers)}>{showPlayers ? 'Hide alternate players' : 'Show alternate players'}</button>}
       <div className={anime && server === 'Episodes' && !showPlayers ? 'hidden' : 'flex flex-wrap items-center gap-2 rounded-xl bg-bg/60 p-2.5'}>
         <span className="px-1.5 text-xs font-semibold uppercase tracking-wider text-muted">Server</span>
-        {(type === 'anime' ? ['Episodes',...(id || aniId ? ['MegaPlay'] : []),...(aniId ? ['AniXo'] : []),...(id ? ['MegaVid'] : []),...(solo ? ['BingeAPI','VidSrc'] : [])] : isAnimeLike ? ['Yorozuya','BingeAPI','VixSrc','CineSrc','VidSrc','VidLink'] : ['BingeAPI','VixSrc','CineSrc','VidSrc','VidLink']).map(name =>
+        {(type === 'anime' ? ['Episodes',...(id || aniId ? ['MegaPlay'] : []),...(aniId ? ['AniXo'] : []),...(id ? ['MegaVid'] : []),...(solo ? ['BingeAPI','VidSrc'] : [])] : isAnimeLike ? ['Yorozuya','BingeAPI','VixSrc','CineSrc','VidSrc','VidLink','CinePro'] : ['BingeAPI','VixSrc','CineSrc','VidSrc','VidLink','CinePro']).map(name =>
           <Button key={name} aria-pressed={server === name} variant={server === name ? 'primary':'secondary'} onClick={() => {
             setShowPlayers(false); setServer(name); setFailoverNote(''); setStart(saved(position));
-          }}>{serverLabel(name)}</Button>)}
+          }}>{name === 'CinePro' ? 'Pokayori HLS (CinePro)' : serverLabel(name)}</Button>)}
       </div>
       {failoverNote && <p role="status" className="text-xs text-accent">{failoverNote}</p>}
       {solo && server !== 'Episodes' && episode === 1 && <a className="inline-block text-sm text-accent underline" target="_blank" rel="noreferrer"
         href="https://www.crunchyroll.com/watch/G9DUEMW42/im-used-to-it">Watch episode 1 on Crunchyroll</a>}
-      {server === 'Episodes' ? <EpisodePicker onlineEnabled={onlineEnabled} story={story} solo={solo} episode={episode} select={n=>select(1,n)} onUseServer={(id || aniId) ? (name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));} : undefined} /> :
+      {server === 'Episodes' ? <EpisodePicker onlineEnabled={onlineEnabled} story={story} solo={solo} episode={episode} select={n=>select(1,n)} watchStates={watchStates} onProgress={(n,frac)=>handleProgress(1,n,frac)} onComplete={n=>handleComplete(1,n)} onToggleWatched={n=>handleToggleWatched(1,n)} onUseServer={(id || aniId) ? (name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));} : undefined} /> :
+      type === 'tv' && id ? <div className="space-y-4">
+        <h2 className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          {story.title} <span aria-hidden="true">/</span> <strong className="text-ink">Season {season} · Episode {episode}</strong>
+        </h2>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="min-w-0 space-y-3">
+            {server === 'CinePro' ? (
+              <CineProPlayer hideEpisodeBar story={story} tmdbId={id} season={season} episode={episode} maxEpisode={max} onSelect={select} />
+            ) : server === 'Yorozuya' ? (
+              <AnimePahe key={episode} onlineEnabled={onlineEnabled} story={story} episode={episode} onNext={next ? ()=>select(season,episode+1) : undefined} onUseServer={(name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));}} />
+            ) : (
+              <>
+                <iframe key={url+reload} ref={frame} title={story.title} src={url}
+                  referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+                  allowFullScreen className="aspect-video w-full rounded-xl bg-black" />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <span>External player ({serverLabel(server)}). <button className="text-accent underline" onClick={()=>setReload(n=>n+1)}>Reload player</button></span>
+                  <a className="text-accent underline" target="_blank" rel="noreferrer" href={url}>Open in a new tab</a>
+                </div>
+              </>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <Button variant="secondary" disabled={episode <= 1} onClick={() => select(season, episode - 1)}>Previous</Button>
+              <div className="flex items-center gap-3 text-xs text-muted">
+                <span>S{season} · E{episode}</span>
+                {(server === 'VidLink' || server === 'BingeAPI') && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} className="accent-accent" /> Auto next
+                  </label>
+                )}
+              </div>
+              <Button variant="secondary" disabled={!next} onClick={() => select(season, episode + 1)}>Next</Button>
+            </div>
+          </div>
+          <TvEpisodePanel tmdbId={id} season={season} episode={episode} onSelect={select} onSeasonEpisodeCount={setSeasonMax} watchStates={watchStates} onToggleWatched={handleToggleWatched} />
+        </div>
+      </div> :
+      server === 'CinePro' && id ? <CineProPlayer story={story} tmdbId={id} season={season} episode={episode} maxEpisode={max} onSelect={select} /> :
       server === 'Yorozuya' ? <div className="space-y-3">
         {type === 'tv' && <div className="flex flex-wrap items-center gap-3 text-sm">
           <Button variant="secondary" disabled={episode <= 1} onClick={() => select(season,episode-1)}>Previous</Button>

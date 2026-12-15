@@ -214,7 +214,7 @@ export function ShelfClient({ coverOverrides = {} }: { coverOverrides?: Record<s
                       setStatusFilter(tab.value);
                       setListFilter('all');
                     }}
-                    className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-sm transition-colors ${
+                    className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-sm transition-all duration-150 active:scale-[0.98] ${
                       active
                         ? 'bg-surface font-medium text-accent'
                         : 'text-muted hover:bg-surface/60 hover:text-ink'
@@ -242,7 +242,7 @@ export function ShelfClient({ coverOverrides = {} }: { coverOverrides?: Record<s
                     type="button"
                     aria-pressed={active}
                     onClick={() => setMediaFilter(opt.value)}
-                    className={`rounded-lg px-3 py-1.5 text-left text-sm transition-colors ${
+                    className={`rounded-lg px-3 py-1.5 text-left text-sm transition-all duration-150 active:scale-[0.98] ${
                       active
                         ? 'bg-surface font-medium text-ink'
                         : 'text-muted hover:bg-surface/60 hover:text-ink'

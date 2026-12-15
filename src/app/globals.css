@@ -16,6 +16,15 @@
   --accent-hover: #f0ab6a;
   --sage: #8da889;
   --rose: #d97777;
+
+  /* Pokayori Motion Design System */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-micro: 130ms;
+  --dur-fast: 180ms;
+  --dur-base: 240ms;
+  --dur-slow: 340ms;
+  --dur-hero: 550ms;
 }
 
 [data-theme='warm-sepia'] {
@@ -86,4 +95,149 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
+}
+
+/* =========================================================
+   Pokayori Motion Primitives (GPU transform + opacity only)
+   ========================================================= */
+@keyframes pk-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pk-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pk-hero-copy {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pk-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pk-popover-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pk-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pk-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-pk-fade {
+  animation: pk-fade-in var(--dur-base) var(--ease-out-expo) both;
+}
+
+.animate-pk-page {
+  animation: pk-page-enter var(--dur-slow) var(--ease-out-expo) both;
+}
+
+.animate-pk-hero-copy {
+  animation: pk-hero-copy var(--dur-slow) var(--ease-out-expo) both;
+}
+
+.animate-pk-dropdown {
+  animation: pk-dropdown-in var(--dur-base) var(--ease-out-expo) both;
+  transform-origin: top right;
+}
+
+.animate-pk-popover-up {
+  animation: pk-popover-up var(--dur-base) var(--ease-out-expo) both;
+  transform-origin: bottom right;
+}
+
+.animate-pk-pop {
+  animation: pk-pop-in var(--dur-fast) var(--ease-out-expo) both;
+}
+
+.pk-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.pk-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.06) 50%,
+    transparent 100%
+  );
+  animation: pk-shimmer 1.6s var(--ease-in-out) infinite;
+}
+
+[data-theme='sunlit-paper'] .pk-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(34, 28, 23, 0.06) 50%,
+    transparent 100%
+  );
+}
+
+/* Respect user reduced-motion preference globally */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

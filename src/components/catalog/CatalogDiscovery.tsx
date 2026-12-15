@@ -134,9 +134,9 @@ function Rail({title,items,href}:{title:string;items:StoryItem[];href:string}){
     <div className="flex items-center justify-between gap-3">
       <h2 className="font-display text-xl font-semibold text-ink sm:text-2xl">{title}</h2>
       <div className="flex items-center gap-2">
-        <button aria-label={'Scroll '+title+' left'} className="rounded-full border border-border bg-surface p-2 text-muted hover:text-accent" onClick={()=>scroll(-1)}><ChevronLeft size={15}/></button>
-        <button aria-label={'Scroll '+title+' right'} className="rounded-full border border-border bg-surface p-2 text-muted hover:text-accent" onClick={()=>scroll(1)}><ChevronRight size={15}/></button>
-        <Link href={href} className="ml-1 flex items-center gap-1 whitespace-nowrap text-xs font-medium text-accent">View all <ArrowRight size={13}/></Link>
+        <button aria-label={'Scroll '+title+' left'} className="rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90" onClick={()=>scroll(-1)}><ChevronLeft size={15}/></button>
+        <button aria-label={'Scroll '+title+' right'} className="rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90" onClick={()=>scroll(1)}><ChevronRight size={15}/></button>
+        <Link href={href} className="group ml-1 flex items-center gap-1 whitespace-nowrap text-xs font-medium text-accent transition-opacity hover:opacity-85">View all <ArrowRight size={13} className="transition-transform duration-150 group-hover:translate-x-0.5"/></Link>
       </div>
     </div>
     <div
@@ -194,7 +194,7 @@ export function CatalogDiscovery({stories,watchOnly=false}:{stories:StoryItem[];
       {[{id:'all' as const,label:'Everything',icon:Compass},...types].map(({id,label,icon:Icon})=>{
         const count=id==='all'?available.length:available.filter(s=>s.mediaType===id).length;
         return <button key={id} type="button" aria-pressed={format===id} onClick={()=>setFormat(id)}
-          className={'flex shrink-0 items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors '+(format===id?'border-accent bg-accent text-black':'border-border bg-surface text-ink hover:border-accent/60')}>
+          className={'flex shrink-0 items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all duration-150 active:scale-[0.97] '+(format===id?'border-accent bg-accent text-black':'border-border bg-surface text-ink hover:border-accent/60')}>
           <Icon size={16}/>{label}<span className="text-xs opacity-65">{count}</span>
         </button>;
       })}
@@ -220,7 +220,7 @@ export function CatalogDiscovery({stories,watchOnly=false}:{stories:StoryItem[];
                   type="button"
                   aria-pressed={topPeriod === p.id}
                   onClick={() => setTopPeriod(p.id)}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${
                     topPeriod === p.id ? 'bg-accent text-black font-semibold' : 'text-muted hover:text-ink'
                   }`}
                 >
@@ -236,7 +236,7 @@ export function CatalogDiscovery({stories,watchOnly=false}:{stories:StoryItem[];
                     type="button"
                     aria-pressed={topTab===tab.id}
                     onClick={()=>setTopTab(tab.id)}
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${
                       topTab===tab.id ? 'bg-ink text-bg' : 'bg-surface text-muted hover:text-ink'
                     }`}
                   >
@@ -247,20 +247,21 @@ export function CatalogDiscovery({stories,watchOnly=false}:{stories:StoryItem[];
             )}
           </div>
           <div className="flex items-center gap-2">
-            <button aria-label="Scroll Top 10 left" className="rounded-full border border-border bg-surface p-2 text-muted hover:text-accent" onClick={()=>scrollTop(-1)}><ChevronLeft size={15}/></button>
-            <button aria-label="Scroll Top 10 right" className="rounded-full border border-border bg-surface p-2 text-muted hover:text-accent" onClick={()=>scrollTop(1)}><ChevronRight size={15}/></button>
-            <Link href={'/explore?sort=rating'+topQuery} className="ml-1 inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-accent">View all <ArrowRight size={13}/></Link>
+            <button aria-label="Scroll Top 10 left" className="rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90" onClick={()=>scrollTop(-1)}><ChevronLeft size={15}/></button>
+            <button aria-label="Scroll Top 10 right" className="rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90" onClick={()=>scrollTop(1)}><ChevronRight size={15}/></button>
+            <Link href={'/explore?sort=rating'+topQuery} className="group ml-1 inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-accent transition-opacity hover:opacity-85">View all <ArrowRight size={13} className="transition-transform duration-150 group-hover:translate-x-0.5"/></Link>
           </div>
         </div>
         <ol
+          key={`${topPeriod}-${activeTopFormat}`}
           ref={topRail}
           {...topDragProps}
-          className={`no-scrollbar flex gap-4 overflow-x-auto pb-4 pt-1 select-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] ${
+          className={`animate-pk-fade no-scrollbar flex gap-4 overflow-x-auto pb-4 pt-1 select-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] ${
             topDragging ? 'snap-none cursor-grabbing' : 'snap-x cursor-grab'
           }`}
         >
           {ranked.map((story,index)=><li key={story.id} className="w-[78%] max-w-[18.5rem] shrink-0 snap-start sm:w-[46%] md:w-[34%] lg:w-[25%]">
-            <Link href={'/story/'+story.id} className="group flex items-center gap-3.5 rounded-2xl border border-border/60 bg-surface/70 p-4 transition-colors hover:border-accent/50 hover:bg-elevated">
+            <Link href={'/story/'+story.id} className="group flex items-center gap-3.5 rounded-2xl border border-border/60 bg-surface/70 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:bg-elevated">
               <span className="w-7 shrink-0 text-center font-display text-2xl font-bold tabular-nums text-muted/60 transition-colors group-hover:text-accent">{String(index+1).padStart(2,'0')}</span>
               <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-white/5"><SafeCoverImage src={story.coverImage} alt={story.title} mediaType={story.mediaType} className="h-full w-full"/></div>
               <div className="min-w-0 flex-1 space-y-1">

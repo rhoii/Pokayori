@@ -428,7 +428,7 @@ export function VideoControls({
         <button
           type="button"
           onClick={() => skipTo(inIntro ? intro!.end : outro!.end)}
-          className="pointer-events-auto absolute bottom-16 right-4 z-30 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur transition-colors hover:border-accent hover:bg-accent hover:text-black"
+          className="animate-pk-pop pointer-events-auto absolute bottom-16 right-4 z-30 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur transition-all duration-150 hover:border-accent hover:bg-accent hover:text-black active:scale-95"
         >
           <span>{inIntro ? 'Skip Opening' : 'Skip Outro'}</span>
           <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
@@ -449,7 +449,7 @@ export function VideoControls({
       {menu !== 'none' && (
         <div
           data-player-menu="panel"
-          className="pointer-events-auto mb-3 ml-auto w-72 space-y-3 rounded-2xl border border-white/15 bg-zinc-950/95 p-3.5 text-xs shadow-2xl backdrop-blur-xl"
+          className="animate-pk-popover-up pointer-events-auto mb-3 ml-auto w-72 space-y-3 rounded-2xl border border-white/15 bg-zinc-950/95 p-3.5 text-xs shadow-2xl backdrop-blur-xl"
         >
           {menu === 'quality' && (
             <div className="space-y-2">
