@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Search, Shuffle, SlidersHorizontal } from 'lucide-react';
+import { Search, Shuffle, SlidersHorizontal, X } from 'lucide-react';
 import { pickSurpriseStory } from '@/lib/store/personalization';
 import { CatalogTabs } from './CatalogTabs';
 import { StoryCard } from '@/components/catalog/StoryCard';
@@ -16,6 +16,9 @@ import { TABS, MEDIA_OPTIONS, matchesTab, getTab, type CatalogTab } from './form
 
 const SORT_OPTIONS: { value: CatalogSort; label: string }[] = [
   { value: 'recommended', label: 'Recommended' },
+  { value: 'popular_day', label: 'Popular Today' },
+  { value: 'popular_week', label: 'Popular This Week' },
+  { value: 'popular_month', label: 'Popular This Month' },
   { value: 'rating', label: 'Highest Rated' },
   { value: 'newest', label: 'Newest First' },
   { value: 'title', label: 'Title A–Z' },
@@ -175,8 +178,18 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
               onChange={e => setQuery(e.target.value)}
               placeholder="Search stories"
               aria-label="Search Pokayori catalog"
-              className="min-h-11 w-full rounded-xl border border-border bg-surface pl-9 pr-2 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:text-sm"
+              className="min-h-11 w-full appearance-none rounded-xl border border-border bg-surface pl-9 pr-9 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:text-sm"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
           <button type="button" aria-expanded={filtersOpen} aria-controls="catalog-filters"
             onClick={() => setFiltersOpen(open => !open)}
@@ -186,7 +199,7 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
         </div>
 
         <div id="catalog-filters" hidden={!filtersOpen}>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 [&>label]:min-w-0 [&>label]:text-xs [&>label]:text-muted [&_select]:mt-1 [&_select]:min-h-11 [&_select]:w-full [&_select]:rounded-lg [&_select]:border [&_select]:border-border [&_select]:bg-surface [&_select]:px-2 [&_select]:text-sm [&_select]:text-ink">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 [&>label]:min-w-0 [&>label]:text-xs [&>label]:text-muted [&_select]:mt-1.5 [&_select]:h-10 [&_select]:w-full [&_select]:rounded-lg [&_select]:border [&_select]:border-border [&_select]:bg-surface [&_select]:px-2.5 [&_select]:py-1.5 [&_select]:text-sm [&_select]:leading-none [&_select]:text-ink [&_select]:focus:border-accent [&_select]:focus:outline-none">
             <label>Format
               <select value={media} onChange={e => setMedia(e.target.value as MediaType | 'all')}>
                 {formats.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
@@ -194,7 +207,7 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
             </label>
             <label>Status
               <select value={status} onChange={e => setStatus(e.target.value as StoryReleaseStatus | 'all')}>
-                <option value="all">All statuses</option>
+                <option value="all">All Statuses</option>
                 <option value="ongoing">Ongoing</option>
                 <option value="completed">Completed</option>
                 <option value="upcoming">Upcoming</option>
@@ -204,7 +217,7 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
             </label>
             <label className="col-span-2 sm:col-span-1">Mood
               <select value={mood} onChange={e => setMood(e.target.value as MoodTag | 'all')}>
-                <option value="all">All moods</option>
+                <option value="all">All Moods</option>
                 {(Object.keys(MOOD_META) as MoodTag[]).map(key => (
                   <option key={key} value={key}>{MOOD_META[key].label}</option>
                 ))}

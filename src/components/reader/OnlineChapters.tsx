@@ -13,7 +13,12 @@ export function OnlineChapters({
   title: string;
   alternative?: string;
   storyId: string;
-  open: (pages: string[], id: string, label?: string) => void;
+  open: (
+    pages: string[],
+    id: string,
+    label?: string,
+    nextChapter?: { label: string; load: () => void } | null
+  ) => void;
 }) {
   const key = 'pokayori:chapter:' + storyId;
   const [offset, setOffset] = useState(() => {
@@ -95,7 +100,13 @@ export function OnlineChapters({
       if (controller.signal.aborted) return;
       if (!data.pages?.length) throw new Error();
       setIndex(i);
-      open(data.pages, item.id, item.label);
+      const nextItem = list[i + 1];
+      open(
+        data.pages,
+        item.id,
+        item.label,
+        nextItem ? { label: nextItem.label, load: () => void read(i + 1) } : null
+      );
       setStatus('');
       try {
         localStorage.setItem(key, item.id);
@@ -155,18 +166,29 @@ export function OnlineChapters({
       )}
 
       {status && (
-        <p role="status" className="py-3 text-sm text-muted">
-          {status}{' '}
-          {(status.startsWith('Could') || status.startsWith('No English')) && (
-            <button
-              type="button"
-              className="ml-1 text-accent underline"
-              onClick={() => setRetry((n) => n + 1)}
+        <div className="space-y-4">
+          <p role="status" className="py-2 text-sm text-muted">
+            {status}{' '}
+            {(status.startsWith('Could') || status.startsWith('No English')) && (
+              <button
+                type="button"
+                className="ml-1 text-accent underline"
+                onClick={() => setRetry((n) => n + 1)}
+              >
+                Retry
+              </button>
+            )}
+          </p>
+          {(status.startsWith('Finding') || status.startsWith('Loading')) && (
+            <div
+              aria-hidden="true"
+              className="mx-auto max-w-2xl space-y-3 rounded-2xl border border-border bg-surface p-4"
             >
-              Retry
-            </button>
+              <div className="pk-shimmer h-64 w-full rounded-xl bg-elevated sm:h-80" />
+              <div className="pk-shimmer h-40 w-full rounded-xl bg-elevated" />
+            </div>
           )}
-        </p>
+        </div>
       )}
     </div>
   );

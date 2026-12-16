@@ -141,6 +141,20 @@ export function savePlayerPrefs(patch: Partial<PlayerPreferences>): PlayerPrefer
   return next;
 }
 
+export function resetPlayerPrefs(): PlayerPreferences {
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(DEFAULT_PLAYER_PREFS));
+      localStorage.removeItem('pokayori:player:skipStep');
+      localStorage.removeItem('pokayori:player:autoSkip');
+      localStorage.removeItem('pokayori:player:subStyle');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return DEFAULT_PLAYER_PREFS;
+}
+
 export function readBookmarkSeconds(key: string): number {
   if (typeof window === 'undefined') return 0;
   try {

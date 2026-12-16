@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Bookmark, Check, Clock, Play, Star, X } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { FormatShelf, TopStories, RecentlyReleased } from './CatalogDiscovery';
 import { StoryCard } from '@/components/catalog/StoryCard';
+import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
 import { MOOD_META, type MoodTag, type StoryBridge, type StoryItem } from '@/types/story';
 import { formatUnitText } from '@/lib/utils/sanitize';
 import { useShelf } from '@/lib/store/shelfStore';
@@ -44,14 +45,31 @@ export function HomeClient({
 }) {
   const { entries, getEntry, upsertFromStory, mounted: shelfMounted } = useShelf();
   const [heroIndex, setHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
   const [selectedMood, setSelectedMood] = useState<MoodTag>('rainy-comfort');
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
+  const heroStripRef = useRef<HTMLDivElement>(null);
+  const moodTabsRef = useRef<HTMLDivElement>(null);
+  const heroStripEdges = useScrollEdges(heroStripRef, [featuredStories.length]);
+  const moodEdges = useScrollEdges(moodTabsRef, [selectedMood]);
 
   useEffect(() => {
     setHistory(getViewHistory());
     setDismissedIds(getDismissedIds());
   }, []);
+
+  // Auto-rotate featured hero every 8 seconds unless paused or reduced-motion is enabled
+  useEffect(() => {
+    if (heroPaused || featuredStories.length <= 1) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % featuredStories.length);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [heroPaused, featuredStories.length, heroIndex]);
 
   const hero = featuredStories[heroIndex] ?? stories[0];
   const heroEntry = shelfMounted && hero ? getEntry(hero.id) : undefined;
@@ -76,6 +94,10 @@ export function HomeClient({
       {hero && (
         <section
           aria-label="Featured story"
+          onMouseEnter={() => setHeroPaused(true)}
+          onMouseLeave={() => setHeroPaused(false)}
+          onFocusCapture={() => setHeroPaused(true)}
+          onBlurCapture={() => setHeroPaused(false)}
           className="relative left-1/2 -mt-24 w-screen -translate-x-1/2 bg-bg pt-24"
         >
           {/* Stacked backdrops for flicker-free cinematic crossfade */}
@@ -176,8 +198,11 @@ export function HomeClient({
             </div>
 
             {/* Right-side filmstrip selector */}
-            <div className="min-w-0 lg:col-span-6 lg:flex lg:justify-end">
-              <div className="no-scrollbar flex max-w-full items-end gap-2.5 overflow-x-auto p-1">
+            <div className="relative min-w-0 lg:col-span-6 lg:flex lg:justify-end">
+              <div
+                ref={heroStripRef}
+                className="no-scrollbar flex max-w-full items-end gap-2.5 overflow-x-auto p-1"
+              >
                 {featuredStories.map((item, idx) => {
                   const active = idx === heroIndex;
                   return (
@@ -199,10 +224,28 @@ export function HomeClient({
                         mediaType={item.mediaType}
                         className="h-full w-full"
                       />
+                      {active && featuredStories.length > 1 && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-black/50"
+                        >
+                          <span
+                            key={`progress-${heroIndex}`}
+                            data-paused={heroPaused ? 'true' : 'false'}
+                            className="animate-pk-hero-progress block h-full w-full bg-accent"
+                          />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
+              {heroStripEdges.canScrollRight && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#110f0d] to-transparent lg:hidden"
+                />
+              )}
             </div>
           </div>
         </section>
@@ -232,12 +275,14 @@ export function HomeClient({
               const pct =
                 entry.totalUnits && entry.totalUnits > 0
                   ? Math.min(100, Math.round((entry.progress / entry.totalUnits) * 100))
-                  : null;
+                  : entry.progress > 0
+                    ? 30
+                    : 0;
               return (
                 <Link
                   key={entry.storyId}
                   href={`/story/${entry.storyId}?open=1`}
-                  className="group flex items-center gap-3.5 rounded-xl border border-border bg-surface p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:bg-elevated"
+                  className="group flex items-center gap-3.5 rounded-xl border border-border bg-surface p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent hover:bg-elevated"
                 >
                   <div className="h-16 w-11 shrink-0 overflow-hidden rounded-md">
                     <SafeCoverImage
@@ -255,14 +300,12 @@ export function HomeClient({
                       {entry.mediaType === 'manga' || entry.mediaType === 'manhwa' ? 'Reading' : 'Watching'} · {entry.progress}
                       {entry.totalUnits ? ` / ${entry.totalUnits}` : ''} {entry.unitLabel}
                     </p>
-                    {pct !== null && (
-                      <div className="h-1 w-full overflow-hidden rounded-full bg-bg">
-                        <div
-                          className="h-full rounded-full bg-accent"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    )}
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-bg">
+                      <div
+                        className="h-full rounded-full bg-accent transition-[width] duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
                   </div>
                 </Link>
               );
@@ -278,48 +321,57 @@ export function HomeClient({
       <TopStories stories={stories} />
 
       <section aria-labelledby="mood-discovery-heading" className="space-y-5">
-        <div className="flex flex-col justify-between gap-3 border-b border-border pb-3 sm:flex-row sm:items-end">
-          <div>
+        <div className="space-y-1 border-b border-border pb-3">
+          <div className="flex items-baseline justify-between gap-3">
             <h2
               id="mood-discovery-heading"
               className="font-display text-xl font-semibold tracking-tight text-ink"
             >
               Curated by Mood
             </h2>
-            <p className="mt-0.5 text-xs text-muted">{MOOD_META[selectedMood].description}</p>
+            <Link
+              href={`/explore?mood=${selectedMood}`}
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent hover:underline"
+            >
+              See all <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
           </div>
-          <Link
-            href={`/explore?mood=${selectedMood}`}
-            className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-accent"
-          >
-            See all <ArrowRight className="h-3 w-3" aria-hidden="true" />
-          </Link>
+          <p className="text-xs text-muted">{MOOD_META[selectedMood].description}</p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Choose a cozy mood"
-          className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1"
-        >
-          {ALL_MOODS.map((mood) => {
-            const active = selectedMood === mood;
-            return (
-              <button
-                key={mood}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSelectedMood(mood)}
-                className={`shrink-0 rounded-full px-3.5 py-2.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
-                  active
-                    ? 'bg-ink text-bg'
-                    : 'bg-surface text-muted hover:bg-elevated hover:text-ink'
-                }`}
-              >
-                {MOOD_META[mood].label}
-              </button>
-            );
-          })}
+        <div className="relative min-w-0">
+          <div
+            ref={moodTabsRef}
+            role="tablist"
+            aria-label="Choose a cozy mood"
+            className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1"
+          >
+            {ALL_MOODS.map((mood) => {
+              const active = selectedMood === mood;
+              return (
+                <button
+                  key={mood}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSelectedMood(mood)}
+                  className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                    active
+                      ? 'bg-ink text-bg'
+                      : 'bg-surface text-muted hover:bg-elevated hover:text-ink'
+                  }`}
+                >
+                  {MOOD_META[mood].label}
+                </button>
+              );
+            })}
+          </div>
+          {moodEdges.canScrollRight && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-bg to-transparent"
+            />
+          )}
         </div>
 
         <div key={selectedMood} className="animate-pk-fade no-scrollbar flex snap-x gap-4 overflow-x-auto py-1 [&>*]:w-[44%] [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-[29%] lg:[&>*]:w-[calc((100%-5rem)/6)]">

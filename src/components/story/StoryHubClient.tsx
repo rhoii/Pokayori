@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { ChapterReader } from '@/components/reader/ChapterReader';
 import Link from 'next/link';
@@ -10,6 +10,8 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink as ExternalLinkIcon,
   Heart,
   Minus,
@@ -26,6 +28,31 @@ import { MOOD_META, type ShelfStatus, type StoryDetailPayload } from '@/types/st
 import { formatUnitText, sanitizeExternalUrl } from '@/lib/utils/sanitize';
 import { useShelf } from '@/lib/store/shelfStore';
 import { getFavoriteIds, recordStoryView, toggleFavoriteStory } from '@/lib/store/personalization';
+import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
+
+const STATUS_DISPLAY: Record<string, string> = {
+  completed: 'Completed',
+  ongoing: 'Ongoing',
+  upcoming: 'Upcoming',
+  hiatus: 'Hiatus',
+  cancelled: 'Cancelled',
+};
+
+export function formatLanguageName(code: string): string {
+  const clean = code.trim();
+  if (!clean) return '';
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      const display = new Intl.DisplayNames(['en'], { type: 'language' }).of(clean.toLowerCase());
+      if (display && display.toLowerCase() !== clean.toLowerCase()) {
+        return display;
+      }
+    }
+  } catch {
+    // Fall back to uppercase code
+  }
+  return clean.toUpperCase();
+}
 
 const StoryPlayer = dynamic(() => import('../player/StoryPlayer').then(m => m.StoryPlayer), {
   ssr: false,
@@ -88,6 +115,8 @@ export function StoryHubClient({
 
   const [expandedSynopsis, setExpandedSynopsis] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
+  const castStripRef = useRef<HTMLDivElement>(null);
+  const castEdges = useScrollEdges(castStripRef, [story.id, story.castMembers?.length, story.cast?.length]);
   useEffect(() => {
     recordStoryView(story);
     setIsFavorite(getFavoriteIds().has(story.id));
@@ -117,7 +146,9 @@ export function StoryHubClient({
   const otherFormats = siblings.filter(item => !bridges.some(b => b.targetStory.id === item.id));
   const metadata = [
     story.totalUnits ? formatUnitText(story.totalUnits, story.unitLabel) : null,
-    story.status === 'unknown' || (story.mediaType === 'movie' && story.status === 'completed') ? null : story.status,
+    story.status === 'unknown' || (story.mediaType === 'movie' && story.status === 'completed')
+      ? null
+      : STATUS_DISPLAY[story.status] ?? story.status,
   ].filter(Boolean).join(' \u00b7 ');
   const related = detail.relations ?? [];
   const detailsUrl = '/story/' + story.id;
@@ -125,19 +156,66 @@ export function StoryHubClient({
   const action = isWatchable ? 'Watch' : 'Read';
 
   if (mediaOpen) {
+    const chainPrequels = related.filter((r) => r.relationType === 'PREQUEL' || r.relationType === 'PARENT');
+    const chainSequels = related.filter((r) => r.relationType === 'SEQUEL');
+    const showTopChain = story.mediaType !== 'anime' && (chainPrequels.length > 0 || chainSequels.length > 0);
     return (
       <section aria-label={isWatchable ? 'Cozy Theater Player' : 'Chapter reader'} className="min-w-0 space-y-4 sm:space-y-5">
-        <div className="flex min-w-0 items-center gap-3 sm:gap-5">
-          <Link href={detailsUrl} aria-label="Back to details"
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm text-muted hover:text-accent">
-            <ArrowLeft size={18} aria-hidden="true" /> Details
-          </Link>
-          <h1 className="line-clamp-2 min-w-0 break-words font-display text-lg font-semibold leading-tight text-ink sm:text-2xl">
-            {story.title}
-          </h1>
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-5">
+          <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-5">
+            <Link href={detailsUrl} aria-label="Back to details"
+              className="inline-flex min-h-10 w-fit shrink-0 items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-accent sm:min-h-11 sm:text-sm">
+              <ArrowLeft size={16} aria-hidden="true" /> Details
+            </Link>
+            <h1 className="line-clamp-2 min-w-0 break-words font-display text-lg font-semibold leading-tight text-ink sm:text-2xl">
+              {story.title}
+            </h1>
+          </div>
+          {bridges.length > 0 && (
+            <Link
+              href={`/story/${bridges[0].targetStory.id}?open=1`}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:border-accent hover:bg-elevated"
+            >
+              <span>Continue to {bridges[0].targetStory.mediaType}</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          )}
         </div>
+        {showTopChain && (
+          <nav aria-label="Seasons and related parts" className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+              {story.mediaType === 'movie' ? 'Parts' : 'Series'}
+            </span>
+            {chainPrequels.map((rel) => (
+              <Link
+                key={rel.id}
+                href={`/story/${rel.id}?open=1`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+              >
+                <span className="text-muted">{rel.relationLabel}</span>
+                <span className="max-w-[14rem] truncate">{rel.title}</span>
+              </Link>
+            ))}
+            <span
+              aria-current="page"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink"
+            >
+              <span className="max-w-[14rem] truncate">{story.title}</span>
+            </span>
+            {chainSequels.map((rel) => (
+              <Link
+                key={rel.id}
+                href={`/story/${rel.id}?open=1`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+              >
+                <span className="text-accent">{rel.relationLabel}</span>
+                <span className="max-w-[14rem] truncate">{rel.title}</span>
+              </Link>
+            ))}
+          </nav>
+        )}
         {isWatchable ? (
-          <StoryPlayer key={story.id} story={story} trailer={trailerId} onlineEnabled={onlineEnabled} />
+          <StoryPlayer key={story.id} story={story} trailer={trailerId} onlineEnabled={onlineEnabled} relations={related} />
         ) : (
           <ChapterReader title={story.title}
             alternative={story.alternativeTitles?.[0] || story.nativeTitle || undefined}
@@ -249,83 +327,167 @@ export function StoryHubClient({
         </section>
       </div>
 
-      <details className="group border-y border-border py-1">
-        <summary className="cursor-pointer py-3 font-display text-lg font-semibold text-ink hover:text-accent">Story details</summary>
-        <div className="space-y-2 break-words pb-4 text-sm text-muted">
-          {story.nativeTitle && <p>{story.nativeTitle}</p>}
-          {story.genres.length > 0 && <p>{story.genres.join(' / ')}</p>}
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {story.moods.map(mood => <Link key={mood} href={'/explore?mood=' + mood} className="text-accent hover:underline">
-              {MOOD_META[mood].shortLabel}
-            </Link>)}
+      <section aria-labelledby="story-details-heading" className="space-y-6 border-y border-border py-6">
+        <div className="space-y-3">
+          <h2 id="story-details-heading" className="font-display text-xl font-semibold text-ink">
+            Story details
+          </h2>
+          <div className="space-y-2 break-words text-sm text-muted">
+            {story.nativeTitle && <p>{story.nativeTitle}</p>}
+            {story.genres.length > 0 && <p>{story.genres.join(' / ')}</p>}
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {story.moods.map(mood => (
+                <Link key={mood} href={'/explore?mood=' + mood} className="text-accent hover:underline">
+                  {MOOD_META[mood].shortLabel}
+                </Link>
+              ))}
+            </div>
+            {(story.director ||
+              story.author ||
+              story.artist ||
+              story.latestChapter ||
+              story.originalLanguage) && (
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 pt-2 text-sm sm:grid-cols-4">
+                {story.director && (
+                  <div>
+                    <dt className="text-xs text-muted">Director / Creator</dt>
+                    <dd className="mt-0.5 font-medium text-ink">{story.director}</dd>
+                  </div>
+                )}
+                {story.author && (
+                  <div>
+                    <dt className="text-xs text-muted">Author</dt>
+                    <dd className="mt-0.5 font-medium text-ink">{story.author}</dd>
+                  </div>
+                )}
+                {story.artist && story.artist !== story.author && (
+                  <div>
+                    <dt className="text-xs text-muted">Artist</dt>
+                    <dd className="mt-0.5 font-medium text-ink">{story.artist}</dd>
+                  </div>
+                )}
+                {story.latestChapter && (
+                  <div>
+                    <dt className="text-xs text-muted">Latest Chapter</dt>
+                    <dd className="mt-0.5 font-medium text-accent">{story.latestChapter}</dd>
+                  </div>
+                )}
+                {story.originalLanguage && (
+                  <div>
+                    <dt className="text-xs text-muted">Original Language</dt>
+                    <dd className="mt-0.5 font-medium text-ink">
+                      {formatLanguageName(story.originalLanguage)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
           </div>
-          {(story.director ||
-            (story.cast && story.cast.length > 0) ||
-            story.author ||
-            story.artist ||
-            story.latestChapter ||
-            story.originalLanguage) && (
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 pt-3 text-sm sm:grid-cols-2">
-              {story.director && (
-                <div>
-                  <dt className="text-muted">Director / Creator</dt>
-                  <dd className="font-medium text-ink">{story.director}</dd>
-                </div>
-              )}
-              {story.cast && story.cast.length > 0 && (
-                <div>
-                  <dt className="text-muted">Cast</dt>
-                  <dd className="font-medium text-ink">
-                    {story.cast.join(', ')}
-                  </dd>
-                </div>
-              )}
-              {story.author && (
-                <div>
-                  <dt className="text-muted">Author</dt>
-                  <dd className="font-medium text-ink">{story.author}</dd>
-                </div>
-              )}
-              {story.artist && story.artist !== story.author && (
-                <div>
-                  <dt className="text-muted">Artist</dt>
-                  <dd className="font-medium text-ink">{story.artist}</dd>
-                </div>
-              )}
-              {story.latestChapter && (
-                <div>
-                  <dt className="text-muted">Latest Chapter</dt>
-                  <dd className="font-medium text-accent">{story.latestChapter}</dd>
-                </div>
-              )}
-              {story.originalLanguage && (
-                <div>
-                  <dt className="text-muted">Original Language</dt>
-                  <dd className="font-medium uppercase text-ink">
-                    {story.originalLanguage}
-                  </dd>
-                </div>
-              )}
-            </dl>
-          )}
-
-
         </div>
-      </details>
+
+        {/* Cast with portraits + smooth scroll controls */}
+        {((story.castMembers && story.castMembers.length > 0) || (story.cast && story.cast.length > 0)) && (
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-semibold text-ink">Cast</h3>
+              {(castEdges.canScrollLeft || castEdges.canScrollRight) && (
+                <div className="hidden items-center gap-1.5 sm:flex">
+                  <button
+                    type="button"
+                    aria-label="Scroll cast left"
+                    disabled={!castEdges.canScrollLeft}
+                    onClick={() => castStripRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-muted transition-all hover:border-accent hover:text-accent active:scale-90 disabled:opacity-35"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Scroll cast right"
+                    disabled={!castEdges.canScrollRight}
+                    onClick={() => castStripRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-muted transition-all hover:border-accent hover:text-accent active:scale-90 disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="relative min-w-0">
+              <div
+                ref={castStripRef}
+                className="no-scrollbar flex gap-3.5 overflow-x-auto pb-1 pr-4"
+              >
+                {(story.castMembers && story.castMembers.length > 0
+                  ? story.castMembers
+                  : (story.cast ?? []).map((name) => ({ name, character: null, photo: null }))
+                ).map((member) => {
+                  const initials = member.name
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((p) => p[0]?.toUpperCase() ?? '')
+                    .join('');
+                  return (
+                    <div
+                      key={`${member.name}-${member.character ?? ''}`}
+                      className="w-[6.25rem] shrink-0 space-y-1.5"
+                    >
+                      <div className="aspect-[3/4] w-full overflow-hidden rounded-xl border border-border bg-surface">
+                        {member.photo ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={member.photo}
+                            alt={member.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover object-top"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center font-display text-lg font-semibold text-muted">
+                            {initials || '—'}
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="line-clamp-2 text-xs font-medium leading-snug text-ink">
+                          {member.name}
+                        </p>
+                        {member.character && (
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-muted">
+                            {member.character}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {castEdges.canScrollLeft && (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-bg to-transparent" />
+              )}
+              {castEdges.canScrollRight && (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-bg to-transparent" />
+              )}
+            </div>
+          </div>
+        )}
+      </section>
 
       {!!related.length && (
-        <details>
-          <summary className="cursor-pointer font-display text-lg font-semibold text-ink">Seasons and related titles ({related.length})</summary>
-          <div className="mt-3 grid gap-x-6 sm:grid-cols-2">
+        <section aria-labelledby="related-titles-heading" className="space-y-3">
+          <h2 id="related-titles-heading" className="font-display text-xl font-semibold text-ink">
+            {`Seasons and related titles (${related.length})`}
+          </h2>
+          <div className="grid gap-x-6 divide-y divide-border sm:grid-cols-2 sm:divide-y-0">
             {related.map(rel => (
-              <Link key={rel.id} href={'/story/' + rel.id} className="flex min-w-0 items-center gap-3 py-3 text-sm hover:text-accent">
+              <Link key={rel.id} href={'/story/' + rel.id} className="flex min-w-0 items-center gap-3 py-2.5 text-sm transition-colors hover:text-accent">
                 <span className="shrink-0 text-xs text-muted">{rel.relationLabel}</span>
-                <span className="min-w-0 flex-1 break-words">{rel.title}</span>
-                <span className="text-xs text-muted">{[rel.year, rel.totalUnits ? rel.totalUnits + ' ' + rel.unitLabel : null].filter(Boolean).join(' / ')}</span>
+                <span className="min-w-0 flex-1 break-words font-medium text-ink">{rel.title}</span>
+                <span className="shrink-0 text-xs text-muted">{[rel.year, rel.totalUnits ? rel.totalUnits + ' ' + rel.unitLabel : null].filter(Boolean).join(' / ')}</span>
               </Link>
             ))}
           </div>
-        </details>
+        </section>
       )}
 
       {bridges.map(bridge => (

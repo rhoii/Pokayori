@@ -93,6 +93,27 @@ export function dismissRecommendation(storyId: string): Set<string> {
   return next;
 }
 
+export function clearDismissedRecommendations(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(DISMISSED_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function replaceFavoriteIds(ids: string[]): Set<string> {
+  const clean = new Set(ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0));
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(Array.from(clean)));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return clean;
+}
+
 export function getFavoriteIds(): Set<string> {
   if (typeof window === 'undefined') return new Set();
   try {

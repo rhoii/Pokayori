@@ -25,9 +25,10 @@ export function StoryCard({ story }: { story: StoryItem }) {
 
   return (
     <article
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onFocus={() => setHovered(true)}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch') setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
       onBlur={() => setHovered(false)}
       className="group relative flex flex-col"
     >
@@ -45,11 +46,11 @@ export function StoryCard({ story }: { story: StoryItem }) {
             className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/20 to-transparent opacity-80 transition-opacity duration-200 group-hover:opacity-0"
           />
 
-          {/* In-card hover overlay */}
+          {/* In-card hover overlay (desktop pointer only — hidden on touch) */}
           {hovered && (
             <div
               aria-hidden="true"
-              className="animate-pk-fade pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#110f0d]/95 via-[#110f0d]/55 to-[#110f0d]/25 p-3.5"
+              className="pk-hover-only animate-pk-fade pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#110f0d]/95 via-[#110f0d]/55 to-[#110f0d]/25 p-3.5"
             >
               <div className="animate-pk-pop m-auto flex h-11 w-11 items-center justify-center rounded-full bg-accent text-[#110f0d] shadow-lg">
                 {isRead ? (

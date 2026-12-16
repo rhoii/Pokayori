@@ -121,6 +121,7 @@ interface ShelfContextValue {
   upsertFromStory: (story: StoryItem, initialStatus?: ShelfStatus) => void;
   syncTotals: (totals: Record<string, { totalUnits: number | null; finalTotal: boolean }>) => void;
   updateStatus: (storyId: string, status: ShelfStatus) => void;
+  setProgress: (storyId: string, nextProgress: number) => void;
   incrementProgress: (storyId: string) => void;
   decrementProgress: (storyId: string) => void;
   setRating: (storyId: string, rating: number | null) => void;
@@ -249,6 +250,35 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
           const progress =
             status === 'completed' && e.totalUnits !== null ? e.totalUnits : e.progress;
           return { ...e, status, progress, updatedAt: new Date().toISOString() };
+        }),
+      }));
+    },
+    [persist]
+  );
+
+  const setProgress = useCallback(
+    (storyId: string, rawNext: number) => {
+      if (!Number.isFinite(rawNext)) return;
+      persist((prev) => ({
+        ...prev,
+        entries: prev.entries.map((e) => {
+          if (e.storyId !== storyId) return e;
+          const clamped = Math.max(0, Math.floor(rawNext));
+          const nextProgress = e.totalUnits !== null ? Math.min(clamped, e.totalUnits) : clamped;
+          const nextStatus: ShelfStatus =
+            e.finalTotal && e.totalUnits !== null && nextProgress >= e.totalUnits
+              ? 'completed'
+              : nextProgress > 0 && e.status === 'plan_to'
+                ? 'in_progress'
+                : e.status === 'completed' && e.totalUnits !== null && nextProgress < e.totalUnits
+                  ? 'in_progress'
+                  : e.status;
+          return {
+            ...e,
+            progress: nextProgress,
+            status: nextStatus,
+            updatedAt: new Date().toISOString(),
+          };
         }),
       }));
     },
@@ -451,6 +481,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         syncTotals,
         upsertFromStory,
         updateStatus,
+        setProgress,
         incrementProgress,
         decrementProgress,
         setRating,
@@ -470,14 +501,14 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="animate-pk-pop fixed bottom-20 right-4 z-50 flex items-center gap-3 rounded-xl border border-accent/40 bg-elevated px-4 py-2.5 text-sm font-medium text-ink shadow-cozy md:bottom-6"
+          className="animate-pk-pop fixed bottom-20 right-4 z-50 flex items-center gap-3 rounded-xl border border-accent bg-elevated px-4 py-2.5 text-sm font-medium text-ink shadow-cozy md:bottom-6"
         >
           <span>{toast}</span>
           {lastRemoved && (
             <button
               type="button"
               onClick={undoRemove}
-              className="rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-[#110f0d] transition-all duration-150 hover:opacity-90 active:scale-95"
+              className="rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink transition-all duration-150 hover:opacity-90 active:scale-95"
             >
               Undo
             </button>

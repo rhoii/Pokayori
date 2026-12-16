@@ -12,7 +12,15 @@ const VALID_MOOD = new Set<string>([
   'bittersweet-beauty',
   'grand-adventure',
 ]);
-const VALID_SORT = new Set<string>(['recommended', 'rating', 'newest', 'title']);
+const VALID_SORT = new Set<string>([
+  'recommended',
+  'popular_day',
+  'popular_week',
+  'popular_month',
+  'rating',
+  'newest',
+  'title',
+]);
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);

@@ -3,9 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowUp, Home, Compass, Bookmark, Search, Star, X } from 'lucide-react';
+import { ArrowUp, Home, Compass, Bookmark, Search, Settings, Star, X } from 'lucide-react';
 import { PokayoriLogo } from './PokayoriLogo';
 import { ThemeSwitcher } from './ThemeSwitcher';
+import { SettingsModal } from '@/components/settings/SettingsModal';
+import { QuickSearchModal } from './QuickSearchModal';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import type { StoryItem } from '@/types/story';
 
@@ -24,15 +26,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<StoryItem[]>([]);
   const [scrolled, setScrolled] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  const [footerVisible, setFooterVisible] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const mobileSearchRef = useRef<HTMLInputElement>(null);
   const searchBoxRef = useRef<HTMLFormElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setPendingHref(null);
     setSearchOpen(false);
     setMobileSearchOpen(false);
+    setQuickSearchOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -87,17 +95,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     function key(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSettingsOpen(false);
+        setQuickSearchOpen((v) => !v);
+        return;
+      }
+
       if (
-        (event.ctrlKey || event.metaKey) &&
-        event.key.toLowerCase() === 'k' &&
-        searchRef.current?.getClientRects().length
+        event.key === '/' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !isEditable &&
+        !settingsOpen
       ) {
         event.preventDefault();
-        searchRef.current.focus();
+        setQuickSearchOpen(true);
       }
     }
     function onScroll() {
-      setScrolled(window.scrollY > 100);
+      const y = window.scrollY;
+      setScrolled(y > 100);
+      setShowBackToTop(y > 600);
     }
     onScroll();
     window.addEventListener('keydown', key);
@@ -106,6 +134,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('keydown', key);
       window.removeEventListener('scroll', onScroll);
     };
+  }, [settingsOpen]);
+
+  // Hide desktop floating dock when the footer enters view so it never overlaps footer copy
+  useEffect(() => {
+    const el = footerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setFooterVisible(entries.some((entry) => entry.isIntersecting));
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   const handleHeaderSearch = (e: React.FormEvent) => {
@@ -206,9 +248,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }}
                 placeholder="Find a story..."
                 aria-label="Quick search Pokayori"
-                className="w-40 appearance-none rounded-xl border border-border bg-bg py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-muted transition-all duration-200 focus:w-60 focus:border-accent focus:outline-none lg:w-44 lg:focus:w-64"
+                className="w-44 appearance-none rounded-xl border border-border bg-bg py-1.5 pl-8 pr-8 text-xs text-ink placeholder:text-muted transition-all duration-200 focus:w-60 focus:border-accent focus:outline-none lg:w-48 lg:focus:w-64"
                 style={{ backgroundColor: 'var(--bg)', color: 'var(--text-primary)' }}
               />
+              {navSearch ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavSearch('');
+                    searchRef.current?.focus();
+                  }}
+                  aria-label="Clear header search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted hover:text-ink"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setQuickSearchOpen(true)}
+                  aria-label="Open quick search modal"
+                  title="Quick search (press / or Ctrl+K)"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-muted transition-colors hover:border-accent hover:text-ink"
+                >
+                  /
+                </button>
+              )}
 
               {searchOpen && navSearch.trim().length >= 2 && (
                 <div
@@ -300,6 +365,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
 
             <ThemeSwitcher compact />
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Settings"
+              title="Settings"
+              aria-expanded={settingsOpen}
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all duration-150 active:scale-95 ${
+                settingsOpen
+                  ? 'border-accent bg-elevated text-accent'
+                  : 'border-border bg-bg text-muted hover:border-accent/60 hover:text-ink'
+              }`}
+            >
+              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
@@ -370,13 +450,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-[1400px] flex-1 px-5 pb-24 pt-8 sm:px-8 md:pb-24 lg:px-10"
+        className="mx-auto w-full max-w-[1400px] flex-1 px-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-8 sm:px-8 md:pb-20 lg:px-10"
       >
         {children}
       </main>
 
-      <footer className="hidden border-t border-border/40 bg-bg pb-20 md:block">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-8 py-7 text-xs text-muted">
+      <footer ref={footerRef} className="hidden bg-bg md:block">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-8 py-8 text-xs text-muted lg:px-10">
           <div className="flex items-center gap-3">
             <PokayoriLogo showWordmark={false} />
             <span>
@@ -397,27 +477,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/explore?media=manhwa" className="transition-colors duration-150 hover:text-ink">
               Manhwa
             </Link>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="transition-colors duration-150 hover:text-ink"
+            >
+              Settings
+            </button>
           </div>
         </div>
       </footer>
 
-      {/* Cozy Editorial Floating Bottom Dock on scroll */}
+      {/* Cozy Editorial Floating Bottom Dock on scroll (hides cleanly when footer is visible) */}
+      {(() => {
+        const dockVisible = scrolled && !footerVisible;
+        return (
       <div
-        aria-hidden={!scrolled}
+        aria-hidden={!dockVisible}
         className={`fixed bottom-5 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-2 rounded-2xl border border-border bg-surface px-3.5 py-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)] transition-all duration-300 md:flex ${
-          scrolled
+          dockVisible
             ? 'pointer-events-auto translate-y-0 opacity-100'
             : 'pointer-events-none translate-y-6 opacity-0'
         }`}
       >
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-accent/60 to-transparent"
+          className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-60"
         />
         <Link
           href="/"
           aria-label="Pokayori Home"
-          tabIndex={scrolled ? 0 : -1}
+          tabIndex={dockVisible ? 0 : -1}
           className="rounded-lg p-1 transition-opacity hover:opacity-85"
         >
           <PokayoriLogo showWordmark={false} />
@@ -433,7 +523,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={href}
                 href={href}
-                tabIndex={scrolled ? 0 : -1}
+                tabIndex={dockVisible ? 0 : -1}
                 onClick={() => {
                   if (href !== pathname) setPendingHref(href);
                 }}
@@ -461,19 +551,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
 
+        <button
+          type="button"
+          tabIndex={dockVisible ? 0 : -1}
+          onClick={() => setQuickSearchOpen(true)}
+          aria-label="Quick search"
+          title="Quick search (/)"
+          className="flex h-7 w-7 items-center justify-center rounded-xl border border-border bg-bg text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90"
+        >
+          <Search className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+
         <ThemeSwitcher compact />
 
         <button
           type="button"
-          tabIndex={scrolled ? 0 : -1}
-          aria-label="Back to top"
-          title="Back to top"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="flex h-7 w-7 items-center justify-center rounded-xl border border-border bg-bg text-muted transition-all duration-150 hover:-translate-y-0.5 hover:border-accent hover:text-accent active:scale-90"
+          tabIndex={dockVisible ? 0 : -1}
+          onClick={() => setSettingsOpen(true)}
+          aria-label="Settings"
+          title="Settings"
+          className={`flex h-7 w-7 items-center justify-center rounded-xl border transition-all duration-150 active:scale-90 ${
+            settingsOpen
+              ? 'border-accent bg-elevated text-accent'
+              : 'border-border bg-bg text-muted hover:border-accent hover:text-accent'
+          }`}
         >
-          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
+
+        {showBackToTop && (
+          <button
+            type="button"
+            tabIndex={dockVisible ? 0 : -1}
+            aria-label="Back to top"
+            title="Back to top"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="animate-pk-pop flex h-7 w-7 items-center justify-center rounded-xl border border-accent bg-bg text-accent transition-all duration-150 hover:-translate-y-0.5 active:scale-90"
+          >
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
       </div>
+        );
+      })()}
 
       {/* Cozy Bookplate Mobile Bottom Navigation */}
       <nav
@@ -505,6 +625,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <QuickSearchModal open={quickSearchOpen} onClose={() => setQuickSearchOpen(false)} />
     </div>
   );
 }

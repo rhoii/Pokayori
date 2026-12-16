@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import type { StoryItem } from '@/types/story';
+import type { StoryItem, StoryRelation } from '@/types/story';
 import { anilistId, aniXoUrl, bingeApiUrl, cineSrcUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl, vixSrcUrl } from '@/lib/media/providers';
 import { getEpisodeStates, markEpisodeInProgress, markEpisodeWatched, toggleEpisodeWatched, type EpisodeWatchMap } from '@/lib/media/watched';
 import { loadPlayerPrefs, savePlayerPrefs } from '@/lib/media/playerPrefs';
@@ -35,7 +35,7 @@ function remember(key:string, value:number) {
   try { localStorage.setItem(key, String(value)); } catch { /* Private session */ }
 }
 
-export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer?:string|null;onlineEnabled?:boolean}) {
+export function StoryPlayer({story,onlineEnabled=false,relations=[]}:{story:StoryItem;trailer?:string|null;onlineEnabled?:boolean;relations?:StoryRelation[]}) {
   const id = providerId(story);
   const aniId = anilistId(story);
   const type = story.mediaType;
@@ -181,8 +181,14 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
 
   return <div className="space-y-3">
     {(id || aniId || type === 'anime') && <div className="min-w-0 space-y-3">
-      <button className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-accent" aria-expanded={showPlayers}
-        onClick={()=>setShowPlayers(!showPlayers)}>{showPlayers ? 'Hide alternate players' : server === 'Episodes' ? 'Show alternate players' : 'Player: ' + serverLabel(server) + ' / Change'}</button>
+      <button
+        type="button"
+        className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-ink"
+        aria-expanded={showPlayers}
+        onClick={()=>setShowPlayers(!showPlayers)}
+      >
+        {showPlayers ? 'Hide alternate players' : server === 'Episodes' ? 'Show alternate players' : 'Player: ' + serverLabel(server) + ' · Change'}
+      </button>
       <div className={!showPlayers ? 'hidden' : 'flex flex-wrap items-center gap-2 pb-2'}>
         <span className="px-1.5 text-xs font-semibold uppercase tracking-wider text-muted">Server</span>
         {(type === 'anime' ? ['Episodes',...(id || aniId ? ['MegaPlay'] : []),...(aniId ? ['AniXo'] : []),...(id ? ['MegaVid'] : []),...(solo ? ['BingeAPI','VidSrc'] : [])] : isAnimeLike ? ['Yorozuya','BingeAPI','VixSrc','CineSrc','VidSrc','VidLink','CinePro'] : ['BingeAPI','VixSrc','CineSrc','VidSrc','VidLink','CinePro']).map(name =>
@@ -193,7 +199,7 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
       {failoverNote && <p role="status" className="text-xs text-accent">{failoverNote}</p>}
       {solo && server !== 'Episodes' && episode === 1 && <a className="inline-block text-sm text-accent underline" target="_blank" rel="noreferrer"
         href="https://www.crunchyroll.com/watch/G9DUEMW42/im-used-to-it">Watch episode 1 on Crunchyroll</a>}
-      {server === 'Episodes' ? <EpisodePicker onlineEnabled={onlineEnabled} story={story} solo={solo} episode={episode} select={n=>select(1,n)} watchStates={watchStates} onProgress={(n,frac)=>handleProgress(1,n,frac)} onComplete={n=>handleComplete(1,n)} onToggleWatched={n=>handleToggleWatched(1,n)} onUseServer={(id || aniId) ? (name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));} : undefined} /> :
+      {server === 'Episodes' ? <EpisodePicker onlineEnabled={onlineEnabled} story={story} solo={solo} episode={episode} select={n=>select(1,n)} watchStates={watchStates} onProgress={(n,frac)=>handleProgress(1,n,frac)} onComplete={n=>handleComplete(1,n)} onToggleWatched={n=>handleToggleWatched(1,n)} relations={relations} onUseServer={(id || aniId) ? (name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));} : undefined} /> :
       type === 'tv' && id ? <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex flex-wrap items-center gap-2 text-sm text-muted">

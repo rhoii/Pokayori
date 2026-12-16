@@ -1,11 +1,16 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, Maximize, Minimize, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Maximize, Minimize, SlidersHorizontal, X } from 'lucide-react';
 import { OnlineChapters } from './OnlineChapters';
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 
-type Chapter = { urls: string[]; bookmark: string; label?: string };
+type Chapter = {
+  urls: string[];
+  bookmark: string;
+  label?: string;
+  nextChapter?: { label: string; load: () => void } | null;
+};
 type ReaderWidth = 'compact' | 'standard' | 'wide';
 
 const WIDTH_CLASSES: Record<ReaderWidth, string> = {
@@ -22,6 +27,28 @@ function Pages({ chapter }: { chapter: Chapter }) {
   const [page, setPage] = useState(1);
   const [failed, setFailed] = useState<Record<number, number>>({});
   const [retryToken, setRetryToken] = useState<Record<number, number>>({});
+  const [atChapterEnd, setAtChapterEnd] = useState(false);
+  const [upNextDismissed, setUpNextDismissed] = useState(false);
+  const endSentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAtChapterEnd(false);
+    setUpNextDismissed(false);
+  }, [chapter.bookmark]);
+
+  useEffect(() => {
+    const sentinel = endSentinelRef.current;
+    const root = viewport.current;
+    if (!sentinel || !root || !chapter.nextChapter || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setAtChapterEnd(entries.some((e) => e.isIntersecting));
+      },
+      { root, threshold: 0.1 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [chapter.bookmark, chapter.nextChapter]);
   const [width, setWidth] = useState<ReaderWidth>(() => {
     try {
       const saved = localStorage.getItem(READER_WIDTH_KEY);
@@ -169,6 +196,7 @@ function Pages({ chapter }: { chapter: Chapter }) {
         />
       </div>
 
+      <div className={`relative ${immersive ? 'flex min-h-0 flex-1 flex-col' : ''}`}>
       <div
         ref={viewport}
         tabIndex={0}
@@ -213,6 +241,42 @@ function Pages({ chapter }: { chapter: Chapter }) {
             )}
           </div>
         ))}
+        <div ref={endSentinelRef} aria-hidden="true" className="h-4 w-full" />
+      </div>
+
+      {/* Quiet "Up Next" corner card when reaching the end of a chapter */}
+      {atChapterEnd && chapter.nextChapter && !upNextDismissed && (
+        <div
+          role="region"
+          aria-label="Next chapter"
+          className="animate-pk-popover-up absolute bottom-4 right-4 z-20 flex max-w-xs items-center gap-3 rounded-2xl border border-accent bg-surface px-4 py-3 shadow-cozy"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-accent">
+              Up Next
+            </p>
+            <p className="truncate font-display text-xs font-semibold text-ink">
+              {chapter.nextChapter.label}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => chapter.nextChapter?.load()}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition-opacity hover:opacity-90 active:scale-95"
+          >
+            Read
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss next chapter prompt"
+            onClick={() => setUpNextDismissed(true)}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
       </div>
     </div>
   );
@@ -243,12 +307,17 @@ export function ChapterReader({
     [chapter]
   );
 
-  function open(urls: string[], identity: string, label?: string) {
+  function open(
+    urls: string[],
+    identity: string,
+    label?: string,
+    nextChapter?: { label: string; load: () => void } | null
+  ) {
     let hash = 0;
     for (const char of identity) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0;
     setError('');
     setLocalOpen(false);
-    setChapter({ urls, bookmark: 'pokayori:reader:' + storyId + ':' + hash, label });
+    setChapter({ urls, bookmark: 'pokayori:reader:' + storyId + ':' + hash, label, nextChapter });
   }
 
   return (

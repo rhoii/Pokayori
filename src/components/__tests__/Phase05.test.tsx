@@ -61,7 +61,9 @@ describe('Phase 05 — Personal Shelf & Progress Tracker', () => {
         <ShelfClient />
       </ShelfProvider>
     );
-    expect(screen.getByText(/Your cozy shelf is empty/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your shelf is waiting for its first story/i)
+    ).toBeInTheDocument();
   });
 
   it('validates shelf JSON backup schema strictly', () => {
@@ -129,26 +131,27 @@ describe('Phase 05 — Personal Shelf & Progress Tracker', () => {
       screen.getByRole('link', { name: "Frieren: Beyond Journey's End" })
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Read' }));
-    expect(screen.queryByText(/Frieren/)).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Watch' }));
+    fireEvent.click(screen.getByRole('button', { name: /List view/i }));
     fireEvent.click(screen.getByRole('button', { name: /Increase progress/ }));
     expect(screen.getByText('11 / 28 eps')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
     const listInput = screen.getByLabelText(/New custom list name/i);
     fireEvent.change(listInput, { target: { value: 'Rainy Sunday' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
-    expect(screen.getByRole('button', { name: 'Rainy Sunday' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Rainy Sunday' }));
-    expect(screen.getByText('No titles match these filters.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    const listButtons = screen.getAllByRole('button', { name: 'Rainy Sunday' });
+    expect(listButtons.length).toBeGreaterThan(0);
+    fireEvent.click(listButtons[0]);
+    expect(screen.getByText(/Nothing here yet/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Show all stories/i }));
     fireEvent.click(screen.getByRole('button', { name: /Edit Frieren/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Rainy Sunday' }));
     fireEvent.change(screen.getByLabelText(/Personal note/), { target: { value: 'Next episode' } });
     fireEvent.click(screen.getByRole('button', { name: /Done editing/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
-    fireEvent.change(screen.getByLabelText('Custom list'), { target: { value: screen.getByRole('option', { name: 'Rainy Sunday' }).getAttribute('value') } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rainy Sunday' }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Next episode' } });
     expect(screen.getByRole('link', { name: /Frieren/ })).toBeInTheDocument();
   });

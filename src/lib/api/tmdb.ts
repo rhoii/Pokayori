@@ -1,4 +1,4 @@
-import type { StoryItem } from '@/types/story';
+import type { StoryItem, StoryRelation } from '@/types/story';
 import { sanitizeExternalUrl, sanitizeSynopsis } from '@/lib/utils/sanitize';
 
 export interface TmdbMovieResult {
@@ -130,6 +130,44 @@ export async function searchTmdbTv(query: string, discover = false): Promise<Sto
   }
 }
 
+export async function fetchTmdbTrending(
+  type: 'movie' | 'tv',
+  window: 'day' | 'week' | 'month'
+): Promise<StoryItem[]> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return [];
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+
+  try {
+    let url: string;
+    if (window === 'day' || window === 'week') {
+      url = `https://api.themoviedb.org/3/trending/${type}/${window}?api_key=${encodeURIComponent(
+        apiKey
+      )}&include_adult=false`;
+    } else {
+      const monthAgo = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+      const dateParam = type === 'movie' ? 'primary_release_date.gte' : 'first_air_date.gte';
+      url = `https://api.themoviedb.org/3/discover/${type}?api_key=${encodeURIComponent(
+        apiKey
+      )}&include_adult=false&sort_by=popularity.desc&${dateParam}=${monthAgo}`;
+    }
+
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { results?: (TmdbMovieResult | TmdbTvResult)[] };
+    const rows = (json.results ?? []).slice(0, 20);
+    return type === 'movie'
+      ? (rows as TmdbMovieResult[]).map(normalizeTmdbMovie)
+      : (rows as TmdbTvResult[]).map(normalizeTmdbTv);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function extractTmdbId(id: string): { type: 'movie' | 'tv'; numericId: number } | null {
   const movieMatch = /^tmdb-movie-(\d+)$/.exec(id);
   if (movieMatch) return { type: 'movie', numericId: Number(movieMatch[1]) };
@@ -142,9 +180,10 @@ interface TmdbDetailMovie extends TmdbMovieResult {
   runtime?: number | null;
   status?: string | null;
   original_language?: string | null;
+  belongs_to_collection?: { id: number; name: string } | null;
   genres?: { id: number; name: string }[];
   credits?: {
-    cast?: { name: string }[];
+    cast?: { name: string; character?: string | null; profile_path?: string | null }[];
     crew?: { name: string; job: string }[];
   };
 }
@@ -156,7 +195,7 @@ interface TmdbDetailTv extends TmdbTvResult {
   genres?: { id: number; name: string }[];
   created_by?: { name: string }[];
   credits?: {
-    cast?: { name: string }[];
+    cast?: { name: string; character?: string | null; profile_path?: string | null }[];
   };
 }
 
@@ -191,7 +230,13 @@ export async function fetchTmdbStoryById(
       const m = (await res.json()) as TmdbDetailMovie;
       const base = normalizeTmdbMovie(m);
       const director = m.credits?.crew?.find((c) => c.job === 'Director')?.name ?? null;
-      const cast = (m.credits?.cast ?? []).slice(0, 6).map((c) => c.name);
+      const rawCast = (m.credits?.cast ?? []).slice(0, 12);
+      const cast = rawCast.map((c) => c.name);
+      const castMembers = rawCast.map((c) => ({
+        name: c.name,
+        character: c.character || null,
+        photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
+      }));
       const genres = (m.genres ?? []).map((g) => g.name).filter(Boolean);
       return {
         ...base,
@@ -200,6 +245,7 @@ export async function fetchTmdbStoryById(
         genres: genres.length ? genres : base.genres,
         director,
         cast: cast.length ? cast : undefined,
+        castMembers: castMembers.length ? castMembers : undefined,
         originalLanguage: m.original_language ?? null,
       };
     }
@@ -207,7 +253,13 @@ export async function fetchTmdbStoryById(
     const tv = (await res.json()) as TmdbDetailTv;
     const base = normalizeTmdbTv(tv);
     const creator = tv.created_by?.[0]?.name ?? null;
-    const cast = (tv.credits?.cast ?? []).slice(0, 6).map((c) => c.name);
+    const rawCast = (tv.credits?.cast ?? []).slice(0, 12);
+    const cast = rawCast.map((c) => c.name);
+    const castMembers = rawCast.map((c) => ({
+      name: c.name,
+      character: c.character || null,
+      photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
+    }));
     const genres = (tv.genres ?? []).map((g) => g.name).filter(Boolean);
     return {
       ...base,
@@ -219,10 +271,67 @@ export async function fetchTmdbStoryById(
       genres: genres.length ? genres : base.genres,
       director: creator,
       cast: cast.length ? cast : undefined,
+      castMembers: castMembers.length ? castMembers : undefined,
       originalLanguage: tv.original_language ?? null,
     };
   } catch {
     return null;
+  }
+}
+
+export async function fetchTmdbMovieCollectionRelations(
+  numericId: number
+): Promise<{ relations: StoryRelation[]; items: StoryItem[] }> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey || !Number.isInteger(numericId) || numericId <= 0) {
+    return { relations: [], items: [] };
+  }
+  try {
+    const movieRes = await fetch(
+      `https://api.themoviedb.org/3/movie/${numericId}?api_key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(4500), cache: 'no-store' }
+    );
+    if (!movieRes.ok) return { relations: [], items: [] };
+    const movie = (await movieRes.json()) as TmdbDetailMovie;
+    const collectionId = movie.belongs_to_collection?.id;
+    if (!collectionId) return { relations: [], items: [] };
+
+    const colRes = await fetch(
+      `https://api.themoviedb.org/3/collection/${collectionId}?api_key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(4500), cache: 'no-store' }
+    );
+    if (!colRes.ok) return { relations: [], items: [] };
+    const col = (await colRes.json()) as { parts?: TmdbMovieResult[] };
+    const parts = (col.parts ?? [])
+      .filter((p) => typeof p.id === 'number')
+      .sort((a, b) => (a.release_date || '9999').localeCompare(b.release_date || '9999'));
+    if (parts.length <= 1) return { relations: [], items: [] };
+
+    const currentIdx = parts.findIndex((p) => p.id === numericId);
+    const items: StoryItem[] = [];
+    const relations: StoryRelation[] = [];
+
+    parts.forEach((part, idx) => {
+      if (part.id === numericId) return;
+      const story = normalizeTmdbMovie(part);
+      items.push(story);
+      const isBefore = currentIdx >= 0 ? idx < currentIdx : false;
+      relations.push({
+        id: story.id,
+        title: story.title,
+        mediaType: 'movie',
+        relationType: isBefore ? 'PREQUEL' : 'SEQUEL',
+        relationLabel: `Part ${idx + 1}`,
+        year: story.year,
+        totalUnits: story.totalUnits,
+        unitLabel: story.unitLabel,
+        coverImage: story.coverImage,
+      });
+    });
+
+    return { relations, items };
+  } catch {
+    return { relations: [], items: [] };
   }
 }
 

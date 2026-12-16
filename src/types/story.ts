@@ -46,6 +46,12 @@ export const MOOD_META: Record<
 
 export type StoryReleaseStatus = 'completed' | 'ongoing' | 'upcoming' | 'hiatus' | 'cancelled' | 'unknown';
 
+export interface CastMember {
+  name: string;
+  character?: string | null;
+  photo?: string | null;
+}
+
 export interface ExternalLink {
   label: string;
   url: string;
@@ -78,6 +84,7 @@ export interface StoryItem {
   // Movies & TV Series metadata
   director?: string | null;
   cast?: string[];
+  castMembers?: CastMember[];
   runtimeMinutes?: number | null;
   // Manga & Manhwa metadata
   author?: string | null;

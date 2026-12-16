@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getStoryDetail, registerDynamicStories } from '@/lib/catalog/catalog';
 import { extractAniListNumericId, fetchAniListMediaWithRelations } from '@/lib/api/anilist';
-import { extractTmdbId, fetchTmdbStoryById } from '@/lib/api/tmdb';
+import { extractTmdbId, fetchTmdbMovieCollectionRelations, fetchTmdbStoryById } from '@/lib/api/tmdb';
 import { getEnrichedCuratedStories } from '@/lib/catalog/coverEnricher';
 import { StoryHubClient } from '@/components/story/StoryHubClient';
 import { CURATED_STORIES } from '@/data/curatedCatalog';
@@ -67,17 +67,19 @@ export default async function StoryHubPage({
   const aniId = extractAniListNumericId(id);
   const tmdb = extractTmdbId(id);
 
-  const [enriched, aniData, tmdbStory] = await Promise.all([
+  const [enriched, aniData, tmdbStory, tmdbCol] = await Promise.all([
     getEnrichedCuratedStories(),
     aniId ? fetchAniListMediaWithRelations(aniId) : Promise.resolve({ media: null, relatedItems: [], relations: [] }),
     tmdb ? fetchTmdbStoryById(tmdb.type, tmdb.numericId) : Promise.resolve(null),
+    tmdb?.type === 'movie' ? fetchTmdbMovieCollectionRelations(tmdb.numericId) : Promise.resolve({ relations: [], items: [] }),
   ]);
 
-  if (aniData.relatedItems.length || aniData.media || tmdbStory) {
+  if (aniData.relatedItems.length || aniData.media || tmdbStory || tmdbCol.items.length) {
     registerDynamicStories([
       ...(aniData.media ? [aniData.media] : []),
       ...(tmdbStory ? [tmdbStory] : []),
       ...aniData.relatedItems,
+      ...tmdbCol.items,
     ]);
   }
 
@@ -113,7 +115,7 @@ export default async function StoryHubPage({
       targetStory: byId.get(b.targetStory.id) ?? b.targetStory,
     })),
     recommendations: detail.recommendations.map((r) => byId.get(r.id) ?? r),
-    relations: aniData.relations,
+    relations: aniData.relations.length ? aniData.relations : tmdbCol.relations,
   };
 
   return <StoryHubClient key={id} mediaOpen={mediaOpen} detail={hydratedDetail} trailerId={null} onlineEnabled={Boolean(process.env.ONLINE_ANIME_API_URL)} />;

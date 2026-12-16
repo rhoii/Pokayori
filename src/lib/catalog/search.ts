@@ -67,8 +67,25 @@ function names(item: StoryItem) {
   return [item.title, item.nativeTitle, ...(item.alternativeTitles ?? [])].filter((s): s is string => !!s);
 }
 
+function extractQueryYear(text: string): { cleaned: string; year: number | null } {
+  const tokens = text.split(' ').filter(Boolean);
+  if (tokens.length < 2) return { cleaned: text, year: null };
+  let year: number | null = null;
+  const kept: string[] = [];
+  for (const token of tokens) {
+    if (!year && /^(19\d{2}|20\d{2})$/.test(token)) {
+      year = Number(token);
+    } else {
+      kept.push(token);
+    }
+  }
+  return kept.length ? { cleaned: kept.join(' '), year } : { cleaned: text, year: null };
+}
+
 export function catalogSearch(query: string, known: StoryItem[]) {
-  const parsed = parseTitle(query);
+  const parsedRaw = parseTitle(query);
+  const { cleaned: yearStripped, year: queryYear } = extractQueryYear(parsedRaw.base);
+  const parsed = { ...parsedRaw, base: yearStripped };
   const short = parsed.base.replace(/^(?:[a-z] ){1,7}[a-z]$/, s => s.replaceAll(' ', ''));
   const expanded = aliases.get(short) ?? short;
   const jojo = expanded.match(/^jojo(?: bizarre adventure)?(?: ([1-9]))?$/);
@@ -110,6 +127,10 @@ export function catalogSearch(query: string, known: StoryItem[]) {
         if (parsed.season && ['manga', 'manhwa', 'movie'].includes(item.mediaType)) continue;
       } else if (title.season || title.part) rank -= 5;
       best = Math.max(best, rank);
+    }
+    if (best > 0 && queryYear) {
+      if (item.year === queryYear) best += 50;
+      else if (item.year && Math.abs(item.year - queryYear) > 1) best = Math.max(1, best - 20);
     }
     if (!best && !numbered && !arc && expanded === short && (item.synopsis.toLowerCase().includes(query) ||
       item.genres.some(genre => genre.toLowerCase().includes(query)))) return 10;

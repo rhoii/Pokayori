@@ -99,19 +99,27 @@ export function SafeCoverImage({
   }
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      ref={imgRef}
-      src={src}
-      alt={alt}
-      loading={priority ? 'eager' : 'lazy'}
-      decoding="async"
-      fetchPriority={priority ? 'high' : undefined}
-      onLoad={() => setLoaded(true)}
-      onError={() => setFailed(true)}
-      className={`object-cover transition-opacity duration-300 ${
-        loaded ? 'opacity-100' : 'opacity-0'
-      } ${className}`}
-    />
+    <div className={`relative overflow-hidden bg-elevated ${className}`}>
+      {!loaded && (
+        <div
+          aria-hidden="true"
+          className="pk-shimmer pointer-events-none absolute inset-0 bg-elevated"
+        />
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        fetchPriority={priority ? 'high' : undefined}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+        className={`h-full w-full object-cover transition-[opacity,transform] duration-300 ease-out ${
+          loaded ? 'scale-100 opacity-100' : 'scale-[1.02] opacity-0'
+        }`}
+      />
+    </div>
   );
 }

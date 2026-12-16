@@ -2,12 +2,19 @@ import { CURATED_BRIDGES, CURATED_STORIES } from '@/data/curatedCatalog';
 import { getEnrichedCuratedStories, fetchAniListArt } from '@/lib/catalog/coverEnricher';
 import { getPokayoriDb } from '@/lib/db/sqlite';
 import { dedupeInFlight } from '@/lib/media/providerHealth';
-import { searchAniList, extractAniListNumericId } from '@/lib/api/anilist';
+import { searchAniList, fetchAniListTrending, extractAniListNumericId } from '@/lib/api/anilist';
 import { catalogSearch } from './search';
-import { fetchTmdbStoryById, extractTmdbId, searchTmdbMovies, searchTmdbTv } from '@/lib/api/tmdb';
+import { fetchTmdbStoryById, fetchTmdbTrending, extractTmdbId, searchTmdbMovies, searchTmdbTv } from '@/lib/api/tmdb';
 import type { MediaType, MoodTag, StoryDetailPayload, StoryItem, StoryReleaseStatus } from '@/types/story';
 
-export type CatalogSort = 'recommended' | 'rating' | 'newest' | 'title';
+export type CatalogSort =
+  | 'recommended'
+  | 'popular_day'
+  | 'popular_week'
+  | 'popular_month'
+  | 'rating'
+  | 'newest'
+  | 'title';
 
 export interface CatalogQueryOptions {
   q?: string;
@@ -145,7 +152,8 @@ function dedupeStories(items: StoryItem[]): StoryItem[] {
   const seen = new Set<string>();
   const result: StoryItem[] = [];
   for (const item of items) {
-    const key = `${item.mediaType}:${item.title.toLowerCase().trim()}`;
+    // Keep remakes/adaptations from different years (e.g. How to Train Your Dragon 2010 vs 2025)
+    const key = `${item.mediaType}:${item.title.toLowerCase().trim()}:${item.year ?? ''}`;
     if (!seen.has(key)) {
       seen.add(key);
       result.push(item);
@@ -154,9 +162,29 @@ function dedupeStories(items: StoryItem[]): StoryItem[] {
   return result;
 }
 
-function sortStories(items: StoryItem[], sort: CatalogSort): StoryItem[] {
+function trendingWindowFromSort(sort: CatalogSort): 'day' | 'week' | 'month' | null {
+  if (sort === 'popular_day') return 'day';
+  if (sort === 'popular_week') return 'week';
+  if (sort === 'popular_month') return 'month';
+  return null;
+}
+
+function sortStories(
+  items: StoryItem[],
+  sort: CatalogSort,
+  trendingRank?: Map<string, number>
+): StoryItem[] {
   const copy = [...items];
   switch (sort) {
+    case 'popular_day':
+    case 'popular_week':
+    case 'popular_month':
+      return copy.sort((a, b) => {
+        const ra = trendingRank?.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+        const rb = trendingRank?.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+        if (ra !== rb) return ra - rb;
+        return (b.rating ?? 0) - (a.rating ?? 0) || (b.year ?? 0) - (a.year ?? 0);
+      });
     case 'rating':
       return copy.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     case 'newest':
@@ -189,7 +217,7 @@ export async function queryCatalog(options: CatalogQueryOptions = {}): Promise<S
   } = options;
 
   const trimmedQuery = q.trim().toLowerCase();
-  const cacheKey = JSON.stringify(['ranked-v4', trimmedQuery, media, mood, sort, status, includeLive]);
+  const cacheKey = JSON.stringify(['ranked-v5', trimmedQuery, media, mood, sort, status, includeLive]);
   const cached = searchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value;
@@ -207,10 +235,44 @@ export async function queryCatalog(options: CatalogQueryOptions = {}): Promise<S
   let pool: StoryItem[] = dedupeStories([...curatedBase, ...scrapedBase]);
 
   const search = catalogSearch(trimmedQuery, pool);
+  const trendingWindow = trendingWindowFromSort(sort);
+  const trendingRank = new Map<string, number>();
 
-  if(includeLive && !trimmedQuery){
-    const discovered=await getDiscovery();
-    pool=dedupeStories([...curatedBase,...discovered,...scrapedBase]);
+  if (includeLive && !trimmedQuery) {
+    if (trendingWindow) {
+      const groups = await Promise.all([
+        media === 'all' || media === 'anime' ? fetchAniListTrending(trendingWindow, 'anime') : [],
+        media === 'all' || media === 'manga' ? fetchAniListTrending(trendingWindow, 'manga') : [],
+        media === 'all' || media === 'manhwa' ? fetchAniListTrending(trendingWindow, 'manhwa') : [],
+        media === 'all' || media === 'movie' ? fetchTmdbTrending('movie', trendingWindow) : [],
+        media === 'all' || media === 'tv' ? fetchTmdbTrending('tv', trendingWindow) : [],
+      ]);
+      // Interleave groups round-robin so 'All Stories' shows a balanced mix across formats
+      const interleaved: StoryItem[] = [];
+      const maxLen = Math.max(0, ...groups.map((g) => g.length));
+      for (let i = 0; i < maxLen; i++) {
+        for (const group of groups) {
+          if (group[i]) interleaved.push(group[i]);
+        }
+      }
+      interleaved.forEach((item, idx) => {
+        if (!trendingRank.has(item.id)) trendingRank.set(item.id, idx);
+        if (item.source === 'anilist') rememberRelease(item, item);
+        dynamicStoryIndex.set(item.id, item);
+        if (!process.env.VITEST) {
+          try {
+            getPokayoriDb().upsertMediaItem(item);
+          } catch {
+            // Non-fatal
+          }
+        }
+      });
+      const discovered = await getDiscovery();
+      pool = dedupeStories([...interleaved, ...curatedBase, ...discovered, ...scrapedBase]);
+    } else {
+      const discovered = await getDiscovery();
+      pool = dedupeStories([...curatedBase, ...discovered, ...scrapedBase]);
+    }
   }
 
   // Fetch live results when user enters a search query
@@ -279,7 +341,7 @@ export async function queryCatalog(options: CatalogQueryOptions = {}): Promise<S
     }
   }
   const filtered = ranked.map(row => row.item).filter(item => status === 'all' || item.status === status);
-  const sorted = sortStories(filtered, sort);
+  const sorted = sortStories(filtered, sort, trendingRank);
   // Keep searchCache bounded (max 150 entries)
   if (searchCache.size >= 150) {
     const now = Date.now();

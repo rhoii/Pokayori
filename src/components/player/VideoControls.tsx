@@ -115,8 +115,7 @@ export function VideoControls({
   const [autoSkip, setAutoSkip] = useState<boolean>(initialPrefs.current.autoSkip);
   const [sleepMinutes, setSleepMinutes] = useState<number>(0);
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number>(0);
-  const [seekFeedback, setSeekFeedback] = useState<string | null>(null);
-  const seekFeedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [seekFeedback, setSeekFeedback] = useState<{ label: string; id: number } | null>(null);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
   const pipSupported =
     typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
@@ -297,10 +296,14 @@ export function VideoControls({
   };
 
   const showSeekFeedback = (label: string) => {
-    setSeekFeedback(label);
-    clearTimeout(seekFeedbackTimer.current);
-    seekFeedbackTimer.current = setTimeout(() => setSeekFeedback(null), 650);
+    setSeekFeedback({ label, id: Date.now() });
   };
+
+  useEffect(() => {
+    if (!seekFeedback) return;
+    const timer = setTimeout(() => setSeekFeedback(null), 650);
+    return () => clearTimeout(timer);
+  }, [seekFeedback]);
 
   const seekBy = (delta: number) => {
     const v = videoRef.current;
@@ -333,7 +336,6 @@ export function VideoControls({
     el.addEventListener('touchend', onTouchEnd, { passive: true });
     return () => {
       el.removeEventListener('touchend', onTouchEnd);
-      clearTimeout(seekFeedbackTimer.current);
     };
   });
 
@@ -506,10 +508,11 @@ export function VideoControls({
       )}
       {seekFeedback && (
         <div
+          key={seekFeedback.id}
           aria-live="polite"
           className="animate-pk-pop pointer-events-none absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/75 px-4 py-1.5 text-sm font-semibold text-white backdrop-blur-md"
         >
-          {seekFeedback}
+          {seekFeedback.label}
         </div>
       )}
       {resumeSeconds > 15 && (onResume || onStartOver) && (

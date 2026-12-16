@@ -161,6 +161,81 @@ export async function searchAniList(
   }
 }
 
+const TRENDING_QUERY = `
+query ($type: MediaType, $country: CountryCode, $perPage: Int, $sort: [MediaSort], $status: MediaStatus, $startDateGreater: FuzzyDateInt) {
+  Page(page: 1, perPage: $perPage) {
+    media(type: $type, countryOfOrigin: $country, sort: $sort, status: $status, startDate_greater: $startDateGreater, isAdult: false) {
+      id
+      type
+      countryOfOrigin
+      idMal synonyms title { english romaji native }
+      startDate { year month day }
+      status
+      averageScore
+      coverImage { large }
+      bannerImage
+      description(asHtml: false)
+      genres
+      episodes
+      chapters
+      siteUrl
+    }
+  }
+}
+`;
+
+export async function fetchAniListTrending(
+  window: 'day' | 'week' | 'month',
+  mediaFilter?: MediaType
+): Promise<StoryItem[]> {
+  if (mediaFilter === 'movie' || mediaFilter === 'tv') return [];
+
+  const type = mediaFilter === 'anime' ? 'ANIME' : mediaFilter ? 'MANGA' : undefined;
+  const country =
+    mediaFilter === 'manhwa' ? 'KR' : mediaFilter === 'manga' ? 'JP' : undefined;
+
+  const now = new Date();
+  const ninetyDaysAgo = new Date(now.getTime() - 90 * 86_400_000);
+  const startDateGreater =
+    window === 'month'
+      ? Number(
+          `${ninetyDaysAgo.getUTCFullYear()}${String(ninetyDaysAgo.getUTCMonth() + 1).padStart(2, '0')}${String(ninetyDaysAgo.getUTCDate()).padStart(2, '0')}`
+        )
+      : undefined;
+
+  const sort =
+    window === 'day'
+      ? ['TRENDING_DESC']
+      : window === 'week'
+        ? ['TRENDING_DESC', 'POPULARITY_DESC']
+        : ['POPULARITY_DESC'];
+  const status = window === 'week' ? 'RELEASING' : undefined;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+
+  try {
+    const res = await fetch(ANILIST_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        query: TRENDING_QUERY,
+        variables: { type, country, perPage: 20, sort, status, startDateGreater },
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: { Page?: { media?: AniListMediaNode[] } };
+    };
+    return (json.data?.Page?.media ?? []).map(normalizeAniListMedia);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const RELATION_QUERY = `
 query ($id: Int!) {
   Media(id: $id) {
