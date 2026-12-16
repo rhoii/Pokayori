@@ -15,6 +15,7 @@ interface CineProPlayerProps {
   episode: number;
   maxEpisode: number;
   onSelect: (season: number, episode: number) => void;
+  onSwitchServer?: () => void;
   hideEpisodeBar?: boolean;
 }
 
@@ -25,6 +26,7 @@ export function CineProPlayer({
   episode,
   maxEpisode,
   onSelect,
+  onSwitchServer,
   hideEpisodeBar = false,
 }: CineProPlayerProps) {
   const shelf = useOptionalShelf();
@@ -167,19 +169,34 @@ export function CineProPlayer({
       ) : (
         <div
           role="status"
-          className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-6 text-center"
+          className="animate-pk-fade flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-6 text-center"
         >
           <h3 className="font-display text-lg font-semibold text-ink">
             No direct stream available from CinePro Core
           </h3>
           <p className="max-w-md text-xs text-muted">
-            {data?.error ||
-              'Ensure your self-hosted CinePro Core backend is running and CINEPRO_API_URL is configured in .env.local.'}
+            CinePro Core did not return a playable HLS/MP4 source for this title right now. You can retry or switch to another server.
           </p>
-          <Button size="sm" onClick={() => setAttempt((n) => n + 1)}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Retry
-          </Button>
+          {(data?.error || data?.code) && (
+            <details className="max-w-md rounded-xl border border-border bg-bg px-3.5 py-2 text-left text-xs text-muted">
+              <summary className="cursor-pointer font-medium text-ink">Technical diagnostics</summary>
+              <p className="mt-1.5 break-words">
+                {data.code ? `[${data.code}] ` : ''}
+                {data.error}
+              </p>
+            </details>
+          )}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button size="sm" onClick={() => setAttempt((n) => n + 1)}>
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Retry
+            </Button>
+            {onSwitchServer && (
+              <Button variant="secondary" size="sm" onClick={onSwitchServer}>
+                Change server (Sadaharu)
+              </Button>
+            )}
+          </div>
         </div>
       )}
     </div>

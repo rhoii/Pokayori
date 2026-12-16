@@ -32,7 +32,8 @@ function mapJikanStatus(raw?: string | null): StoryReleaseStatus {
   if (lower.includes('hiatus')) return 'hiatus';
   if (lower.includes('finished') || lower.includes('complete')) return 'completed';
   if (lower.includes('not yet')) return 'upcoming';
-  return 'ongoing';
+  if (/cancel|discontinued/.test(lower)) return 'cancelled';
+  return /airing|publishing/.test(lower) ? 'ongoing' : 'unknown';
 }
 
 function inferMoods(genres: string[]): MoodTag[] {

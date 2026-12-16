@@ -8,6 +8,7 @@ interface SafeCoverImageProps {
   alt: string;
   mediaType?: MediaType;
   className?: string;
+  priority?: boolean;
 }
 
 const POSTER_PALETTES: Record<
@@ -46,6 +47,7 @@ export function SafeCoverImage({
   alt,
   mediaType = 'anime',
   className = '',
+  priority = false,
 }: SafeCoverImageProps) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -102,7 +104,9 @@ export function SafeCoverImage({
       ref={imgRef}
       src={src}
       alt={alt}
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchPriority={priority ? 'high' : undefined}
       onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
       className={`object-cover transition-opacity duration-300 ${

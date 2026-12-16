@@ -23,29 +23,40 @@ export function PokayoriLogo({ className = '', showWordmark = true }: PokayoriLo
           width="32"
           height="32"
           rx="10"
-          fill="var(--surface)"
+          fill="var(--bg)"
           stroke="var(--accent)"
-          strokeWidth="2"
+          strokeWidth="1.75"
         />
+        {/* Minimalist sun rays */}
         <path
-          d="M9 24.5C9 19.5 13 15.5 18 15.5C23 15.5 27 19.5 27 24.5"
+          d="M18 7.2V9.8M10.4 10.6L12.2 12.4M25.6 10.6L23.8 12.4"
+          stroke="var(--accent)"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+        {/* Rising sun dome hugging the film wave */}
+        <path
+          d="M10.8 21.3A7.2 7.2 0 0 1 25.2 21.3C22.8 22.1 20.1 21.8 18 21.1C15.7 20.4 13.1 20.5 10.8 21.3Z"
           fill="var(--accent)"
-          fillOpacity="0.25"
         />
-        <circle cx="18" cy="18" r="5" fill="var(--accent)" />
+        {/* Clean play triangle cutout inside the sun */}
         <path
-          d="M8 25.5H28"
-          stroke="var(--text-primary)"
-          strokeOpacity="0.65"
-          strokeWidth="1.75"
-          strokeLinecap="round"
+          d="M16.4 14.9L21.1 17.4L16.4 19.9V14.9Z"
+          fill="var(--bg)"
+          stroke="var(--bg)"
+          strokeWidth="0.6"
+          strokeLinejoin="round"
         />
+        {/* Flowing minimalist filmstrip ribbon */}
         <path
-          d="M18 8V10.5M11.5 11.5L13.2 13.2M24.5 11.5L22.8 13.2"
-          stroke="var(--accent)"
-          strokeWidth="1.75"
-          strokeLinecap="round"
+          d="M7.5 24.4C11.8 22.4 15.8 22.6 19.5 24C22.8 25.2 25.8 24.8 28.5 23.2V27C25.8 28.6 22.8 29 19.5 27.8C15.8 26.4 11.8 26.2 7.5 28.2V24.4Z"
+          fill="var(--accent)"
         />
+        {/* Four balanced sprocket cutouts */}
+        <rect x="9.6" y="24.5" width="2.2" height="1.8" rx="0.45" transform="rotate(-14 10.7 25.4)" fill="var(--bg)" />
+        <rect x="14.3" y="23.9" width="2.2" height="1.8" rx="0.45" transform="rotate(10 15.4 24.8)" fill="var(--bg)" />
+        <rect x="19.1" y="25.0" width="2.2" height="1.8" rx="0.45" transform="rotate(14 20.2 25.9)" fill="var(--bg)" />
+        <rect x="23.9" y="25.2" width="2.2" height="1.8" rx="0.45" transform="rotate(-14 25.0 26.1)" fill="var(--bg)" />
       </svg>
       {showWordmark && (
         <span className="font-display text-xl font-semibold tracking-tight text-ink">

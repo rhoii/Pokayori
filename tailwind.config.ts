@@ -17,6 +17,7 @@ const config: Config = {
         muted: 'var(--text-muted)',
         accent: 'var(--accent)',
         'accent-hover': 'var(--accent-hover)',
+        'accent-ink': 'var(--accent-ink)',
         sage: 'var(--sage)',
         rose: 'var(--rose)',
       },

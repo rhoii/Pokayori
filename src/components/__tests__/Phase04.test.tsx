@@ -20,10 +20,21 @@ describe('Phase 04 — Unified Story Hub & Continue Bridge', () => {
       </ShelfProvider>
     );
 
-    expect(screen.getByText(/Continue the Story Bridge/i)).toBeInTheDocument();
+    expect(screen.getByText(/Continue the story/i)).toBeInTheDocument();
     expect(screen.getByText(/Manga Chapter 61/i)).toBeInTheDocument();
-    expect(screen.getByText(/In This Story World/i)).toBeInTheDocument();
-    expect(screen.getByText(/Same Cozy Vibe Across Mediums/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Manga Chapter 61/i })).toHaveAttribute('href', '/story/frieren-manga');
+    expect(screen.getByRole('link', { name: 'Watch' })).toHaveAttribute('href', '/story/frieren-anime?open=1');
+    expect(screen.queryByLabelText('Cozy Theater Player')).toBeNull();
+    expect(screen.getByText(/You might also like/i)).toBeInTheDocument();
+  });
+
+  it('shows manga details before opening the reader', () => {
+    const detail = getStoryDetail('frieren-manga')!;
+    render(<ShelfProvider><StoryHubClient detail={detail} /></ShelfProvider>);
+    expect(screen.getByRole('link', { name: 'Read' })).toHaveAttribute('href', '/story/frieren-manga?open=1');
+    expect(screen.queryByLabelText('Chapter reader')).toBeNull();
+    expect(screen.getByText('Other formats')).toBeInTheDocument();
+    expect(screen.queryByText(/Ongoing ch/)).toBeNull();
   });
 
   it('cleanly omits the bridge section for standalone titles and rejects unsafe URLs', () => {
@@ -47,7 +58,7 @@ describe('Phase 04 — Unified Story Hub & Continue Bridge', () => {
       </ShelfProvider>
     );
 
-    expect(screen.queryByText(/Continue the Story Bridge/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Continue the story/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Bad Link')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /View on Letterboxd/i })).toHaveAttribute(
       'rel',
@@ -67,6 +78,6 @@ describe('Phase 04 — Unified Story Hub & Continue Bridge', () => {
     expect(screen.getByText(/On Your Shelf/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Increase progress/i }));
-    expect(screen.getByText(/1 \/ 25 eps/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 \/ 12 eps/i)).toBeInTheDocument();
   });
 });

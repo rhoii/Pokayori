@@ -86,26 +86,6 @@ async function resolveDataId(slug: string): Promise<string | null> {
   return id && /^\d+$/.test(String(id)) ? String(id) : null;
 }
 
-const MEGAPLAY_SERVERS = ['s-2', 's-3', 's-4', 's-1'] as const;
-
-async function findMegaPlayServer(epId: string, lang: 'sub' | 'dub'): Promise<string | null> {
-  for (const server of MEGAPLAY_SERVERS) {
-    try {
-      const res = await fetch(`https://megaplay.buzz/stream/${server}/${epId}/${lang}`, {
-        headers: { Referer: `${ANIKOTO_BASE}/`, 'User-Agent': HEADERS['user-agent'] },
-        signal: AbortSignal.timeout(4000),
-        cache: 'no-store',
-      });
-      if (!res.ok) continue;
-      const html = await res.text();
-      if (!/<title>Error\s*-\s*MegaPlay<\/title>/i.test(html)) return server;
-    } catch {
-      continue;
-    }
-  }
-  return null;
-}
-
 async function resolveViaDdns(
   names: string[],
   accepted: Set<string>,

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { ShelfClient } from '@/components/shelf/ShelfClient';
-import { getEnrichedCuratedStories } from '@/lib/catalog/coverEnricher';
+import { queryCatalog } from '@/lib/catalog/catalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,9 +11,12 @@ export const metadata: Metadata = {
 };
 
 export default async function ShelfPage() {
-  const enriched = await getEnrichedCuratedStories();
+  const enriched = await queryCatalog({ includeLive: true });
   const coverOverrides = Object.fromEntries(
     enriched.filter((s) => s.coverImage).map((s) => [s.id, s.coverImage!])
   );
-  return <ShelfClient coverOverrides={coverOverrides} />;
+  const totals = Object.fromEntries(enriched
+    .filter(s => s.mediaType !== 'movie' && s.status !== 'unknown')
+    .map(s => [s.id, { totalUnits: s.totalUnits, finalTotal: s.status === 'completed' }]));
+  return <ShelfClient coverOverrides={coverOverrides} totals={totals} />;
 }

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { StoryItem } from '@/types/story';
 import { anilistId, aniXoUrl, bingeApiUrl, cineSrcUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl, vixSrcUrl } from '@/lib/media/providers';
 import { getEpisodeStates, markEpisodeInProgress, markEpisodeWatched, toggleEpisodeWatched, type EpisodeWatchMap } from '@/lib/media/watched';
+import { loadPlayerPrefs, savePlayerPrefs } from '@/lib/media/playerPrefs';
 import { EpisodePicker } from './EpisodePicker';
 import { AnimePahe } from './AnimePahe';
 import { CineProPlayer } from './CineProPlayer';
@@ -55,8 +56,23 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
   const [server,setServer] = useState(anime ? 'Episodes' : isAnimeLike ? 'Yorozuya' : 'BingeAPI');
   const position = key + ':' + season + ':' + episode;
   const [showPlayers,setShowPlayers] = useState(false);
-  const [auto,setAuto] = useState(true);
+  const [auto,setAuto] = useState(() => loadPlayerPrefs().autoNext);
+  const [theaterMode,setTheaterMode] = useState(() => loadPlayerPrefs().theaterMode);
   const frame = useRef<HTMLIFrameElement>(null);
+  const lastIframeSaveRef = useRef<number>(-1);
+
+  function toggleTheaterMode() {
+    setTheaterMode((prev) => {
+      const next = !prev;
+      savePlayerPrefs({ theaterMode: next });
+      return next;
+    });
+  }
+
+  function handleAutoChange(next: boolean) {
+    setAuto(next);
+    savePlayerPrefs({ autoNext: next });
+  }
 
 
   const next = type !== 'movie' && episode < max;
@@ -120,7 +136,11 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
           handleComplete(season, episode);
           if (auto && next) select(season,episode+1);
         } else if (event.data.event === 'time' && Number.isFinite(event.data.info) && event.data.info >= 0) {
-          remember(position,Math.floor(event.data.info));
+          const sec = Math.floor(event.data.info);
+          if (lastIframeSaveRef.current < 0 || Math.abs(sec - lastIframeSaveRef.current) >= 5) {
+            lastIframeSaveRef.current = sec;
+            remember(position, sec);
+          }
         } else if (event.data.event === 'error') {
           setServer('VidSrc');
           setFailoverNote('BingeAPI could not load this title — automatically switched to VidSrc.');
@@ -134,7 +154,11 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
         handleComplete(season, episode);
         if (auto && next) select(season,episode+1);
       } else if (Number.isFinite(data?.currentTime) && data.currentTime >= 0) {
-        remember(position,Math.floor(data.currentTime));
+        const sec = Math.floor(data.currentTime);
+        if (lastIframeSaveRef.current < 0 || Math.abs(sec - lastIframeSaveRef.current) >= 5) {
+          lastIframeSaveRef.current = sec;
+          remember(position, sec);
+        }
         if (Number.isFinite(data?.duration) && data.duration > 0) {
           handleProgress(season, episode, data.currentTime / data.duration);
         }
@@ -156,10 +180,10 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
   }
 
   return <div className="space-y-3">
-    {(id || aniId || type === 'anime') && <div className="space-y-4 rounded-2xl border border-border bg-surface p-4">
-      {anime && server === 'Episodes' && <button className="text-xs text-muted underline" aria-expanded={showPlayers}
-        onClick={()=>setShowPlayers(!showPlayers)}>{showPlayers ? 'Hide alternate players' : 'Show alternate players'}</button>}
-      <div className={anime && server === 'Episodes' && !showPlayers ? 'hidden' : 'flex flex-wrap items-center gap-2 rounded-xl bg-bg/60 p-2.5'}>
+    {(id || aniId || type === 'anime') && <div className="min-w-0 space-y-3">
+      <button className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-accent" aria-expanded={showPlayers}
+        onClick={()=>setShowPlayers(!showPlayers)}>{showPlayers ? 'Hide alternate players' : server === 'Episodes' ? 'Show alternate players' : 'Player: ' + serverLabel(server) + ' / Change'}</button>
+      <div className={!showPlayers ? 'hidden' : 'flex flex-wrap items-center gap-2 pb-2'}>
         <span className="px-1.5 text-xs font-semibold uppercase tracking-wider text-muted">Server</span>
         {(type === 'anime' ? ['Episodes',...(id || aniId ? ['MegaPlay'] : []),...(aniId ? ['AniXo'] : []),...(id ? ['MegaVid'] : []),...(solo ? ['BingeAPI','VidSrc'] : [])] : isAnimeLike ? ['Yorozuya','BingeAPI','VixSrc','CineSrc','VidSrc','VidLink','CinePro'] : ['BingeAPI','VixSrc','CineSrc','VidSrc','VidLink','CinePro']).map(name =>
           <Button key={name} aria-pressed={server === name} variant={server === name ? 'primary':'secondary'} onClick={() => {
@@ -171,13 +195,27 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
         href="https://www.crunchyroll.com/watch/G9DUEMW42/im-used-to-it">Watch episode 1 on Crunchyroll</a>}
       {server === 'Episodes' ? <EpisodePicker onlineEnabled={onlineEnabled} story={story} solo={solo} episode={episode} select={n=>select(1,n)} watchStates={watchStates} onProgress={(n,frac)=>handleProgress(1,n,frac)} onComplete={n=>handleComplete(1,n)} onToggleWatched={n=>handleToggleWatched(1,n)} onUseServer={(id || aniId) ? (name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));} : undefined} /> :
       type === 'tv' && id ? <div className="space-y-4">
-        <h2 className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          {story.title} <span aria-hidden="true">/</span> <strong className="text-ink">Season {season} · Episode {episode}</strong>
-        </h2>
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <strong className="text-ink">Season {season} · Episode {episode}</strong>
+          </h2>
+          <button
+            type="button"
+            aria-pressed={theaterMode}
+            onClick={toggleTheaterMode}
+            className={`hidden rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 lg:inline-flex ${
+              theaterMode
+                ? 'border-accent bg-accent text-[#110f0d]'
+                : 'border-border bg-bg text-muted hover:text-ink'
+            }`}
+          >
+            {theaterMode ? 'Exit theater' : 'Theater mode'}
+          </button>
+        </div>
+        <div className={`grid grid-cols-1 items-start gap-5 ${theaterMode ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_20rem]'}`}>
           <div className="min-w-0 space-y-3">
             {server === 'CinePro' ? (
-              <CineProPlayer hideEpisodeBar story={story} tmdbId={id} season={season} episode={episode} maxEpisode={max} onSelect={select} />
+              <CineProPlayer hideEpisodeBar story={story} tmdbId={id} season={season} episode={episode} maxEpisode={max} onSelect={select} onSwitchServer={() => { setServer('BingeAPI'); setFailoverNote(''); }} />
             ) : server === 'Yorozuya' ? (
               <AnimePahe key={episode} onlineEnabled={onlineEnabled} story={story} episode={episode} onNext={next ? ()=>select(season,episode+1) : undefined} onUseServer={(name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));}} />
             ) : (
@@ -194,10 +232,10 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <Button variant="secondary" disabled={episode <= 1} onClick={() => select(season, episode - 1)}>Previous</Button>
               <div className="flex items-center gap-3 text-xs text-muted">
-                <span>S{season} · E{episode}</span>
+                <span className="hidden sm:inline">S{season} · E{episode}</span>
                 {(server === 'VidLink' || server === 'BingeAPI') && (
                   <label className="inline-flex cursor-pointer items-center gap-1.5">
-                    <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} className="accent-accent" /> Auto next
+                    <input type="checkbox" checked={auto} onChange={e => handleAutoChange(e.target.checked)} className="accent-accent" /> Auto next
                   </label>
                 )}
               </div>
@@ -207,7 +245,7 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
           <TvEpisodePanel tmdbId={id} season={season} episode={episode} onSelect={select} onSeasonEpisodeCount={setSeasonMax} watchStates={watchStates} onToggleWatched={handleToggleWatched} />
         </div>
       </div> :
-      server === 'CinePro' && id ? <CineProPlayer story={story} tmdbId={id} season={season} episode={episode} maxEpisode={max} onSelect={select} /> :
+      server === 'CinePro' && id ? <CineProPlayer story={story} tmdbId={id} season={season} episode={episode} maxEpisode={max} onSelect={select} onSwitchServer={() => { setServer('BingeAPI'); setFailoverNote(''); }} /> :
       server === 'Yorozuya' ? <div className="space-y-3">
         {type === 'tv' && <div className="flex flex-wrap items-center gap-3 text-sm">
           <Button variant="secondary" disabled={episode <= 1} onClick={() => select(season,episode-1)}>Previous</Button>
@@ -217,6 +255,10 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
         </div>}
         <AnimePahe key={episode} onlineEnabled={onlineEnabled} story={story} episode={episode} onNext={type === 'tv' && next ? ()=>select(season,episode+1) : undefined} onUseServer={id ? (name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));} : undefined} />
       </div> : !legacy && <>
+        <iframe key={url+reload} ref={frame} title={story.title} src={url}
+          referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+          allowFullScreen className="aspect-video w-full rounded-xl bg-black" />
+
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {type === 'tv' && <label>Season <input className="w-16 rounded bg-bg p-2" type="number" min={1} max={999}
             value={season} onChange={e => e.target.validity.valid && select(+e.target.value || 1,1)} /></label>}
@@ -231,10 +273,12 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
             <option value="sub">Subbed</option><option value="dub">Dubbed</option>
           </select>}
         </div>
+        <details className="text-sm text-muted">
+          <summary className="cursor-pointer py-2 hover:text-accent">Playback help</summary>
         <p className="text-xs text-muted">External player. Availability, ads and quality controls depend on {serverLabel(server)}. If playback fails, try another source.</p>
         {server==='JustPlay' && <label className="block text-sm"><input type="checkbox" checked={hardSub} onChange={e=>setHardSub(e.target.checked)} /> Use Pahe subtitles through JustPlay</label>}
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-muted">Playback issue?</span>
+
           <button className="text-accent underline" onClick={()=>setReload(n=>n+1)}>Reload player</button>
           {type === 'anime' && <button className="text-accent underline" onClick={()=>{
             
@@ -242,10 +286,8 @@ export function StoryPlayer({story,onlineEnabled=false}:{story:StoryItem;trailer
             setStart(saved(position));
           }}>Back to episodes</button>}
         </div>
-        <iframe key={url+reload} ref={frame} title={story.title} src={url}
-          referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-          allowFullScreen className="aspect-video w-full rounded-xl bg-black" />
-          <a className="inline-block text-xs text-accent underline" target="_blank" rel="noreferrer" href={url}>Player not loading? Open {serverLabel(server)} in a new tab</a>
+          <a className="inline-block text-xs text-accent underline" target="_blank" rel="noreferrer" href={url}>Open {serverLabel(server)} in a new tab</a>
+        </details>
       </>}
     </div>}
     {legacy && <section aria-label="Online source availability" className="rounded-2xl border border-border bg-surface p-6 text-center">

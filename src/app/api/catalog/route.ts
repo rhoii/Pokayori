@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   const rawMood = searchParams.get('mood') ?? 'all';
   const rawSort = searchParams.get('sort') ?? 'recommended';
   const rawStatus=searchParams.get('status')??'all';
-  const status=(['completed','ongoing','upcoming','hiatus'].includes(rawStatus)?rawStatus:'all') as StoryReleaseStatus|'all';
+  const status=(['completed','ongoing','upcoming','hiatus','cancelled'].includes(rawStatus)?rawStatus:'all') as StoryReleaseStatus|'all';
 
   const media = (VALID_MEDIA.has(rawMedia) ? rawMedia : 'all') as MediaType | 'all';
   const mood = (VALID_MOOD.has(rawMood) ? rawMood : 'all') as MoodTag | 'all';

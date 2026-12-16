@@ -1,31 +1,21 @@
 import { fetchCineProSources } from '@/lib/media/cinepro';
+import { checkProxyRateLimit, getClientIp, mediaSecurityHeaders } from '@/lib/media/proxySecurity';
 
-const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 40;
-const ipHits = new Map<string, { count: number; resetAt: number }>();
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const entry = ipHits.get(ip);
-  if (!entry || entry.resetAt <= now) {
-    ipHits.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
-    return true;
-  }
-  if (entry.count >= RATE_MAX_REQUESTS) return false;
-  entry.count += 1;
-  return true;
-}
 
 export async function GET(req: Request) {
-  const headers = { 'Cache-Control': 'private, no-store' };
-  const clientIp =
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    req.headers.get('x-real-ip') ||
-    'local';
+  const headers = mediaSecurityHeaders({ 'Cache-Control': 'private, no-store' });
+  const clientIp = getClientIp(req);
 
-  if (!checkRateLimit(clientIp)) {
+  if (!checkProxyRateLimit(clientIp, 'cinepro-api', RATE_MAX_REQUESTS)) {
     return Response.json(
-      { sources: [], subtitles: [], backendConfigured: true, error: 'Too many requests. Please wait a moment.' },
+      {
+        sources: [],
+        subtitles: [],
+        backendConfigured: true,
+        code: 'RATE_LIMITED',
+        error: 'Too many requests. Please wait a moment.',
+      },
       { status: 429, headers }
     );
   }
@@ -48,12 +38,30 @@ export async function GET(req: Request) {
     episode > 9999
   ) {
     return Response.json(
-      { sources: [], subtitles: [], backendConfigured: false, error: 'Invalid TMDB media parameters.' },
+      {
+        sources: [],
+        subtitles: [],
+        backendConfigured: false,
+        code: 'INVALID_PARAMS',
+        error: 'Invalid TMDB media parameters.',
+      },
       { status: 400, headers }
     );
   }
 
-  const result = await fetchCineProSources({ type, id, season, episode });
-  const status = !result.backendConfigured ? 503 : result.sources.length > 0 ? 200 : 404;
+  const result = await fetchCineProSources({
+    type,
+    id,
+    season,
+    episode,
+    signal: req.signal,
+  });
+  const status = !result.backendConfigured
+    ? 503
+    : result.sources.length > 0
+      ? 200
+      : result.code === 'TIMEOUT'
+        ? 504
+        : 404;
   return Response.json(result, { status, headers });
 }

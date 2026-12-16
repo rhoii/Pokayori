@@ -10,13 +10,23 @@ const id='test-'+randomUUID();
 const folder=path.join(process.cwd(),'media',id);
 const file=path.join(folder,'episode-2.mp4');
 const url='http://localhost/api/local-media?story='+id+'&episode=2';
+const prevLocalMediaEnv=process.env.ENABLE_LOCAL_MEDIA;
 beforeAll(async()=>{
+  process.env.ENABLE_LOCAL_MEDIA='1';
   await mkdir(folder,{recursive:true});
   await writeFile(file,Buffer.from('0123456789'));
 });
 afterAll(async()=>{
+  if(prevLocalMediaEnv===undefined) delete process.env.ENABLE_LOCAL_MEDIA;
+  else process.env.ENABLE_LOCAL_MEDIA=prevLocalMediaEnv;
   await unlink(file);
   await rmdir(folder);
+});
+it('blocks public access when ENABLE_LOCAL_MEDIA is not enabled',async()=>{
+  delete process.env.ENABLE_LOCAL_MEDIA;
+  expect((await HEAD(new Request(url,{method:'HEAD'}))).status).toBe(404);
+  expect((await GET(new Request(url))).status).toBe(404);
+  process.env.ENABLE_LOCAL_MEDIA='1';
 });
 it('returns media metadata and supports seeking using byte ranges',async()=>{
   const head=await HEAD(new Request(url,{method:'HEAD'}));

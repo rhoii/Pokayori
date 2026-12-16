@@ -19,6 +19,7 @@ export interface CineProLookupResult {
   subtitles: CineProSubtitle[];
   backendConfigured: boolean;
   responseId?: string;
+  code?: string;
   error?: string;
 }
 
@@ -63,6 +64,8 @@ interface CacheEntry {
   value: CineProLookupResult;
   expiresAt: number;
 }
+
+import { dedupeInFlight, logStreamDiagnostic } from '@/lib/media/providerHealth';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 35_000;
@@ -255,6 +258,7 @@ export async function fetchCineProSources(params: {
   id: number;
   season?: number;
   episode?: number;
+  signal?: AbortSignal;
 }): Promise<CineProLookupResult> {
   const baseUrl = getCineProBaseUrl();
   if (!baseUrl) {
@@ -262,62 +266,92 @@ export async function fetchCineProSources(params: {
       sources: [],
       subtitles: [],
       backendConfigured: false,
+      code: 'BACKEND_UNCONFIGURED',
       error: 'CINEPRO_API_URL is not configured on the server.',
     };
   }
 
-  const { type, id, season = 1, episode = 1 } = params;
+  const { type, id, season = 1, episode = 1, signal } = params;
   const cacheKey = `${type}:${id}:${season}:${episode}`;
   const cached = lookupCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value;
   }
 
-  // Verified OMSS v1 endpoints from CinePro Core
-  const endpoint =
-    type === 'movie'
-      ? `${baseUrl}/v1/movies/${id}`
-      : `${baseUrl}/v1/tv/${id}/seasons/${season}/episodes/${episode}`;
+  return dedupeInFlight(`cinepro:${cacheKey}`, async () => {
+    const startedAt = Date.now();
+    // Verified OMSS v1 endpoints from CinePro Core
+    const endpoint =
+      type === 'movie'
+        ? `${baseUrl}/v1/movies/${id}`
+        : `${baseUrl}/v1/tv/${id}/seasons/${season}/episodes/${episode}`;
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = process.env.CINEPRO_API_TOKEN?.trim();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    const token = process.env.CINEPRO_API_TOKEN?.trim();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
 
-  try {
-    const res = await fetch(endpoint, {
-      headers,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      cache: 'no-store',
-    });
+    try {
+      const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      const combinedSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
+      const res = await fetch(endpoint, {
+        headers,
+        signal: combinedSignal,
+        cache: 'no-store',
+      });
 
-    const data = (await res.json().catch(() => ({}))) as RawOmssResponse;
-    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as RawOmssResponse;
+      if (!res.ok) {
+        const result: CineProLookupResult = {
+          sources: [],
+          subtitles: [],
+          backendConfigured: true,
+          code: data?.error?.code || 'UPSTREAM_ERROR',
+          error:
+            data?.error?.message ||
+            `CinePro Core returned HTTP ${res.status}.`,
+        };
+        logStreamDiagnostic('cinepro.lookup', {
+          cacheKey,
+          ok: false,
+          status: res.status,
+          code: result.code,
+          durationMs: Date.now() - startedAt,
+        });
+        return result;
+      }
+
+      const normalized = normalizeOmssResponse(data, baseUrl);
+      if (normalized.sources.length > 0) {
+        lookupCache.set(cacheKey, { value: normalized, expiresAt: Date.now() + CACHE_TTL_MS });
+      } else {
+        normalized.code = 'NO_SOURCES';
+      }
+      logStreamDiagnostic('cinepro.lookup', {
+        cacheKey,
+        ok: normalized.sources.length > 0,
+        sources: normalized.sources.length,
+        durationMs: Date.now() - startedAt,
+      });
+      return normalized;
+    } catch (err) {
+      const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      logStreamDiagnostic('cinepro.lookup', {
+        cacheKey,
+        ok: false,
+        code: timedOut ? 'TIMEOUT' : 'UNREACHABLE',
+        durationMs: Date.now() - startedAt,
+      });
       return {
         sources: [],
         subtitles: [],
         backendConfigured: true,
-        error:
-          data?.error?.message ||
-          `CinePro Core returned HTTP ${res.status}.`,
+        code: timedOut ? 'TIMEOUT' : 'UNREACHABLE',
+        error: timedOut
+          ? 'CinePro Core request timed out.'
+          : 'Could not reach the CinePro Core backend. Ensure the service is running.',
       };
     }
-
-    const normalized = normalizeOmssResponse(data, baseUrl);
-    if (normalized.sources.length > 0) {
-      lookupCache.set(cacheKey, { value: normalized, expiresAt: Date.now() + CACHE_TTL_MS });
-    }
-    return normalized;
-  } catch (err) {
-    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    return {
-      sources: [],
-      subtitles: [],
-      backendConfigured: true,
-      error: timedOut
-        ? 'CinePro Core request timed out.'
-        : 'Could not reach the CinePro Core backend. Ensure the service is running.',
-    };
-  }
+  });
 }

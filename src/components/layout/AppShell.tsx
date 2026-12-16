@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowUp, Home, Compass, Bookmark, Play, Search, Star } from 'lucide-react';
+import { ArrowUp, Home, Compass, Bookmark, Search, Star, X } from 'lucide-react';
 import { PokayoriLogo } from './PokayoriLogo';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
@@ -12,7 +12,6 @@ import type { StoryItem } from '@/types/story';
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/explore', label: 'Explore', icon: Compass },
-  { href: '/watch', label: 'Watch', icon: Play },
   { href: '/shelf', label: 'My Shelf', icon: Bookmark },
 ];
 
@@ -21,16 +20,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [navSearch, setNavSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<StoryItem[]>([]);
   const [scrolled, setScrolled] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const searchRef=useRef<HTMLInputElement>(null);
+  const mobileSearchRef=useRef<HTMLInputElement>(null);
   const searchBoxRef=useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     setPendingHref(null);
     setSearchOpen(false);
+    setMobileSearchOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -99,6 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     e.preventDefault();
     const q = navSearch.trim();
     setSearchOpen(false);
+    setMobileSearchOpen(false);
     setPendingHref('/explore');
     router.push(q ? `/explore?q=${encodeURIComponent(q)}` : '/explore');
   };
@@ -112,20 +115,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
 
-      {/* Top floating pill header (scrolls away cleanly so it never covers the player) */}
-      <header className="relative z-40 px-4 pt-3 sm:px-6 lg:px-8">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-full border border-border bg-surface px-4 shadow-cozy ring-1 ring-white/5">
+      <header className="relative z-40 px-2 pt-3 sm:px-5 md:h-[72px]">
+        <div className="pk-binding pk-header" data-docked={scrolled}>
           <Link
             href="/"
             aria-label="Pokayori Home"
-            className="shrink-0 rounded-lg pl-1 transition-opacity hover:opacity-85"
+            className="pk-brand shrink-0 justify-self-start rounded-lg"
           >
-            <PokayoriLogo />
+            <PokayoriLogo className="max-[380px]:gap-1 max-[380px]:[&>span]:text-base" />
           </Link>
 
           <nav
             aria-label="Main navigation"
-            className="hidden items-center gap-1 md:flex"
+            className="hidden items-center gap-0.5 md:flex lg:gap-1"
           >
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
               const active = href === '/' ? pathname === '/' : pathname?.startsWith(href);
@@ -138,10 +140,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => {
                     if (href !== pathname) setPendingHref(href);
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
+                  className={`inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium transition-colors lg:px-4 ${
                     isHighlighted
-                      ? 'bg-accent text-[#110f0d] font-semibold shadow-sm'
-                      : 'text-muted hover:bg-elevated/70 hover:text-ink'
+                      ? 'pk-current font-semibold'
+                      : 'text-muted hover:bg-elevated hover:text-ink'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -151,7 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-self-end gap-0 sm:gap-2 lg:gap-3">
             <form ref={searchBoxRef} onSubmit={handleHeaderSearch} className="relative hidden sm:block">
               <Search
                 className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
@@ -166,9 +168,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   setNavSearch(e.target.value);
                   setSearchOpen(true);
                 }}
-                placeholder="Search..."
+                placeholder="Search stories"
                 aria-label="Quick search Pokayori"
-                className="w-44 appearance-none rounded-full bg-bg py-1.5 pl-9 pr-3.5 text-xs text-ink placeholder:text-muted ring-1 ring-white/10 transition-all duration-200 focus:w-64 focus:outline-none focus:ring-accent"
+                className="pk-search w-32 appearance-none rounded-full bg-bg py-2 pl-9 pr-2 text-xs text-ink placeholder:text-muted ring-1 ring-border transition-shadow focus:outline-none focus:ring-accent lg:w-44"
                 style={{ backgroundColor: 'var(--bg)', color: 'var(--text-primary)' }}
               />
 
@@ -241,20 +243,104 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </form>
 
+            <button
+              type="button"
+              aria-label={mobileSearchOpen ? 'Close search' : 'Open search'}
+              aria-expanded={mobileSearchOpen}
+              onClick={() => {
+                setMobileSearchOpen((v) => {
+                  const next = !v;
+                  if (next) setTimeout(() => mobileSearchRef.current?.focus(), 20);
+                  return next;
+                });
+              }}
+              className="flex h-10 w-10 items-center justify-center rounded-full text-muted transition-all duration-150 hover:text-accent active:scale-95 sm:hidden"
+            >
+              {mobileSearchOpen ? <X className="h-3.5 w-3.5" aria-hidden="true" /> : <Search className="h-3.5 w-3.5" aria-hidden="true" />}
+            </button>
+
             <ThemeSwitcher compact />
+            {scrolled && (
+              <button
+                type="button"
+                aria-label="Back to top"
+                title="Back to top"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="hidden h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-elevated hover:text-accent md:flex"
+              >
+                <ArrowUp className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Mobile expandable search bar + live suggestions */}
+        {mobileSearchOpen && (
+          <div className="animate-pk-dropdown mx-auto mt-2 max-w-6xl rounded-2xl border border-border bg-surface p-3 shadow-cozy sm:hidden">
+            <form onSubmit={handleHeaderSearch} className="relative">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                ref={mobileSearchRef}
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Search movies, anime, manga..."
+                aria-label="Mobile search Pokayori"
+                className="w-full appearance-none rounded-xl border border-border bg-bg py-2 pl-9 pr-3.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+              />
+            </form>
+            {navSearch.trim().length >= 2 && (
+              <div className="mt-2 max-h-64 overflow-y-auto divide-y divide-border/50">
+                {searchLoading && searchResults.length === 0 ? (
+                  <p className="py-3 text-center text-xs text-muted">Searching...</p>
+                ) : searchResults.length > 0 ? (
+                  <>
+                    {searchResults.slice(0, 5).map((item) => (
+                      <Link
+                        key={item.id}
+                        href={`/story/${item.id}`}
+                        onClick={() => setMobileSearchOpen(false)}
+                        className="flex items-center gap-3 py-2 text-xs"
+                      >
+                        <div className="h-10 w-7 shrink-0 overflow-hidden rounded bg-bg">
+                          <SafeCoverImage src={item.coverImage} alt={item.title} mediaType={item.mediaType} className="h-full w-full" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-display font-semibold text-ink">{item.title}</p>
+                          <p className="text-[11px] capitalize text-muted">
+                            {item.mediaType}{item.year ? ` · ${item.year}` : ''}
+                          </p>
+                        </div>
+                      </Link>
+                    ))}
+                    <Link
+                      href={`/explore?q=${encodeURIComponent(navSearch.trim())}`}
+                      onClick={() => setMobileSearchOpen(false)}
+                      className="block pt-2.5 text-center text-xs font-medium text-accent"
+                    >
+                      See all results →
+                    </Link>
+                  </>
+                ) : (
+                  <p className="py-3 text-center text-xs text-muted">No matches found</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       <main
         id="main-content"
-        key={pathname}
-        className="animate-pk-page mx-auto w-full max-w-[1400px] flex-1 px-5 pb-24 pt-8 sm:px-8 md:pb-20 lg:px-10"
+        className="mx-auto w-full max-w-[1400px] flex-1 px-5 pb-24 pt-8 sm:px-8 md:pb-28 lg:px-10"
       >
         {children}
       </main>
 
-      <footer className="hidden border-t border-border/40 bg-bg md:block">
+      <footer className="hidden bg-bg pb-20 md:block">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-8 py-7 text-xs text-muted">
           <div className="flex items-center gap-3">
             <PokayoriLogo showWordmark={false} />
@@ -280,71 +366,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </footer>
 
-      {/* Solid floating bottom dock when scrolled down on desktop */}
-      <div
-        aria-hidden={!scrolled}
-        className={`fixed bottom-5 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-2 shadow-[0_14px_40px_rgba(0,0,0,0.65)] ring-1 ring-white/5 transition-all duration-300 md:flex ${
-          scrolled
-            ? 'pointer-events-auto translate-y-0 opacity-100'
-            : 'pointer-events-none translate-y-6 opacity-0'
-        }`}
-      >
-        <Link
-          href="/"
-          aria-label="Pokayori Home"
-          tabIndex={scrolled ? 0 : -1}
-          className="rounded-full p-1 transition-opacity hover:opacity-85"
-        >
-          <PokayoriLogo showWordmark={false} />
-        </Link>
-
-        <nav aria-label="Bottom dock navigation" className="flex items-center gap-1">
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-            const active = href === '/' ? pathname === '/' : pathname?.startsWith(href);
-            const isHighlighted = pendingHref ? pendingHref === href : active;
-            return (
-              <Link
-                key={href}
-                href={href}
-                tabIndex={scrolled ? 0 : -1}
-                onClick={() => {
-                  if (href !== pathname) setPendingHref(href);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all duration-150 active:scale-95 ${
-                  isHighlighted
-                    ? 'bg-accent font-semibold text-[#110f0d] shadow-sm'
-                    : 'text-muted hover:bg-elevated/70 hover:text-ink'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="mx-0.5 h-4 w-px bg-border/60" aria-hidden="true" />
-
-        <ThemeSwitcher compact />
-
-        <button
-          type="button"
-          tabIndex={scrolled ? 0 : -1}
-          aria-label="Back to top"
-          title="Back to top"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-bg/70 text-muted transition-all duration-150 hover:-translate-y-0.5 hover:text-accent active:scale-90"
-        >
-          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      </div>
-
       {/* Mobile bottom navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-surface md:hidden"
+        className="pk-binding fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-40 mx-auto max-w-sm md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4 px-2 py-2">
+        <div className="grid grid-cols-3 gap-1 p-1.5">
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const active = href === '/' ? pathname === '/' : pathname?.startsWith(href);
             return (
@@ -352,15 +379,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-medium transition-all duration-150 active:scale-95 ${
-                  active ? 'text-accent' : 'text-muted hover:text-ink'
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-full text-xs max-[360px]:gap-1 max-[360px]:text-[11px] font-medium transition-all duration-150 active:scale-95 ${
+                  active ? 'pk-current' : 'text-muted hover:text-ink'
                 }`}
               >
-                <Icon className="h-4 w-4 transition-transform duration-150" aria-hidden="true" />
+                <Icon className="h-[18px] w-[18px] transition-transform duration-150" aria-hidden="true" />
                 <span>{label}</span>
-                {active && (
-                  <span aria-hidden="true" className="mt-0.5 h-1 w-4 rounded-full bg-accent" />
-                )}
+
               </Link>
             );
           })}

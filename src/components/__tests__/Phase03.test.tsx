@@ -30,6 +30,8 @@ describe('Phase 03 — Cozy Home & Mood Discovery', () => {
       </ShelfProvider>
     );
 
+    expect(screen.getByRole('tab', { name: 'Movies' })).toHaveAttribute('aria-selected', 'true');
+
     const thrillerTab = screen.getByRole('tab', { name: /2 AM Plot Twists/i });
     fireEvent.click(thrillerTab);
     expect(thrillerTab).toHaveAttribute('aria-selected', 'true');
@@ -61,8 +63,8 @@ describe('Phase 03 — Cozy Home & Mood Discovery', () => {
       </ShelfProvider>
     );
 
-    const manhwaBtn = screen.getByRole('button', { name: 'Manhwa' });
-    fireEvent.click(manhwaBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Format' }), { target: { value: 'manhwa' } });
 
     await waitFor(() => {
       expect(screen.getByText("Omniscient Reader's Viewpoint")).toBeInTheDocument();

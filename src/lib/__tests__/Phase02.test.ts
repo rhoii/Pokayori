@@ -76,6 +76,32 @@ describe('Phase 02 — Unified Data Layer & API Connectors', () => {
     if (originalKey) process.env.TMDB_API_KEY = originalKey;
   });
 
+  it('resolves JoJo part numbers to arcs across anime and manga without matching unrelated titles', async () => {
+    const media = [
+      { id: 1, type: 'ANIME', title: { english: "JoJo's Bizarre Adventure: STONE OCEAN Part 2" } },
+      { id: 2, type: 'MANGA', title: { english: 'JoJo’s Bizarre Adventure Part 6: Stone Ocean' } },
+      { id: 3, type: 'ANIME', title: { english: 'Stone Ocean' } },
+    ];
+    const request = vi.fn(async () => Response.json({ data: { Page: { media } } }));
+    vi.stubGlobal('fetch', request);
+    try {
+      const items = await queryCatalog({ q: 'jojo part 6' });
+      expect(request).toHaveBeenCalledWith(expect.stringContaining('anilist'), expect.objectContaining({
+        body: expect.stringContaining('"search":"stone ocean"'),
+      }));
+      expect(items.map(item => item.mediaType)).toEqual(['anime', 'manga']);
+      expect(await queryCatalog({ q: 'JJBA pt. 6', media: 'manga' })).toHaveLength(1);
+      expect(await queryCatalog({ q: 'jojo part 2', media: 'anime' })).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('matches non-adjacent title words without requiring punctuation', async () => {
+    const items = await queryCatalog({ q: 'frieren journey', includeLive: false });
+    expect(items.some(item => item.id === 'frieren-anime')).toBe(true);
+  });
+
   it('falls back cleanly to curated catalog when external fetch fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network offline')));
     const items = await queryCatalog({ q: 'Frieren', includeLive: true });

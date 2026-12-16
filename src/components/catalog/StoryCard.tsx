@@ -21,10 +21,7 @@ export function StoryCard({ story }: { story: StoryItem }) {
   const entry = mounted ? getEntry(story.id) : undefined;
   const [hovered, setHovered] = useState(false);
   const isRead = story.mediaType === 'manga' || story.mediaType === 'manhwa';
-  const unitText =
-    story.status === 'upcoming' && story.totalUnits === null
-      ? 'Upcoming'
-      : formatUnitText(story.totalUnits, story.unitLabel);
+  const unitText = formatUnitText(story.totalUnits, story.unitLabel, story.status);
 
   return (
     <article
@@ -101,7 +98,7 @@ export function StoryCard({ story }: { story: StoryItem }) {
           type="button"
           onClick={(e) => {
             e.preventDefault();
-            upsertFromStory(story, entry ? entry.status : 'in_progress');
+            upsertFromStory(story, entry ? entry.status : 'plan_to');
           }}
           aria-label={
             entry ? `${story.title} is on your shelf` : `Add ${story.title} to your shelf`

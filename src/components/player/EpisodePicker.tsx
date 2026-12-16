@@ -2,6 +2,7 @@ import React,{useState,useEffect} from 'react';
 
 import type {StoryItem} from '@/types/story';
 import {episodeKey, type EpisodeWatchMap} from '@/lib/media/watched';
+import {loadPlayerPrefs, savePlayerPrefs} from '@/lib/media/playerPrefs';
 import {AnimePahe} from './AnimePahe';
 
 const episodes = [
@@ -57,7 +58,15 @@ export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onU
   const max=solo ? 12 : knownTotal ?? story.totalUnits ?? 24;
   const [query,setQuery]=useState('');
   const [list,setList]=useState(false);
+  const [theaterMode,setTheaterMode]=useState(()=>loadPlayerPrefs().theaterMode);
   const [page,setPage]=useState(Math.floor((episode-1)/60));
+  const toggleTheater=()=>{
+    setTheaterMode(prev=>{
+      const next=!prev;
+      savePlayerPrefs({theaterMode:next});
+      return next;
+    });
+  };
   useEffect(()=>setPage(Math.floor((episode-1)/60)),[episode]);
   const start=page*60+1;
   const numbers=query ? [Number(query)].filter(n=>Number.isInteger(n)&&n>=1&&n<=max) :
@@ -85,11 +94,10 @@ export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onU
   }
   const displayTotal = solo ? 12 : knownTotal ?? story.totalUnits;
   return <div className="space-y-4">
-    <h2 className="flex flex-wrap items-center gap-2 text-sm text-muted">{story.title} <span aria-hidden="true">/</span> <strong className="text-ink">Episode {episode}</strong></h2>
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_19rem]">
-    <aside className="order-2 space-y-3 rounded-2xl bg-bg p-4 lg:col-start-2 lg:row-start-1">
+    <div className={'grid grid-cols-1 items-start gap-5 '+(theaterMode?'grid-cols-1':'lg:grid-cols-[minmax(0,1fr)_19rem]')}>
+    <aside className={'order-2 min-w-0 space-y-3 '+(theaterMode?'':'lg:col-start-2 lg:row-start-1')}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-bold uppercase tracking-widest">Episodes {displayTotal || ''}</h3>
+        <h3 className="font-display text-xl font-semibold">Episodes {displayTotal || ''}</h3>
         {max>60 && <select aria-label="Episode range" className="rounded-lg bg-surface p-2 text-xs" value={page} onChange={e=>{setPage(+e.target.value);setQuery('');}}>
           {Array.from({length:Math.ceil(max/60)},(_,i)=><option key={i} value={i}>{i*60+1} - {Math.min(max,i*60+60)}</option>)}
         </select>}
@@ -100,7 +108,7 @@ export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onU
           onKeyDown={e=>{if(e.key==='Enter' && query && numbers.length)jump(numbers[0]);}}/>
         <button className="rounded-lg bg-surface px-3 text-xs" onClick={()=>setList(!list)}>{list?'Grid':'List'}</button>
       </div>
-      <div className={'grid max-h-80 gap-1.5 overflow-y-auto '+(list?'grid-cols-1':'grid-cols-6')}>
+      <div className={'grid max-h-80 gap-1.5 overflow-y-auto '+(list?'grid-cols-1':'grid-cols-5 min-[380px]:grid-cols-6 sm:grid-cols-8 lg:grid-cols-6')}>
         {numbers.map(n=>{
           const isActive = episode===n;
           const state = watchStates?.[episodeKey(1,n)];
@@ -123,10 +131,10 @@ export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onU
               onClick={()=>jump(n)}
               onContextMenu={onToggleWatched ? (e)=>{e.preventDefault(); onToggleWatched(n);} : undefined}
               className={
-                'relative flex h-9 items-center overflow-hidden rounded-lg text-xs font-semibold transition-all duration-150 active:scale-95 ' +
+                'relative flex h-11 items-center overflow-hidden rounded-lg text-xs font-semibold transition-all duration-150 active:scale-95 ' +
                 (list ? 'justify-between px-3 ' : 'justify-center ') +
                 (isActive
-                  ? 'bg-accent text-[#110f0d]'
+                  ? 'bg-accent text-accent-ink'
                   : isWatched
                     ? 'border border-border bg-bg text-muted hover:text-accent'
                     : isInProgress
@@ -162,16 +170,18 @@ export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onU
       </div>
       {!numbers.length && <p className="text-sm">Episode outside this season.</p>}
     </aside>
-    <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1">
-    {!file && <AnimePahe onlineEnabled={onlineEnabled} key={episode} story={story} episode={episode} onNext={episode<max?()=>select(episode+1):undefined} onUseServer={onUseServer} onTotalEpisodes={setKnownTotal} onProgress={onProgress ? (frac)=>onProgress(episode,frac) : undefined} onComplete={onComplete ? ()=>onComplete(episode) : undefined}/>}
+    <div className={'min-w-0 space-y-3 '+(theaterMode?'order-1':'lg:col-start-1 lg:row-start-1')}>
+    {!file && <AnimePahe onlineEnabled={onlineEnabled} key={episode} story={story} episode={episode} onNext={episode<max?()=>select(episode+1):undefined} onUseServer={onUseServer} onTotalEpisodes={setKnownTotal} onProgress={onProgress ? (frac)=>onProgress(episode,frac) : undefined} onComplete={onComplete ? ()=>onComplete(episode) : undefined} theaterMode={theaterMode} onToggleTheater={toggleTheater}/>}
     {file && <Video key={episode+file.name+file.lastModified} file={file} onNext={()=>{onComplete?.(episode); if(files[episode+1])select(episode+1);}}/>}
     <div className="flex items-center justify-between gap-2 text-sm">
-      <button disabled={episode<=1} className="rounded-lg bg-bg px-3 py-2 transition-all duration-150 hover:text-accent active:scale-95 disabled:opacity-40" onClick={()=>jump(episode-1)}>Previous</button>
+      <button disabled={episode<=1} className="min-h-11 rounded-lg bg-surface px-3 py-2 transition-all duration-150 hover:text-accent active:scale-95 disabled:opacity-40" onClick={()=>jump(episode-1)}>Previous</button>
       <span className="text-muted">Episode {episode}</span>
-      <button disabled={episode>=max} className="rounded-lg bg-bg px-3 py-2 transition-all duration-150 hover:text-accent active:scale-95 disabled:opacity-40" onClick={()=>jump(episode+1)}>Next</button>
+      <button disabled={episode>=max} className="min-h-11 rounded-lg bg-surface px-3 py-2 transition-all duration-150 hover:text-accent active:scale-95 disabled:opacity-40" onClick={()=>jump(episode+1)}>Next</button>
     </div>
     </div>
     </div>
+    <details className="space-y-3 border-t border-border">
+    <summary className="cursor-pointer py-3 text-sm text-muted hover:text-accent">Provider links and local files</summary>
     <div className="flex flex-wrap items-center gap-4 text-sm">
       {solo ? <a className="rounded-xl bg-accent px-4 py-3 font-semibold text-black" target="_blank" rel="noreferrer" href={episodes[episode-1]}>Watch episode {episode} on Crunchyroll</a> :
         <a className="text-sm text-accent underline" target="_blank" rel="noreferrer" href={'https://www.crunchyroll.com/search?q='+encodeURIComponent(story.title)}>Find {story.title} on Crunchyroll</a>}
@@ -183,6 +193,7 @@ export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onU
       <label className="cursor-pointer text-accent focus-within:underline">Play local video<input className="sr-only" type="file" accept="video/*" onChange={e=>load(e.target)} /></label>
       <label className="cursor-pointer text-accent focus-within:underline">Open season folder<input className="sr-only" type="file" multiple {...{webkitdirectory:''}} onChange={e=>load(e.target)} /></label>
     </div>
+    </details>
     {notice && <p role="status" className="text-xs text-muted">{notice}</p>}
   </div>;
 }

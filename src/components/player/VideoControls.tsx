@@ -10,6 +10,7 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  RectangleHorizontal,
   RotateCcw,
   RotateCw,
   Server,
@@ -20,6 +21,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {
+  formatPlaybackTime,
+  loadPlayerPrefs,
+  savePlayerPrefs,
+  type SubStylePrefs,
+} from '@/lib/media/playerPrefs';
 
 export interface QualityLevel {
   index: number;
@@ -51,56 +58,19 @@ interface VideoControlsProps {
   onSelectOption?: (index: number) => void;
   autoNext?: boolean;
   onAutoNextChange?: (auto: boolean) => void;
+  autoplay?: boolean;
+  onAutoplayChange?: (autoplay: boolean) => void;
+  theaterMode?: boolean;
+  onToggleTheater?: () => void;
+  resumeSeconds?: number;
+  onResume?: () => void;
+  onStartOver?: () => void;
   intro?: { start: number; end: number } | null;
   outro?: { start: number; end: number } | null;
 }
 
 type ActiveMenu = 'none' | 'settings' | 'subtitles' | 'quality' | 'servers' | 'playback';
-
-interface SubStyle {
-  position: number; // % from bottom (2..40)
-  size: number; // px (12..40)
-  bold: boolean;
-  bgOpacity: number; // % (0..100)
-}
-
-const DEFAULT_SUB_STYLE: SubStyle = {
-  position: 10,
-  size: 18,
-  bold: false,
-  bgOpacity: 50,
-};
-
-function loadSubStyle(): SubStyle {
-  try {
-    const raw = localStorage.getItem('pokayori:player:subStyle');
-    if (!raw) return DEFAULT_SUB_STYLE;
-    const parsed = JSON.parse(raw) as Partial<SubStyle> & { size?: unknown; bg?: unknown };
-    const pos = Number(parsed.position);
-    const legacySizes: Record<string, number> = { sm: 14, md: 18, lg: 24, xl: 30 };
-    const rawSize = typeof parsed.size === 'string' ? legacySizes[parsed.size] : Number(parsed.size);
-    const legacyBg: Record<string, number> = { transparent: 0, soft: 50, dark: 80 };
-    const rawBg = parsed.bgOpacity !== undefined ? Number(parsed.bgOpacity) : typeof parsed.bg === 'string' ? legacyBg[parsed.bg] : NaN;
-    return {
-      position: Number.isFinite(pos) ? Math.max(2, Math.min(40, Math.round(pos))) : DEFAULT_SUB_STYLE.position,
-      size: Number.isFinite(rawSize) ? Math.max(12, Math.min(40, Math.round(rawSize))) : DEFAULT_SUB_STYLE.size,
-      bold: typeof parsed.bold === 'boolean' ? parsed.bold : DEFAULT_SUB_STYLE.bold,
-      bgOpacity: Number.isFinite(rawBg) ? Math.max(0, Math.min(100, Math.round(rawBg))) : DEFAULT_SUB_STYLE.bgOpacity,
-    };
-  } catch {
-    return DEFAULT_SUB_STYLE;
-  }
-}
-
-function formatTime(sec: number): string {
-  if (!Number.isFinite(sec) || sec < 0) return '0:00';
-  const total = Math.floor(sec);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-}
+type SubStyle = SubStylePrefs;
 
 export function VideoControls({
   srcKey,
@@ -118,35 +88,38 @@ export function VideoControls({
   onSelectOption,
   autoNext,
   onAutoNextChange,
+  autoplay,
+  onAutoplayChange,
+  theaterMode = false,
+  onToggleTheater,
+  resumeSeconds = 0,
+  onResume,
+  onStartOver,
   intro,
   outro,
 }: VideoControlsProps) {
+  const initialPrefs = useRef(loadPlayerPrefs());
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [muted, setMuted] = useState(false);
-  const [volume, setVolume] = useState(1);
+  const [bufferedEnd, setBufferedEnd] = useState(0);
+  const [muted, setMuted] = useState(initialPrefs.current.muted);
+  const [volume, setVolume] = useState(initialPrefs.current.volume);
   const [activeTrack, setActiveTrack] = useState(0);
   const [cueText, setCueText] = useState<string[]>([]);
-  const [subStyle, setSubStyle] = useState<SubStyle>(loadSubStyle);
+  const [subStyle, setSubStyle] = useState<SubStyle>(initialPrefs.current.subStyle);
   const [menu, setMenu] = useState<ActiveMenu>('none');
   const [fullscreen, setFullscreen] = useState(false);
   const [idle, setIdle] = useState(false);
-  const [skipStep, setSkipStep] = useState<number>(() => {
-    try {
-      const saved = Number(localStorage.getItem('pokayori:player:skipStep'));
-      return [5, 10, 15, 30].includes(saved) ? saved : 10;
-    } catch {
-      return 10;
-    }
-  });
-  const [autoSkip, setAutoSkip] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('pokayori:player:autoSkip') === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [skipStep, setSkipStep] = useState<number>(initialPrefs.current.skipStep);
+  const [autoSkip, setAutoSkip] = useState<boolean>(initialPrefs.current.autoSkip);
+  const [sleepMinutes, setSleepMinutes] = useState<number>(0);
+  const [sleepRemainingSec, setSleepRemainingSec] = useState<number>(0);
+  const [seekFeedback, setSeekFeedback] = useState<string | null>(null);
+  const seekFeedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
+  const pipSupported =
+    typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
   const autoSkippedRef = useRef<{ key?: string; intro: boolean; outro: boolean }>({
     key: srcKey,
     intro: false,
@@ -203,9 +176,7 @@ export function VideoControls({
   const updateSubStyle = (patch: Partial<SubStyle>) => {
     setSubStyle((prev) => {
       const next = { ...prev, ...patch };
-      try {
-        localStorage.setItem('pokayori:player:subStyle', JSON.stringify(next));
-      } catch {}
+      savePlayerPrefs({ subStyle: next });
       return next;
     });
   };
@@ -213,24 +184,42 @@ export function VideoControls({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    // Apply persisted volume/mute preferences on mount/source change
+    const prefs = loadPlayerPrefs();
+    v.volume = prefs.volume;
+    v.muted = prefs.muted;
     setPlaying(!v.paused && !v.ended);
     setCurrentTime(v.currentTime || 0);
     setDuration(Number.isFinite(v.duration) ? v.duration : 0);
     setMuted(v.muted);
     setVolume(v.volume);
     const syncPlay = () => setPlaying(!v.paused && !v.ended);
+    const syncBuffered = () => {
+      try {
+        if (v.buffered && v.buffered.length > 0) {
+          setBufferedEnd(v.buffered.end(v.buffered.length - 1));
+        } else {
+          setBufferedEnd(0);
+        }
+      } catch {
+        setBufferedEnd(0);
+      }
+    };
     const syncTime = () => {
       setCurrentTime(v.currentTime || 0);
       setDuration(Number.isFinite(v.duration) ? v.duration : 0);
+      syncBuffered();
     };
     const syncVol = () => {
       setMuted(v.muted);
       setVolume(v.volume);
+      savePlayerPrefs({ volume: v.volume, muted: v.muted });
     };
     v.addEventListener('play', syncPlay);
     v.addEventListener('pause', syncPlay);
     v.addEventListener('ended', syncPlay);
     v.addEventListener('timeupdate', syncTime);
+    v.addEventListener('progress', syncBuffered);
     v.addEventListener('loadedmetadata', syncTime);
     v.addEventListener('durationchange', syncTime);
     v.addEventListener('volumechange', syncVol);
@@ -239,6 +228,7 @@ export function VideoControls({
       v.removeEventListener('pause', syncPlay);
       v.removeEventListener('ended', syncPlay);
       v.removeEventListener('timeupdate', syncTime);
+      v.removeEventListener('progress', syncBuffered);
       v.removeEventListener('loadedmetadata', syncTime);
       v.removeEventListener('durationchange', syncTime);
       v.removeEventListener('volumechange', syncVol);
@@ -306,12 +296,46 @@ export function VideoControls({
     else v.pause();
   };
 
+  const showSeekFeedback = (label: string) => {
+    setSeekFeedback(label);
+    clearTimeout(seekFeedbackTimer.current);
+    seekFeedbackTimer.current = setTimeout(() => setSeekFeedback(null), 650);
+  };
+
   const seekBy = (delta: number) => {
     const v = videoRef.current;
     if (!v) return;
     const max = Number.isFinite(v.duration) ? v.duration : (v.currentTime || 0) + Math.abs(delta);
     v.currentTime = Math.max(0, Math.min(max, (v.currentTime || 0) + delta));
+    showSeekFeedback(delta > 0 ? `+${delta}s` : `${delta}s`);
   };
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.changedTouches.length !== 1) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, input, [data-player-menu]')) return;
+      const rect = el.getBoundingClientRect();
+      const x = e.changedTouches[0].clientX - rect.left;
+      const ratio = x / Math.max(1, rect.width);
+      if (ratio > 0.35 && ratio < 0.65) return;
+      const side: 'left' | 'right' = ratio <= 0.35 ? 'left' : 'right';
+      const now = Date.now();
+      if (lastTapRef.current && lastTapRef.current.side === side && now - lastTapRef.current.time < 300) {
+        lastTapRef.current = null;
+        seekBy(side === 'left' ? -skipStep : skipStep);
+      } else {
+        lastTapRef.current = { time: now, side };
+      }
+    };
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchend', onTouchEnd);
+      clearTimeout(seekFeedbackTimer.current);
+    };
+  });
 
   const skipTo = (targetSec: number) => {
     const v = videoRef.current;
@@ -340,12 +364,25 @@ export function VideoControls({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;
       }
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') {
         e.preventDefault();
         seekBy(-skipStep);
-      } else if (e.key === 'ArrowRight') {
+      } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
         e.preventDefault();
         seekBy(skipStep);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const v = videoRef.current;
+        if (v) {
+          v.muted = false;
+          v.volume = Math.min(1, Math.round((v.volume + 0.05) * 100) / 100);
+        }
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const v = videoRef.current;
+        if (v) {
+          v.volume = Math.max(0, Math.round((v.volume - 0.05) * 100) / 100);
+        }
       } else if ((e.key === ' ' || e.key.toLowerCase() === 'k') && target?.tagName !== 'BUTTON') {
         e.preventDefault();
         togglePlay();
@@ -353,6 +390,10 @@ export function VideoControls({
         toggleMute();
       } else if (e.key.toLowerCase() === 'f') {
         toggleFullscreen();
+      } else if (e.key.toLowerCase() === 't' && onToggleTheater) {
+        onToggleTheater();
+      } else if (e.key.toLowerCase() === 'c' && tracks.length > 0) {
+        selectTrack(activeTrack >= 0 ? -1 : 0);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -380,14 +421,45 @@ export function VideoControls({
   const toggleFullscreen = () => {
     const el = containerRef.current;
     if (!el) return;
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else if (typeof el.requestFullscreen === 'function') void el.requestFullscreen().catch(() => {});
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else if (typeof el.requestFullscreen === 'function') {
+      void el
+        .requestFullscreen()
+        .then(() => {
+          const orient = (screen as Screen & { orientation?: { lock?: (o: string) => Promise<void> } }).orientation;
+          if (orient?.lock && window.matchMedia('(pointer: coarse)').matches) {
+            void orient.lock('landscape').catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const toggleMenu = (target: ActiveMenu) => setMenu((cur) => (cur === target ? 'none' : target));
   const activeLevels = levels.length > 0 ? levels : (getLevels?.() ?? []);
   const currentQualityLabel =
     quality === -1 ? 'Auto' : (activeLevels.find((l) => l.index === quality)?.label ?? 'Auto');
+
+  useEffect(() => {
+    if (sleepMinutes <= 0) {
+      setSleepRemainingSec(0);
+      return;
+    }
+    setSleepRemainingSec(sleepMinutes * 60);
+    const interval = setInterval(() => {
+      setSleepRemainingSec((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          videoRef.current?.pause();
+          setSleepMinutes(0);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [sleepMinutes, videoRef]);
 
   useEffect(() => {
     const onFs = () => setFullscreen(document.fullscreenElement === containerRef.current);
@@ -424,6 +496,45 @@ export function VideoControls({
           })}
         </div>
       )}
+      {sleepRemainingSec > 0 && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute right-4 top-3 z-20 rounded-full border border-white/15 bg-black/75 px-2.5 py-1 text-[11px] font-medium text-zinc-200 backdrop-blur"
+        >
+          Sleep timer · {Math.ceil(sleepRemainingSec / 60)}m
+        </div>
+      )}
+      {seekFeedback && (
+        <div
+          aria-live="polite"
+          className="animate-pk-pop pointer-events-none absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/75 px-4 py-1.5 text-sm font-semibold text-white backdrop-blur-md"
+        >
+          {seekFeedback}
+        </div>
+      )}
+      {resumeSeconds > 15 && (onResume || onStartOver) && (
+        <div className="animate-pk-pop pointer-events-auto absolute bottom-16 left-4 z-30 flex items-center gap-2 rounded-xl border border-white/15 bg-zinc-950/90 px-3 py-2 text-xs text-white shadow-xl backdrop-blur">
+          <span className="text-zinc-300">Saved at {formatPlaybackTime(resumeSeconds)}</span>
+          {onResume && (
+            <button
+              type="button"
+              onClick={onResume}
+              className="rounded-lg bg-accent px-2.5 py-1 font-semibold text-black transition-all duration-150 hover:opacity-90 active:scale-95"
+            >
+              Resume
+            </button>
+          )}
+          {onStartOver && (
+            <button
+              type="button"
+              onClick={onStartOver}
+              className="rounded-lg bg-white/10 px-2.5 py-1 font-medium text-zinc-200 transition-all duration-150 hover:bg-white/20 active:scale-95"
+            >
+              Start over
+            </button>
+          )}
+        </div>
+      )}
       {(inIntro || inOutro) && (
         <button
           type="button"
@@ -442,14 +553,15 @@ export function VideoControls({
         />
       )}
       <div
-        className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end bg-gradient-to-t from-black/95 via-black/55 to-transparent p-3 pt-12 text-white transition-opacity duration-300 ${
+        className={`pointer-events-none absolute inset-x-0 bottom-0 z-40 flex flex-col justify-end bg-gradient-to-t from-black/95 via-black/55 to-transparent p-3 pt-12 text-white transition-opacity duration-300 ${
           controlsHidden ? 'opacity-0' : 'opacity-100'
         }`}
       >
       {menu !== 'none' && (
         <div
           data-player-menu="panel"
-          className="animate-pk-popover-up pointer-events-auto mb-3 ml-auto w-72 space-y-3 rounded-2xl border border-white/15 bg-zinc-950/95 p-3.5 text-xs shadow-2xl backdrop-blur-xl"
+          style={{ maxHeight: 'max(5rem, min(65dvh, calc(56.25cqw - 6rem)))' }}
+          className="animate-pk-popover-up pointer-events-auto mb-3 ml-auto w-72 max-w-full overflow-y-auto overscroll-contain space-y-3 rounded-2xl border border-white/15 bg-zinc-950/95 p-3.5 text-xs shadow-2xl backdrop-blur-xl"
         >
           {menu === 'quality' && (
             <div className="space-y-2">
@@ -672,9 +784,7 @@ export function VideoControls({
                       type="button"
                       onClick={() => {
                         setSkipStep(sec);
-                        try {
-                          localStorage.setItem('pokayori:player:skipStep', String(sec));
-                        } catch {}
+                        savePlayerPrefs({ skipStep: sec });
                       }}
                       className={`rounded-lg py-1.5 text-center font-medium transition-colors ${
                         skipStep === sec ? 'bg-accent font-semibold text-black' : 'bg-white/5 text-zinc-200 hover:bg-white/10'
@@ -697,6 +807,40 @@ export function VideoControls({
                   />
                 </label>
               )}
+
+              {onAutoplayChange && (
+                <label className="flex cursor-pointer items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-zinc-200">
+                  <span>Autoplay on load</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(autoplay)}
+                    onChange={(e) => onAutoplayChange(e.target.checked)}
+                    className="accent-accent"
+                  />
+                </label>
+              )}
+
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Sleep timer
+                </p>
+                <div className="grid grid-cols-5 gap-1">
+                  {[0, 15, 30, 45, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setSleepMinutes(mins)}
+                      className={`rounded-lg py-1.5 text-center font-medium transition-colors ${
+                        sleepMinutes === mins
+                          ? 'bg-accent font-semibold text-black'
+                          : 'bg-white/5 text-zinc-200 hover:bg-white/10'
+                      }`}
+                    >
+                      {mins === 0 ? 'Off' : `${mins}m`}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
@@ -710,14 +854,17 @@ export function VideoControls({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
+                    disabled={activeLevels.length <= 1}
                     onClick={() => setMenu('quality')}
-                    className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08]"
+                    className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08] disabled:opacity-50"
                   >
                     <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-zinc-400">
                       <span className="rounded bg-white/15 px-1 py-0.5 text-[9px] font-bold text-zinc-200">HD</span>
                       Quality
                     </span>
-                    <span className="w-full truncate font-semibold text-white">{currentQualityLabel}</span>
+                    <span className="w-full truncate font-semibold text-white">
+                      {activeLevels.length <= 1 ? (activeLevels[0]?.label || 'Auto') : currentQualityLabel}
+                    </span>
                   </button>
 
                   <button
@@ -818,9 +965,7 @@ export function VideoControls({
                     onClick={() => {
                       const next = !autoSkip;
                       setAutoSkip(next);
-                      try {
-                        localStorage.setItem('pokayori:player:autoSkip', next ? '1' : '0');
-                      } catch {}
+                      savePlayerPrefs({ autoSkip: next });
                     }}
                     className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-zinc-100 transition-colors hover:bg-white/[0.06]"
                   >
@@ -849,6 +994,14 @@ export function VideoControls({
 
       <div className="pointer-events-auto flex flex-col gap-2">
         <div className="relative flex h-3 w-full items-center">
+          {/* Buffered progress track */}
+          {duration > 0 && bufferedEnd > 0 && (
+            <span
+              aria-hidden="true"
+              style={{ width: `${Math.min(100, (bufferedEnd / duration) * 100)}%` }}
+              className="pointer-events-none absolute left-0 top-1/2 z-0 h-1 -translate-y-1/2 rounded-full bg-white/30 transition-[width] duration-200"
+            />
+          )}
           {duration > 0 &&
             [
               intro ? { ...intro, label: 'Opening' } : null,
@@ -884,7 +1037,7 @@ export function VideoControls({
           />
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs">
+        <div className="pk-playback-controls flex items-center gap-1.5 text-xs">
           <button
             type="button"
             aria-label={playing ? 'Pause' : 'Play'}
@@ -899,7 +1052,7 @@ export function VideoControls({
             aria-label={`Rewind ${skipStep} seconds`}
             title={`Rewind ${skipStep}s (←)`}
             onClick={() => seekBy(-skipStep)}
-            className="flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
+            className="pk-seek-step flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
           >
             <RotateCcw className="h-4 w-4" />
             <span className="text-[10px] font-semibold">{skipStep}</span>
@@ -910,7 +1063,7 @@ export function VideoControls({
             aria-label={`Forward ${skipStep} seconds`}
             title={`Forward ${skipStep}s (→)`}
             onClick={() => seekBy(skipStep)}
-            className="flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
+            className="pk-seek-step flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
           >
             <RotateCw className="h-4 w-4" />
             <span className="text-[10px] font-semibold">{skipStep}</span>
@@ -932,34 +1085,36 @@ export function VideoControls({
               v.muted = false;
               v.volume = +e.target.value;
             }}
-            className="hidden h-1 w-16 cursor-pointer accent-accent sm:block"
+            className="pk-volume hidden h-1 w-16 cursor-pointer accent-accent sm:block"
           />
 
-          <span className="ml-1 tabular-nums text-zinc-200">
-            {formatTime(currentTime)} / {formatTime(duration)}
+          <span className="ml-1 whitespace-nowrap tabular-nums text-zinc-200">
+            {formatPlaybackTime(currentTime)} / {formatPlaybackTime(duration)}
           </span>
 
           <div data-player-menu="triggers" className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Quality"
-              title="Quality"
-              onClick={() => toggleMenu('quality')}
-              className={`rounded px-1.5 py-1 text-[10px] font-bold tracking-wide hover:bg-white/15 ${
-                menu === 'quality' ? 'bg-accent text-black' : 'border border-white/25 text-zinc-100'
-              }`}
-            >
-              {currentQualityLabel === 'Auto' ? 'HD' : currentQualityLabel}
-            </button>
+            {activeLevels.length > 1 && (
+              <button
+                type="button"
+                aria-label="Quality"
+                title="Quality"
+                onClick={() => toggleMenu('quality')}
+                className={`rounded px-1.5 py-1 text-[10px] font-bold tracking-wide transition-all duration-150 hover:bg-white/15 active:scale-95 ${
+                  menu === 'quality' ? 'bg-accent text-black' : 'border border-white/25 text-zinc-100'
+                }`}
+              >
+                {currentQualityLabel === 'Auto' ? 'HD' : currentQualityLabel}
+              </button>
+            )}
 
             {tracks.length > 0 && (
               <button
                 type="button"
                 aria-label="Subtitles"
-                title="Subtitles"
+                title="Subtitles (C)"
                 aria-expanded={menu === 'subtitles'}
                 onClick={() => toggleMenu('subtitles')}
-                className={`rounded p-1.5 hover:bg-white/15 ${
+                className={`rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 ${
                   menu === 'subtitles' || activeTrack >= 0 ? 'text-accent' : 'text-zinc-300'
                 }`}
               >
@@ -974,7 +1129,7 @@ export function VideoControls({
                 title="Stream / Audio"
                 aria-expanded={menu === 'servers'}
                 onClick={() => toggleMenu('servers')}
-                className={`rounded p-1.5 hover:bg-white/15 ${menu === 'servers' ? 'text-accent' : 'text-zinc-200'}`}
+                className={`rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 ${menu === 'servers' ? 'text-accent' : 'text-zinc-200'}`}
               >
                 <Server className="h-4 w-4" />
               </button>
@@ -986,21 +1141,38 @@ export function VideoControls({
               title="Settings"
               aria-expanded={menu === 'settings'}
               onClick={() => toggleMenu('settings')}
-              className={`rounded p-1.5 hover:bg-white/15 ${menu === 'settings' ? 'text-accent' : 'text-zinc-200'}`}
+              className={`rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 ${menu === 'settings' ? 'text-accent' : 'text-zinc-200'}`}
             >
               <Settings className="h-4 w-4" />
             </button>
 
-            <button type="button" aria-label="Picture in picture" title="Picture in picture" onClick={togglePiP} className="rounded p-1.5 hover:bg-white/15">
-              <PictureInPicture2 className="h-4 w-4" />
-            </button>
+            {pipSupported && (
+              <button type="button" aria-label="Picture in picture" title="Picture in picture" onClick={togglePiP} className="rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95">
+                <PictureInPicture2 className="h-4 w-4" />
+              </button>
+            )}
+
+            {onToggleTheater && (
+              <button
+                type="button"
+                aria-label={theaterMode ? 'Exit theater mode' : 'Theater mode'}
+                aria-pressed={theaterMode}
+                title="Theater mode (T)"
+                onClick={onToggleTheater}
+                className={`hidden rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 lg:inline-flex ${
+                  theaterMode ? 'text-accent' : 'text-zinc-200'
+                }`}
+              >
+                <RectangleHorizontal className="h-4 w-4" />
+              </button>
+            )}
 
             <button
               type="button"
               aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              title="Fullscreen"
+              title="Fullscreen (F)"
               onClick={toggleFullscreen}
-              className="rounded p-1.5 hover:bg-white/15"
+              className="rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95"
             >
               {fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>

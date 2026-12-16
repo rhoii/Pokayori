@@ -1,4 +1,6 @@
+import { normalizeAniListMedia, type AniListMediaNode } from '@/lib/api/anilist';
 import { CURATED_STORIES } from '@/data/curatedCatalog';
+import { dedupeInFlight } from '@/lib/media/providerHealth';
 import { sanitizeExternalUrl } from '@/lib/utils/sanitize';
 import type { StoryItem } from '@/types/story';
 
@@ -10,12 +12,12 @@ const ANILIST_ID_MAP: Record<string, number> = {
   'solo-leveling-anime': 151807,
   'solo-leveling-manhwa': 105398,
   'look-back-movie': 174788,
-  'look-back-manga': 136928,
+  'look-back-manga': 136807,
   'a-silent-voice-movie': 20954,
   'a-silent-voice-manga': 85135,
   'tower-of-god-anime': 115230,
   'tower-of-god-manhwa': 85143,
-  'oldboy-manga': 31036,
+  'oldboy-manga': 31929,
   'spirited-away-movie': 199,
   'laid-back-camp-anime': 98444,
   'mushishi-anime': 457,
@@ -23,7 +25,7 @@ const ANILIST_ID_MAP: Record<string, number> = {
   'yotsuba-manga': 30104,
   'witch-hat-atelier-manga': 98263,
   'omniscient-reader-manhwa': 119257,
-  'seasons-of-blossom-manhwa': 128011,
+  'seasons-of-blossom-manhwa': 121565,
   'bastard-manhwa': 86964,
   'the-horizon-manhwa': 100568,
 };
@@ -38,7 +40,7 @@ const BATCH_ANILIST_QUERY = `
 query ($ids: [Int]) {
   Page(page: 1, perPage: 50) {
     media(id_in: $ids) {
-      id
+      id type status episodes chapters countryOfOrigin
       coverImage { extraLarge large }
       bannerImage
     }
@@ -47,22 +49,24 @@ query ($ids: [Int]) {
 `;
 
 interface ArtPatch {
+  release?: Pick<StoryItem, 'status' | 'totalUnits' | 'unitLabel'>;
   coverImage: string | null;
   bannerImage: string | null;
 }
 
 const ENRICH_TTL_MS = 30 * 60 * 1000;
-let cachedStories: StoryItem[] | null = null;
-let cachedExpiresAt = 0;
+const gEnrich = globalThis as typeof globalThis & {
+  __pokayoriEnrichedCatalog?: StoryItem[] | null;
+  __pokayoriEnrichedExpiresAt?: number;
+};
 
 export function clearEnrichedCache() {
-  cachedStories = null;
-  cachedExpiresAt = 0;
+  gEnrich.__pokayoriEnrichedCatalog = null;
+  gEnrich.__pokayoriEnrichedExpiresAt = 0;
 }
 
-async function fetchAniListArt(): Promise<Map<number, ArtPatch>> {
+export async function fetchAniListArt(ids = Object.values(ANILIST_ID_MAP)): Promise<Map<number, ArtPatch>> {
   const result = new Map<number, ArtPatch>();
-  const ids = Object.values(ANILIST_ID_MAP);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
 
@@ -78,7 +82,7 @@ async function fetchAniListArt(): Promise<Map<number, ArtPatch>> {
     const json = (await res.json()) as {
       data?: {
         Page?: {
-          media?: Array<{
+          media?: Array<AniListMediaNode & {
             id: number;
             coverImage?: { extraLarge?: string | null; large?: string | null } | null;
             bannerImage?: string | null;
@@ -88,7 +92,9 @@ async function fetchAniListArt(): Promise<Map<number, ArtPatch>> {
     };
 
     for (const node of json.data?.Page?.media ?? []) {
+      const { status, totalUnits, unitLabel } = normalizeAniListMedia(node);
       result.set(node.id, {
+        release: { status, totalUnits, unitLabel },
         coverImage: sanitizeExternalUrl(node.coverImage?.extraLarge ?? node.coverImage?.large),
         bannerImage: sanitizeExternalUrl(node.bannerImage),
       });
@@ -145,8 +151,8 @@ async function fetchTmdbArt(): Promise<Map<number, ArtPatch>> {
  * from AniList GraphQL (no key needed) and TMDB (when TMDB_API_KEY is set).
  */
 export async function getEnrichedCuratedStories(): Promise<StoryItem[]> {
-  if (cachedStories && cachedExpiresAt > Date.now()) {
-    return cachedStories;
+  if (gEnrich.__pokayoriEnrichedCatalog && (gEnrich.__pokayoriEnrichedExpiresAt ?? 0) > Date.now()) {
+    return gEnrich.__pokayoriEnrichedCatalog;
   }
 
   // Skip external network calls during Vitest unit tests unless mocked
@@ -154,25 +160,29 @@ export async function getEnrichedCuratedStories(): Promise<StoryItem[]> {
     return CURATED_STORIES;
   }
 
-  const [aniListArt, tmdbArt] = await Promise.all([fetchAniListArt(), fetchTmdbArt()]);
+  return dedupeInFlight('curated:enrich', async () => {
+    const [aniListArt, tmdbArt] = await Promise.all([fetchAniListArt(), fetchTmdbArt()]);
 
-  const enriched = CURATED_STORIES.map((story) => {
-    const aniId = ANILIST_ID_MAP[story.id];
-    const tmdbId = TMDB_ID_MAP[story.id];
-    const patch = (aniId ? aniListArt.get(aniId) : undefined) ?? (tmdbId ? tmdbArt.get(tmdbId) : undefined);
+    const enriched = CURATED_STORIES.map((story) => {
+      const aniId = ANILIST_ID_MAP[story.id];
+      const tmdbId = TMDB_ID_MAP[story.id];
+      const patch = (aniId ? aniListArt.get(aniId) : undefined) ?? (tmdbId ? tmdbArt.get(tmdbId) : undefined);
 
-    if (!patch) return story;
-    return {
-      ...story,
-      coverImage: patch.coverImage ?? story.coverImage,
-      bannerImage: patch.bannerImage ?? story.bannerImage,
-    };
+      if (!patch) return story;
+      return {
+        ...story,
+        ...(patch.release && patch.release.unitLabel === story.unitLabel && patch.release.status !== 'unknown'
+          ? patch.release : {}),
+        coverImage: patch.coverImage ?? story.coverImage,
+        bannerImage: patch.bannerImage ?? story.bannerImage,
+      };
+    });
+
+    if (aniListArt.size > 0 || tmdbArt.size > 0) {
+      gEnrich.__pokayoriEnrichedCatalog = enriched;
+      gEnrich.__pokayoriEnrichedExpiresAt = Date.now() + ENRICH_TTL_MS;
+    }
+
+    return enriched;
   });
-
-  if (aniListArt.size > 0 || tmdbArt.size > 0) {
-    cachedStories = enriched;
-    cachedExpiresAt = Date.now() + ENRICH_TTL_MS;
-  }
-
-  return enriched;
 }

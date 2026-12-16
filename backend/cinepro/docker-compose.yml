@@ -1,8 +1,10 @@
 services:
   cinepro-core:
-    image: ghcr.io/cinepro-org/core:latest
+    image: ghcr.io/cinepro-org/core:${CINEPRO_IMAGE_TAG:-latest}
     container_name: pokayori-cinepro-core
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - .env
     environment:

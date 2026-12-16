@@ -74,6 +74,7 @@ export function validateShelfPayload(raw: unknown): ShelfState | null {
       coverImage: typeof e.coverImage === 'string' ? e.coverImage : null,
       unitLabel: e.unitLabel as ShelfEntry['unitLabel'],
       totalUnits,
+      finalTotal: e.finalTotal === true,
       progress,
       status: e.status as ShelfStatus,
       rating,
@@ -118,12 +119,15 @@ interface ShelfContextValue {
   clearToast: () => void;
   getEntry: (storyId: string) => ShelfEntry | undefined;
   upsertFromStory: (story: StoryItem, initialStatus?: ShelfStatus) => void;
+  syncTotals: (totals: Record<string, { totalUnits: number | null; finalTotal: boolean }>) => void;
   updateStatus: (storyId: string, status: ShelfStatus) => void;
   incrementProgress: (storyId: string) => void;
   decrementProgress: (storyId: string) => void;
   setRating: (storyId: string, rating: number | null) => void;
   setNote: (storyId: string, note: string) => void;
   removeEntry: (storyId: string) => void;
+  undoRemove: () => void;
+  canUndoRemove: boolean;
   createCustomList: (name: string) => void;
   deleteCustomList: (listId: string) => void;
   toggleItemInList: (storyId: string, listId: string) => void;
@@ -137,6 +141,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<ShelfState>(EMPTY_STATE);
   const [mounted, setMounted] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [lastRemoved, setLastRemoved] = useState<ShelfEntry | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -144,7 +149,10 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3000);
+    const t = setTimeout(() => {
+      setToast(null);
+      setLastRemoved(null);
+    }, 4500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -177,13 +185,28 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const syncTotals = useCallback((totals: Record<string, { totalUnits: number | null; finalTotal: boolean }>) => {
+    persist(prev => ({
+      ...prev,
+      entries: prev.entries.map(entry => {
+        const release = totals[entry.storyId];
+        if (!release) return entry;
+        const { totalUnits, finalTotal } = release;
+        // Never reduce saved progress when a franchise is split into seasons.
+        if ((totalUnits === entry.totalUnits && finalTotal === entry.finalTotal) ||
+            (totalUnits !== null && entry.progress > totalUnits)) return entry;
+        return { ...entry, totalUnits, finalTotal };
+      }),
+    }));
+  }, [persist]);
+
   const getEntry = useCallback(
     (storyId: string) => state.entries.find((e) => e.storyId === storyId),
     [state.entries]
   );
 
   const upsertFromStory = useCallback(
-    (story: StoryItem, initialStatus: ShelfStatus = 'in_progress') => {
+    (story: StoryItem, initialStatus: ShelfStatus = 'plan_to') => {
       persist((prev) => {
         const existing = prev.entries.find((e) => e.storyId === story.id);
         const now = new Date().toISOString();
@@ -202,6 +225,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
           coverImage: story.coverImage,
           unitLabel: story.unitLabel,
           totalUnits: story.totalUnits,
+          finalTotal: story.status === 'completed',
           progress: initialStatus === 'completed' && story.totalUnits ? story.totalUnits : 0,
           status: initialStatus,
           rating: null,
@@ -240,7 +264,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
           const nextProgress =
             e.totalUnits !== null ? Math.min(e.progress + 1, e.totalUnits) : e.progress + 1;
           const nextStatus: ShelfStatus =
-            e.totalUnits !== null && nextProgress >= e.totalUnits
+            e.finalTotal && e.totalUnits !== null && nextProgress >= e.totalUnits
               ? 'completed'
               : e.status === 'plan_to'
                 ? 'in_progress'
@@ -309,14 +333,36 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
 
   const removeEntry = useCallback(
     (storyId: string) => {
-      persist((prev) => ({
-        ...prev,
-        entries: prev.entries.filter((e) => e.storyId !== storyId),
-      }));
-      showToast('Removed from your shelf');
+      let removedTitle = '';
+      persist((prev) => {
+        const target = prev.entries.find((e) => e.storyId === storyId) ?? null;
+        if (target) {
+          setLastRemoved(target);
+          removedTitle = target.title;
+        }
+        return {
+          ...prev,
+          entries: prev.entries.filter((e) => e.storyId !== storyId),
+        };
+      });
+      showToast(removedTitle ? `Removed "${removedTitle}" from your shelf` : 'Removed from your shelf');
     },
     [persist, showToast]
   );
+
+  const undoRemove = useCallback(() => {
+    if (!lastRemoved) return;
+    const restored = lastRemoved;
+    setLastRemoved(null);
+    persist((prev) => {
+      if (prev.entries.some((e) => e.storyId === restored.storyId)) return prev;
+      return {
+        ...prev,
+        entries: [restored, ...prev.entries],
+      };
+    });
+    showToast(`Restored "${restored.title}" to your shelf`);
+  }, [lastRemoved, persist, showToast]);
 
   const createCustomList = useCallback(
     (name: string) => {
@@ -402,6 +448,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         toast,
         clearToast: () => setToast(null),
         getEntry,
+        syncTotals,
         upsertFromStory,
         updateStatus,
         incrementProgress,
@@ -409,6 +456,8 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         setRating,
         setNote,
         removeEntry,
+        undoRemove,
+        canUndoRemove: Boolean(lastRemoved),
         createCustomList,
         deleteCustomList,
         toggleItemInList,
@@ -421,9 +470,18 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 right-4 z-50 rounded-xl border border-accent/40 bg-elevated px-4 py-2.5 text-sm font-medium text-ink shadow-cozy md:bottom-6"
+          className="animate-pk-pop fixed bottom-20 right-4 z-50 flex items-center gap-3 rounded-xl border border-accent/40 bg-elevated px-4 py-2.5 text-sm font-medium text-ink shadow-cozy md:bottom-6"
         >
-          {toast}
+          <span>{toast}</span>
+          {lastRemoved && (
+            <button
+              type="button"
+              onClick={undoRemove}
+              className="rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-[#110f0d] transition-all duration-150 hover:opacity-90 active:scale-95"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
     </ShelfContext.Provider>

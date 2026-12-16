@@ -4,6 +4,7 @@ import { sanitizeExternalUrl, sanitizeSynopsis } from '@/lib/utils/sanitize';
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
 export interface AniListMediaNode {
+  synonyms?: string[] | null;
   id: number;
   idMal?: number | null;
   type: 'ANIME' | 'MANGA';
@@ -52,10 +53,14 @@ function inferMoodsFromGenres(genres: string[]): MoodTag[] {
 function mapStatus(raw: string | null | undefined): StoryReleaseStatus {
   if (raw === 'FINISHED') return 'completed';
   if (raw === 'NOT_YET_RELEASED') return 'upcoming';
-  return 'ongoing';
+  if (raw === 'RELEASING') return 'ongoing';
+  if (raw === 'HIATUS') return 'hiatus';
+  if (raw === 'CANCELLED') return 'cancelled';
+  return 'unknown';
 }
 
 export function normalizeAniListMedia(node: AniListMediaNode): StoryItem {
+  const count = node.type === 'ANIME' ? node.episodes : node.chapters;
   const isAnime = node.type === 'ANIME';
   const mediaType: MediaType = isAnime
     ? 'anime'
@@ -72,7 +77,7 @@ export function normalizeAniListMedia(node: AniListMediaNode): StoryItem {
     slug: `anilist-${mediaType}-${node.id}`,
     title,
     malId: node.idMal,
-    alternativeTitles: node.title?.romaji ? [node.title.romaji] : [],
+    alternativeTitles: [...new Set([node.title?.romaji, ...(node.synonyms ?? [])].filter((s): s is string => !!s))],
     nativeTitle: node.title?.native ?? null,
     mediaType,
     year: node.startDate?.year ?? null,
@@ -84,12 +89,7 @@ export function normalizeAniListMedia(node: AniListMediaNode): StoryItem {
     synopsis: sanitizeSynopsis(node.description),
     genres,
     moods: inferMoodsFromGenres(genres),
-    totalUnits: isAnime
-      ? (node.episodes ??
-        (node.nextAiringEpisode?.episode && node.nextAiringEpisode.episode > 1
-          ? node.nextAiringEpisode.episode - 1
-          : null))
-      : (node.chapters ?? null),
+    totalUnits: count && Number.isSafeInteger(count) && count > 0 ? count : null,
     unitLabel: isAnime ? 'eps' : 'ch',
     franchiseId: null,
     externalLinks: safeSiteUrl
@@ -106,7 +106,7 @@ query ($search: String, $type: MediaType, $country: CountryCode, $perPage: Int, 
       id
       type
       countryOfOrigin
-      idMal title { english romaji native }
+      idMal synonyms title { english romaji native }
       startDate { year month day }
       status
       averageScore
@@ -115,7 +115,6 @@ query ($search: String, $type: MediaType, $country: CountryCode, $perPage: Int, 
       description(asHtml: false)
       genres
       episodes
-      nextAiringEpisode { episode }
       chapters
       siteUrl
     }

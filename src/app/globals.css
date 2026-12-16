@@ -14,6 +14,7 @@
   --text-muted: #9e9386;
   --accent: #e59a52;
   --accent-hover: #f0ab6a;
+  --accent-ink: #110f0d;
   --sage: #8da889;
   --rose: #d97777;
 
@@ -36,6 +37,7 @@
   --text-muted: #b8a690;
   --accent: #e5a45b;
   --accent-hover: #efb36f;
+  --accent-ink: #14100c;
   --sage: #96b08e;
   --rose: #dc827b;
 }
@@ -44,13 +46,14 @@
   --bg: #f8f3ea;
   --surface: #efe7da;
   --elevated: #e5dac9;
-  --border: #d8cab6;
-  --text-primary: #221c17;
-  --text-muted: #6e6154;
-  --accent: #c46b24;
-  --accent-hover: #ab5a1a;
-  --sage: #587554;
-  --rose: #b84b4b;
+  --border: #d2c2ac;
+  --text-primary: #1f1914;
+  --text-muted: #5c5044;
+  --accent: #b85d19;
+  --accent-hover: #9f4e13;
+  --accent-ink: #fffaf4;
+  --sage: #486444;
+  --rose: #a83c3c;
 }
 
 html {
@@ -239,5 +242,35 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* The episode sidebar can make a player much narrower than its window. */
+@container (max-width: 560px) {
+  .pk-playback-controls .pk-volume,
+  .pk-playback-controls [data-player-menu="triggers"] button[aria-label="Quality"],
+  .pk-playback-controls [data-player-menu="triggers"] button[aria-label="Servers and audio"],
+  .pk-playback-controls [data-player-menu="triggers"] button[aria-label="Subtitles"] {
+    display: none;
+  }
+
+  .pk-playback-controls .pk-seek-step span {
+    display: none;
+  }
+
+  [data-player-menu="panel"] {
+    margin-bottom: 0.25rem;
+    padding: 0.5rem;
+  }
+}
+
+@container (max-width: 390px) {
+  .pk-playback-controls .pk-seek-step {
+    display: none;
+  }
+
+  .pk-playback-controls {
+    gap: 0.125rem;
+    font-size: 0.625rem;
   }
 }

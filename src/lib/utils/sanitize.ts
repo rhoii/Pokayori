@@ -37,10 +37,12 @@ export function sanitizeExternalUrl(url: string | null | undefined): string | nu
 
 export function formatUnitText(
   totalUnits: number | null,
-  unitLabel: 'min' | 'eps' | 'ch'
+  unitLabel: 'min' | 'eps' | 'ch',
+  status?: import('@/types/story').StoryReleaseStatus
 ): string {
-  if (totalUnits === null || totalUnits <= 0) {
-    return unitLabel === 'min' ? 'Feature film' : unitLabel === 'eps' ? 'Ongoing eps' : 'Ongoing ch';
-  }
-  return `${totalUnits} ${unitLabel}`;
+  const count = totalUnits && totalUnits > 0 ? totalUnits + ' ' + unitLabel : '';
+  const label = !status || status === 'unknown' ? '' : status === 'hiatus' ? 'On hiatus'
+    : status[0].toUpperCase() + status.slice(1);
+  if (unitLabel === 'min' && (!label || status === 'completed')) return count || 'Feature film';
+  return [count, label].filter(Boolean).join(' \u00b7 ') || (unitLabel === 'eps' ? 'Series' : 'Chapters');
 }

@@ -129,10 +129,27 @@ describe('Phase 05 — Personal Shelf & Progress Tracker', () => {
       screen.getByRole('link', { name: "Frieren: Beyond Journey's End" })
     ).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Read' }));
+    expect(screen.queryByText(/Frieren/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Watch' }));
+    fireEvent.click(screen.getByRole('button', { name: /Increase progress/ }));
+    expect(screen.getByText('11 / 28 eps')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
     const listInput = screen.getByLabelText(/New custom list name/i);
     fireEvent.change(listInput, { target: { value: 'Rainy Sunday' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(screen.getByRole('button', { name: 'Rainy Sunday' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Rainy Sunday' }));
+    expect(screen.getByText('No titles match these filters.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    fireEvent.click(screen.getByRole('button', { name: /Edit Frieren/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Rainy Sunday' }));
+    fireEvent.change(screen.getByLabelText(/Personal note/), { target: { value: 'Next episode' } });
+    fireEvent.click(screen.getByRole('button', { name: /Done editing/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    fireEvent.change(screen.getByLabelText('Custom list'), { target: { value: screen.getByRole('option', { name: 'Rainy Sunday' }).getAttribute('value') } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Next episode' } });
+    expect(screen.getByRole('link', { name: /Frieren/ })).toBeInTheDocument();
   });
 });

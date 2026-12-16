@@ -1,7 +1,8 @@
+import { mapTmdbStatus } from '@/lib/api/tmdb';
 import { compliantFetch } from '@/lib/scraper/httpClient';
 import { sanitizeExternalUrl, sanitizeSynopsis } from '@/lib/utils/sanitize';
 import type { AdapterScrapeResult, MetadataScraperAdapter, ScrapeOptions } from '@/lib/scraper/types';
-import type { MediaType, MoodTag, StoryItem, StoryReleaseStatus } from '@/types/story';
+import type { MediaType, MoodTag, StoryItem } from '@/types/story';
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 
@@ -30,14 +31,6 @@ interface TmdbDetail {
   };
 }
 
-function mapTmdbStatus(raw?: string): StoryReleaseStatus {
-  const lower = (raw ?? '').toLowerCase();
-  if (lower.includes('ended') || lower.includes('released') || lower.includes('canceled')) {
-    return 'completed';
-  }
-  if (lower.includes('planned') || lower.includes('production')) return 'upcoming';
-  return 'ongoing';
-}
 
 function inferMoods(genres: string[]): MoodTag[] {
   const lower = genres.map((g) => g.toLowerCase());
@@ -84,7 +77,7 @@ export function normalizeTmdbDetail(detail: TmdbDetail, mediaType: 'movie' | 'tv
     mediaType,
     year,
     releaseDate,
-    status: mapTmdbStatus(detail.status),
+    status: mapTmdbStatus(detail.status, releaseDate, mediaType),
     rating:
       typeof detail.vote_average === 'number' && detail.vote_average > 0
         ? Number(detail.vote_average.toFixed(1))
@@ -99,7 +92,7 @@ export function normalizeTmdbDetail(detail: TmdbDetail, mediaType: 'movie' | 'tv
     genres,
     tags: genres,
     moods: inferMoods(genres),
-    totalUnits: mediaType === 'movie' ? runtimeMinutes : (detail.number_of_episodes ?? null),
+    totalUnits: mediaType === 'movie' ? runtimeMinutes : (detail.number_of_episodes && detail.number_of_episodes > 0 ? detail.number_of_episodes : null),
     unitLabel: mediaType === 'movie' ? 'min' : 'eps',
     franchiseId: null,
     externalLinks: [{ label: 'View on TMDB', url: sourceUrl, kind: 'info' }],

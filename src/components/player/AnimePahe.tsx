@@ -1,6 +1,14 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import type {StoryItem} from '@/types/story';
 import {anilistId, aniXoUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl} from '@/lib/media/providers';
+import {
+  clearBookmarkSeconds,
+  createBookmarkWriter,
+  loadPlayerPrefs,
+  readBookmarkSeconds,
+  savePlayerPrefs,
+  type PlaybackState,
+} from '@/lib/media/playerPrefs';
 import {VideoControls} from './VideoControls';
 
 type HlsLevel = { height?: number; bitrate?: number };
@@ -36,28 +44,59 @@ function loadHls() {
 
 const PROVIDER_LABELS: Record<string, string> = {
   Anikoto: 'Yorozuya',
+  anikoto: 'Yorozuya',
   Miruro: 'Shinpachi',
+  miruro: 'Shinpachi',
   BingeAPI: 'Sadaharu',
+  binge: 'Sadaharu',
   Online: 'Okita',
+  online: 'Okita',
 };
 const displayProvider = (name?: string) => (name && PROVIDER_LABELS[name]) || 'Yorozuya';
+const PER_PROVIDER_TIMEOUT_MS = 12_000;
+const OVERALL_DEADLINE_MS = 28_000;
 
-type Result = {provider?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
-type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void;onProgress?:(fraction:number)=>void;onComplete?:()=>void};
+type AttemptDiagnostic = {
+  provider: string;
+  ok: boolean;
+  durationMs: number;
+  code?: string;
+  message?: string;
+};
 
-export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,onTotalEpisodes,onProgress,onComplete}:Props) {
+type Result = {provider?:string;sourceKey?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
+type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void;onProgress?:(fraction:number)=>void;onComplete?:()=>void;theaterMode?:boolean;onToggleTheater?:()=>void};
+
+export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,onTotalEpisodes,onProgress,onComplete,theaterMode=false,onToggleTheater}:Props) {
+  const initialPrefs=useRef(loadPlayerPrefs());
   const [result,setResult]=useState<Result>();
   const [index,setIndex]=useState(0);
   const [source,setSource]=useState('auto');
   const [retry,setRetry]=useState(0);
   const [error,setError]=useState('');
-  const [auto,setAuto]=useState(true);
+  const [diagnostics,setDiagnostics]=useState<AttemptDiagnostic[]>([]);
+  const [checkingProvider,setCheckingProvider]=useState('Yorozuya');
+  const [failedSources,setFailedSources]=useState<string[]>([]);
+  const [playbackState,setPlaybackState]=useState<PlaybackState>('resolving');
+  const [auto,setAuto]=useState(initialPrefs.current.autoNext);
+  const [autoplay,setAutoplay]=useState(initialPrefs.current.autoplay);
   const [levels,setLevels]=useState<{index:number;label:string}[]>([]);
   const [quality,setQuality]=useState(-1);
-  const [speed,setSpeed]=useState(1);
+  const [speed,setSpeed]=useState(initialPrefs.current.speed);
+  const [videoReady,setVideoReady]=useState(false);
+  const [buffering,setBuffering]=useState(false);
+  const [dimLights,setDimLights]=useState(false);
+  const [resumePromptSec,setResumePromptSec]=useState(0);
   const hlsRef=useRef<Player|null>(null);
   const playerBox=useRef<HTMLDivElement>(null);
   const lastReportedProgress=useRef<number>(-1);
+  const preservedTimeRef=useRef<number>(0);
+  const onTotalEpisodesRef=useRef(onTotalEpisodes);
+  onTotalEpisodesRef.current=onTotalEpisodes;
+  const failedSourcesRef=useRef(failedSources);
+  failedSourcesRef.current=failedSources;
+  const onlineEnabledRef=useRef(onlineEnabled);
+  onlineEnabledRef.current=onlineEnabled;
   const [fallbackDub,setFallbackDub]=useState(false);
   const [fallbackPlayer,setFallbackPlayer]=useState<'megaplay'|'anixo'|'megavid'|'vidlink'|'vidnest'|'justplay'|'pahe'>('megaplay');
   const video=useRef<HTMLVideoElement>(null);
@@ -66,97 +105,175 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
   const url=result?.options[index]?.url;
   const embedded=url && /^https:\/\/(?:kwik\.(?:si|cx)\/e\/|megaplay\.buzz\/stream\/|anixo\.buzz\/embed\/|megavid\.buzz\/|vidlink\.pro\/anime\/|bingeapi\.st\/embed\/|vidsrc\.sh\/embed\/)/.test(url);
   const bookmark='pokayori:animepahe:'+story.id+':'+episode;
+  const writeBookmark=useMemo(()=>createBookmarkWriter(bookmark,5),[bookmark]);
+
+  const handleSelectOption=(nextIndex:number)=>{
+    if(video.current && Number.isFinite(video.current.currentTime) && video.current.currentTime>3) {
+      preservedTimeRef.current=video.current.currentTime;
+    }
+    setIndex(nextIndex);
+  };
+
+  const handleSpeedChange=(nextSpeed:number)=>{
+    setSpeed(nextSpeed);
+    savePlayerPrefs({speed:nextSpeed});
+  };
+
+  const handleAutoNextChange=(nextAuto:boolean)=>{
+    setAuto(nextAuto);
+    savePlayerPrefs({autoNext:nextAuto});
+  };
+
+  const handleAutoplayChange=(nextAutoplay:boolean)=>{
+    setAutoplay(nextAutoplay);
+    savePlayerPrefs({autoplay:nextAutoplay});
+  };
 
   useEffect(()=>{
-    const controller=new AbortController();
+    const masterController=new AbortController();
     let active=true;
-    const timer=setTimeout(()=>controller.abort(),18000);
+    const deadlineAt=Date.now()+OVERALL_DEADLINE_MS;
     const params=new URLSearchParams({title:story.title,year:String(story.year||0),episode:String(episode)});
     const alias=story.alternativeTitles?.[0] || (story.id==='frieren-anime'?'Sousou no Frieren':'');
     if(alias) params.set('alternative',alias);
-    const mal=story.mediaType==='anime' ? providerId(story) : null;
-    if(mal) params.set('mal',String(mal));
+    const malId=story.mediaType==='anime' ? providerId(story) : null;
+    if(malId) params.set('mal',String(malId));
     if(aniId) params.set('ani',String(aniId));
-    async function lookup(name:string):Promise<Result> {
-      const response=await fetch('/api/animepahe?'+params+'&source='+name,{signal:controller.signal,cache:'no-store'});
-      const data=await response.json();
-      if(typeof data?.totalEpisodes==='number' && data.totalEpisodes>0) {
-        onTotalEpisodes?.(data.totalEpisodes);
-        if(episode>data.totalEpisodes) {
-          const err=new Error(data?.error || `Only ${data.totalEpisodes} episodes available so far.`);
-          (err as Error & {outOfRange?:boolean}).outOfRange=true;
+
+    async function lookup(name:string, force:boolean):Promise<Result> {
+      const remaining=deadlineAt-Date.now();
+      if(remaining<=250) {
+        const err=new Error('Overall resolution deadline reached');
+        err.name='TimeoutError';
+        throw err;
+      }
+      const perProviderController=new AbortController();
+      const onMasterAbort=()=>perProviderController.abort();
+      masterController.signal.addEventListener('abort',onMasterAbort,{once:true});
+      const budget=Math.min(PER_PROVIDER_TIMEOUT_MS,remaining);
+      const timer=setTimeout(()=>perProviderController.abort(),budget);
+      try {
+        const extra=force?'&force=1':'';
+        const response=await fetch('/api/animepahe?'+params+'&source='+name+extra,{
+          signal:perProviderController.signal,
+          cache:'no-store',
+        });
+        const data=await response.json().catch(()=>null);
+        if(typeof data?.totalEpisodes==='number' && data.totalEpisodes>0) {
+          onTotalEpisodesRef.current?.(data.totalEpisodes);
+          if(episode>data.totalEpisodes) {
+            const err=new Error(data?.error || `Only ${data.totalEpisodes} episodes available so far.`);
+            (err as Error & {outOfRange?:boolean}).outOfRange=true;
+            throw err;
+          }
+        }
+        if(!response.ok || !data || !Array.isArray(data.options) || !data.options.length) {
+          const err=new Error(data?.error || data?.notice || 'No playable episode found');
+          (err as Error & {code?:string}).code=data?.code || (response.ok ? 'EMPTY_OPTIONS' : `HTTP_${response.status}`);
           throw err;
         }
+        return {
+          ...data,
+          sourceKey:name,
+          provider:data.provider || (name==='binge'?'BingeAPI':name==='miruro'?'Miruro':name==='online'?'Online':'Anikoto'),
+        };
+      } catch(err) {
+        if(perProviderController.signal.aborted && !masterController.signal.aborted) {
+          const timeoutErr=new Error('Timed out');
+          timeoutErr.name='TimeoutError';
+          (timeoutErr as Error & {code?:string}).code='TIMEOUT';
+          throw timeoutErr;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+        masterController.signal.removeEventListener('abort',onMasterAbort);
       }
-      if(!response.ok || !data || !Array.isArray(data.options) || !data.options.length)
-        throw new Error(data?.error || data?.notice || 'No playable episode found');
-      return {...data,provider:data.provider || (name==='binge'?'BingeAPI':name==='miruro'?'Miruro':name==='online'?'Online':'Anikoto')};
     }
-    let backup:ReturnType<typeof setTimeout>|undefined;
-    let stopped=false;
+
     async function run() {
-      try {
-        if(source!=='auto') {
-          const data=await lookup(source);
+      const attempts: AttemptDiagnostic[] = [];
+      const chain = source !== 'auto'
+        ? [source]
+        : ['anikoto','miruro','binge',...(onlineEnabled?['online']:[])].filter(p=>!failedSources.includes(p));
+
+      if(!chain.length) {
+        if(active) {
+          setError('All available streaming sources failed to play this episode.');
+        }
+        return;
+      }
+
+      for(const name of chain) {
+        if(!active || masterController.signal.aborted) return;
+        setCheckingProvider(displayProvider(name));
+        const startedAt=Date.now();
+        try {
+          const forceRetry = source !== 'auto' || retry > 0;
+          const data=await lookup(name, forceRetry);
+          attempts.push({provider:displayProvider(name),ok:true,durationMs:Date.now()-startedAt});
           if(active) {
+            setDiagnostics(attempts);
             setResult(data);
-            if(typeof data.totalEpisodes==='number'&&data.totalEpisodes>0) onTotalEpisodes?.(data.totalEpisodes);
+            if(typeof data.totalEpisodes==='number'&&data.totalEpisodes>0) onTotalEpisodesRef.current?.(data.totalEpisodes);
           }
           return;
-        }
-        let data: Result;
-        try {
-          data = await lookup('anikoto');
-        } catch (primaryErr) {
-          if ((primaryErr as {outOfRange?:boolean})?.outOfRange) {
+        } catch(reason) {
+          if(masterController.signal.aborted) return;
+          if((reason as {outOfRange?:boolean})?.outOfRange) {
             return;
           }
-          try {
-            data = await lookup('miruro');
-          } catch {
-            try {
-              data = await lookup('binge');
-            } catch (secondaryErr) {
-              if (onlineEnabled) {
-                data = await lookup('online');
-              } else {
-                throw new AggregateError(
-                  [primaryErr, secondaryErr],
-                  'No playable source found'
-                );
-              }
-            }
-          }
+          const msg=reason instanceof Error ? reason.message : 'Lookup failed';
+          const code=(reason as {code?:string})?.code || (reason instanceof Error && reason.name==='TimeoutError' ? 'TIMEOUT' : 'FAILED');
+          attempts.push({provider:displayProvider(name),ok:false,durationMs:Date.now()-startedAt,code,message:msg});
         }
-        if(active) {
-          setResult(data);
-          if(typeof data.totalEpisodes==='number'&&data.totalEpisodes>0) onTotalEpisodes?.(data.totalEpisodes);
-        }
-      } catch(reason) {
-        if(active) setError(controller.signal.aborted?'Lookup timed out.':
-          reason instanceof AggregateError ? reason.errors.map((e,i)=>['Yorozuya','Sadaharu','Okita'][i]+': '+e.message).join(' / ') :
-          reason instanceof Error ? reason.message : 'Lookup failed');
-      } finally {
-        stopped=true;clearTimeout(timer);clearTimeout(backup);controller.abort();
+      }
+
+      if(active) {
+        setDiagnostics(attempts);
+        setPlaybackState('failed');
+        const summary=attempts.map(a=>`${a.provider}: ${a.message || a.code || 'failed'}`).join(' / ');
+        setError(summary || 'No playable source found.');
       }
     }
+    setPlaybackState(failedSources.length > 0 ? 'recovering' : 'resolving');
     void run();
-    return ()=>{active=false;stopped=true;clearTimeout(timer);clearTimeout(backup);controller.abort();};
-  },[story,episode,retry,source,onlineEnabled]);
+    return ()=>{active=false;masterController.abort();};
+  },[story,episode,retry,source,onlineEnabled,failedSources,aniId]);
 
-  useEffect(()=>{
+  // Attach error handling before a cached or immediately failing source can fire.
+  React.useLayoutEffect(()=>{
     const element=video.current;
     if(!element || !url || embedded || !result) return;
+    setVideoReady(false);
+    setBuffering(false);
+    setPlaybackState('connecting');
     let player:Player|undefined;
     let closed=false;
     const fail=()=>{
       if(closed) return;
       closed=true;
-      if(index+1<result.options.length) setIndex(index+1);
-      else if(source==='auto') {
-        setSource(result.provider==='AnimeGG'?'animepahe':'animegg');
-        setResult(undefined); setIndex(0);
-      } else setError('The available streams could not start.');
+      if(index+1<result.options.length) {
+        setPlaybackState('recovering');
+        handleSelectOption(index+1);
+      } else if(source==='auto') {
+        const currentKey=result.sourceKey || (result.provider==='Miruro'?'miruro':result.provider==='BingeAPI'?'binge':result.provider==='Online'?'online':'anikoto');
+        const currentFailed=failedSourcesRef.current;
+        const nextFailed=currentFailed.includes(currentKey)?currentFailed:[...currentFailed,currentKey];
+        const remaining=['anikoto','miruro','binge',...(onlineEnabledRef.current?['online']:[])].filter(p=>!nextFailed.includes(p));
+        if(remaining.length) {
+          setPlaybackState('recovering');
+          setFailedSources(nextFailed);
+          setResult(undefined);
+          setIndex(0);
+        } else {
+          setPlaybackState('failed');
+          setError('The resolved streams failed to start playback.');
+        }
+      } else {
+        setPlaybackState('failed');
+        setError('The available streams could not start.');
+      }
     };
     const timer=setTimeout(fail,18000);
     const syncLevels=()=>{
@@ -226,7 +343,9 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
       justPlayUrl(mal,episode,fallbackDub,active==='pahe');
     const activeLabel=active==='megaplay' ? 'Gintoki' : active==='anixo' ? 'Shinpachi' : 'Kagura';
     return <div className="flex flex-col gap-3">
-      <div className="order-last flex flex-wrap items-center gap-2 rounded-xl border border-border bg-bg/60 px-3 py-2 text-xs">
+      <details className="order-last text-sm text-muted">
+        <summary className="cursor-pointer py-2">Audio and sources</summary>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded-full bg-accent/15 px-2.5 py-1 font-semibold text-accent">Auto-switched to {activeLabel}</span>
         <button type="button" className={`rounded-lg px-2.5 py-1 ${active==='megaplay' ? 'bg-accent font-semibold text-black' : 'bg-surface hover:text-accent'}`}
           onClick={()=>setFallbackPlayer('megaplay')}>Gintoki</button>
@@ -242,24 +361,43 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
           <option value="sub">Subbed</option><option value="dub">Dubbed</option>
         </select>
         <button type="button" className="ml-auto text-accent underline" onClick={()=>{
-          setSource('auto');setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
+          setSource('auto');setFailedSources([]);setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
         }}>Retry sources</button>
       </div>
+      </details>
       <iframe key={playerUrl} src={playerUrl} title={story.title} referrerPolicy="strict-origin"
         allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-xl bg-black"/>
     </div>;
   }
-  if(error) return <div role="status" className="flex aspect-video flex-col items-center justify-center rounded-xl border border-border bg-surface p-6 text-center text-sm text-ink">
-    <strong className="font-display text-base">Episode {episode} could not load</strong><details open className="my-2 max-w-full break-words text-xs text-muted"><summary className="cursor-pointer">Source details</summary>{error}</details>
-    <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-      {onUseServer && aniId && <button type="button" className="rounded-lg bg-accent px-3 py-2 font-semibold text-black" onClick={()=>onUseServer('MegaPlay')}>Play with Gintoki</button>}
-      <select className="rounded-lg border border-border bg-bg p-2 text-ink" aria-label="Streaming source" value={source} onChange={e=>{
-        setSource(e.target.value);setIndex(0);setResult(undefined);setError('');
+  if(error) return <div role="status" className="animate-pk-fade flex aspect-video flex-col items-center justify-center rounded-xl border border-border bg-surface p-6 text-center text-sm text-ink">
+    <strong className="font-display text-base">Episode {episode} could not load</strong>
+    <p className="mt-1 max-w-md text-xs text-muted">
+      None of the automatic streaming sources responded with a playable video. Try retrying or choosing another server below.
+    </p>
+    <details className="my-3 max-w-md rounded-xl border border-border bg-bg px-3.5 py-2 text-left text-xs text-muted">
+      <summary className="cursor-pointer font-medium text-ink">Technical diagnostics</summary>
+      {diagnostics.length > 0 ? (
+        <ul className="mt-2 space-y-1">
+          {diagnostics.map((d, i) => (
+            <li key={`${d.provider}-${i}`} className="flex items-center justify-between gap-3">
+              <span className="font-medium text-ink">{d.provider}</span>
+              <span className="truncate text-[11px]">{d.message || d.code || 'Failed'} ({d.durationMs}ms)</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1.5 break-words">{error}</p>
+      )}
+    </details>
+    <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+      {onUseServer && aniId && <button type="button" className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-black transition-all duration-150 active:scale-95" onClick={()=>onUseServer('MegaPlay')}>Play with Gintoki</button>}
+      <select className="rounded-lg border border-border bg-bg p-2 text-xs text-ink" aria-label="Streaming source" value={source} onChange={e=>{
+        setSource(e.target.value);setFailedSources([]);setIndex(0);setResult(undefined);setError('');
       }}>
         <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
       </select>
-      <button type="button" className="text-accent underline" onClick={()=>{
-        setSource('auto');setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
+      <button type="button" className="rounded-lg border border-border bg-bg px-3 py-2 text-xs font-medium text-accent transition-all duration-150 hover:border-accent active:scale-95" onClick={()=>{
+        setSource('auto');setFailedSources([]);setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
       }}>Retry sources</button>
     </div>
   </div>;
@@ -270,7 +408,7 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
     <div
       role="status"
       aria-label={`Loading episode ${episode}`}
-      className="relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-border bg-surface px-6 text-center"
+      className="animate-pk-fade relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-border bg-surface px-6 text-center"
     >
       <div className="relative z-10 flex flex-col items-center gap-3.5">
         <div className="h-9 w-9 animate-spin rounded-full border-2 border-border border-t-accent" />
@@ -279,39 +417,68 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
             {story.title}
           </p>
           <p className="text-xs tracking-wide text-muted">
-            Preparing <span className="font-medium text-accent">Episode {episode}</span>…
+            Preparing <span className="font-medium text-accent">Episode {episode}</span> · {checkingProvider}…
           </p>
         </div>
       </div>
     </div>
   );
   return <div className="flex flex-col gap-3">
-    <div className="order-last flex flex-wrap items-center gap-3 text-sm">
+    <details className="order-last text-sm">
+      <summary className="cursor-pointer py-2 text-muted hover:text-accent">Playback settings</summary>
+    <div className="flex flex-wrap items-center gap-3 text-sm">
             <strong>{displayProvider(result.provider)}</strong>
       <select aria-label="Streaming source" className="rounded-lg bg-bg p-2" value={source} onChange={e=>{
         setSource(e.target.value); setResult(undefined); setIndex(0);
       }}>
         <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
       </select>
-      <select aria-label="Quality and audio" className="max-w-full rounded-lg bg-bg p-2" value={index} onChange={e=>setIndex(+e.target.value)}>
+      <select aria-label="Quality and audio" className="max-w-full rounded-lg bg-bg p-2" value={index} onChange={e=>handleSelectOption(+e.target.value)}>
         {result.options.map((item,i)=><option key={`${item.label}:${item.url}:${i}`} value={i}>{item.label}</option>)}
       </select>
-      {!embedded && onNext && <label><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/> Auto next</label>}
+      {!embedded && onNext && <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-accent" checked={auto} onChange={e=>handleAutoNextChange(e.target.checked)}/> Auto next</label>}
+      {!embedded && <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-accent" checked={autoplay} onChange={e=>handleAutoplayChange(e.target.checked)}/> Autoplay</label>}
+      {!embedded && <button type="button" aria-pressed={dimLights} onClick={()=>setDimLights(v=>!v)} className={`ml-auto rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${dimLights?'border-accent bg-accent text-accent-ink':'border-border bg-bg text-muted hover:text-ink'}`}>{dimLights?'Lights on':'Dim lights'}</button>}
     </div>
+    </details>
+    {dimLights && (
+      <div
+        aria-hidden="true"
+        onClick={()=>setDimLights(false)}
+        className="animate-pk-fade fixed inset-0 z-40 bg-black/80 backdrop-blur-[2px]"
+      />
+    )}
     {embedded ? <iframe src={url} title={result.title} referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-xl bg-black"/> :
-      <div ref={playerBox} style={{containerType:'inline-size'}} className="group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-black">
+      <div ref={playerBox} style={{containerType:'inline-size'}} className={`group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-black ${dimLights?'z-50 shadow-[0_0_80px_rgba(229,154,82,0.18)]':''}`}>
         <video ref={video} src={!(result.options[index].hls || /\.m3u8(?:[?#]|$)/i.test(url)) ? url : undefined} crossOrigin={result.options[index].tracks?.length?'anonymous':undefined} key={url} playsInline preload="metadata" className="h-full w-full object-contain"
           onClick={e=>{const v=e.currentTarget; if(v.paused) void v.play().catch(()=>{}); else v.pause();}}
           onLoadedMetadata={e=>{
-            try {
-              const time=Number(localStorage.getItem(bookmark));
-              if(time>0 && time<e.currentTarget.duration) e.currentTarget.currentTime=time;
-            } catch {}
+            setVideoReady(true);
+            setPlaybackState('ready');
+            const v=e.currentTarget;
+            v.playbackRate=speed;
+            if(preservedTimeRef.current>0 && (!Number.isFinite(v.duration) || preservedTimeRef.current<v.duration-5)) {
+              v.currentTime=preservedTimeRef.current;
+              preservedTimeRef.current=0;
+            } else {
+              const savedSec=readBookmarkSeconds(bookmark);
+              if(savedSec>0 && (!Number.isFinite(v.duration) || savedSec<v.duration-10)) {
+                v.currentTime=savedSec;
+                if(savedSec>15) setResumePromptSec(savedSec);
+              }
+            }
+            if(autoplay) void v.play().catch(()=>{});
           }}
+          onLoadedData={()=>{setVideoReady(true);setBuffering(false);}}
+          onCanPlay={()=>{setVideoReady(true);setBuffering(false);}}
+          onPlay={()=>{setPlaybackState('playing');setResumePromptSec(0);}}
+          onPlaying={()=>{setVideoReady(true);setBuffering(false);setPlaybackState('playing');}}
+          onPause={()=>{if(!video.current?.ended) setPlaybackState('paused');}}
+          onWaiting={()=>{setBuffering(true);setPlaybackState('buffering');}}
           onTimeUpdate={e=>{
             const v=e.currentTarget;
             if(!v.ended && v.currentTime>0) {
-              try {localStorage.setItem(bookmark,String(Math.floor(v.currentTime)));} catch {}
+              writeBookmark(v.currentTime);
               if(onProgress && v.currentTime>=3 && Number.isFinite(v.duration) && v.duration>0) {
                 const frac=v.currentTime/v.duration;
                 if(Math.abs(frac-lastReportedProgress.current)>=0.03 || frac>=0.85) {
@@ -321,9 +488,27 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
               }
             }
           }}
-          onEnded={()=>{try{localStorage.removeItem(bookmark);}catch{} onComplete?.(); if(auto) onNext?.();}}>
+          onEnded={()=>{clearBookmarkSeconds(bookmark); setPlaybackState('completed'); onComplete?.(); if(auto) onNext?.();}}>
           {result.options[index].tracks?.map((track,i)=><track key={track.src} kind="subtitles" src={track.src} label={track.label} srcLang={/^en/i.test(track.label)?'en':'und'} default={i===0}/>)}
         </video>
+        {(!videoReady || buffering) && (
+          <div
+            role="status"
+            aria-label={videoReady ? 'Buffering video' : 'Loading video stream'}
+            className={`animate-pk-fade pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-center ${
+              videoReady ? 'bg-black/55' : 'bg-surface'
+            }`}
+          >
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
+            <span className="font-display text-xs tracking-wide text-muted">
+              {playbackState === 'buffering'
+                ? 'Buffering…'
+                : playbackState === 'recovering'
+                  ? 'Recovering stream…'
+                  : `Connecting to ${displayProvider(result.provider)}…`}
+            </span>
+          </div>
+        )}
         <VideoControls
           srcKey={url}
           videoRef={video}
@@ -336,13 +521,27 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
           quality={quality}
           onQualityChange={next=>{setQuality(next); if(hlsRef.current) hlsRef.current.currentLevel=next;}}
           speed={speed}
-          onSpeedChange={setSpeed}
+          onSpeedChange={handleSpeedChange}
           tracks={result.options[index].tracks || []}
           options={result.options}
           selectedOption={index}
-          onSelectOption={setIndex}
+          onSelectOption={handleSelectOption}
           autoNext={onNext ? auto : undefined}
-          onAutoNextChange={onNext ? setAuto : undefined}
+          onAutoNextChange={onNext ? handleAutoNextChange : undefined}
+          autoplay={autoplay}
+          onAutoplayChange={handleAutoplayChange}
+          theaterMode={theaterMode}
+          onToggleTheater={onToggleTheater}
+          resumeSeconds={resumePromptSec}
+          onResume={()=>{setResumePromptSec(0); void video.current?.play().catch(()=>{});}}
+          onStartOver={()=>{
+            setResumePromptSec(0);
+            clearBookmarkSeconds(bookmark);
+            if(video.current) {
+              video.current.currentTime=0;
+              void video.current.play().catch(()=>{});
+            }
+          }}
           intro={result.options[index].intro}
           outro={result.options[index].outro}
         />

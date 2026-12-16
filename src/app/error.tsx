@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClasses } from '@/components/ui/Button';
 
 export default function GlobalError({
   error,
@@ -13,7 +13,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <div className="mx-auto my-16 max-w-lg text-center">
+    <div className="animate-pk-page mx-auto my-16 max-w-lg text-center">
       <Card className="p-8 sm:p-10">
         <p className="text-xs font-semibold uppercase tracking-widest text-rose">
           Something flickered
@@ -26,8 +26,8 @@ export default function GlobalError({
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Button onClick={() => reset()}>Try Again</Button>
-          <Link href="/">
-            <Button variant="secondary">Back to Home</Button>
+          <Link href="/" className={buttonClasses({ variant: 'secondary' })}>
+            Back to Home
           </Link>
         </div>
       </Card>

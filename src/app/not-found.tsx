@@ -1,11 +1,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
+import { buttonClasses } from '@/components/ui/Button';
 
 export default function NotFound() {
   return (
-    <div className="mx-auto my-16 max-w-lg text-center">
+    <div className="animate-pk-page mx-auto my-16 max-w-lg text-center">
       <Card className="p-8 sm:p-10">
         <p className="text-xs font-semibold uppercase tracking-widest text-accent">
           Page Not Found
@@ -18,11 +18,11 @@ export default function NotFound() {
           back to the warm light of Pokayori.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <Link href="/">
-            <Button>Return Home</Button>
+          <Link href="/" className={buttonClasses()}>
+            Return Home
           </Link>
-          <Link href="/explore">
-            <Button variant="secondary">Explore Stories</Button>
+          <Link href="/explore" className={buttonClasses({ variant: 'secondary' })}>
+            Explore Stories
           </Link>
         </div>
       </Card>

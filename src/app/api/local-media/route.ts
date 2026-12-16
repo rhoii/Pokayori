@@ -14,6 +14,8 @@ function within(root:string,file:string){
   return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 async function serve(request:Request,head:boolean) {
+  if(process.env.ENABLE_LOCAL_MEDIA!=='1')
+    return new Response(null,{status:404,headers:{'Cache-Control':'private, no-store'}});
   const params=new URL(request.url).searchParams;
   const story=params.get('story')||'';
   const episode=params.get('episode')||'';

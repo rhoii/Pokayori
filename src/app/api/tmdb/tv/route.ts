@@ -36,8 +36,8 @@ export async function GET(req: Request) {
 
   const params = new URL(req.url).searchParams;
   const id = Number(params.get('id'));
-  const season = Number(params.get('season') || '1');
-  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(season) || season < 1 || season > 999) {
+  const season = Number(params.get('season') ?? '1');
+  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(season) || season < 0 || season > 999) {
     return Response.json({ seasons: [], episodes: [] }, { status: 400 });
   }
 
@@ -64,10 +64,16 @@ export async function GET(req: Request) {
       : {};
 
     const seasons = (showJson.seasons ?? [])
-      .filter((s) => s.season_number > 0 && s.episode_count > 0)
+      .filter((s) => s.season_number >= 0 && s.episode_count > 0)
+      .sort((a, b) => {
+        // Place regular seasons (1..N) first, and Season 0 (Specials) at the end
+        if (a.season_number === 0 && b.season_number !== 0) return 1;
+        if (b.season_number === 0 && a.season_number !== 0) return -1;
+        return a.season_number - b.season_number;
+      })
       .map((s) => ({
         number: s.season_number,
-        name: s.name || `Season ${s.season_number}`,
+        name: s.name || (s.season_number === 0 ? 'Specials' : `Season ${s.season_number}`),
         episodeCount: s.episode_count,
       }));
 

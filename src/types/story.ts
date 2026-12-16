@@ -44,7 +44,7 @@ export const MOOD_META: Record<
   },
 };
 
-export type StoryReleaseStatus = 'completed' | 'ongoing' | 'upcoming' | 'hiatus';
+export type StoryReleaseStatus = 'completed' | 'ongoing' | 'upcoming' | 'hiatus' | 'cancelled' | 'unknown';
 
 export interface ExternalLink {
   label: string;
@@ -129,6 +129,7 @@ export interface ShelfEntry {
   unitLabel: 'min' | 'eps' | 'ch';
   totalUnits: number | null;
   progress: number;
+  finalTotal?: boolean;
   status: ShelfStatus;
   rating: number | null; // 1-5 cozy rating
   note: string;

@@ -98,7 +98,7 @@ it('plays AnimePahe media in the shared picker and advances after playback',asyn
   expect(screen.getByLabelText('Episode 2')).toHaveAttribute('aria-pressed','true');
   await screen.findByLabelText('Quality and audio');
   fireEvent.error(container.querySelector('video')!);
-  expect(screen.getByTitle(story.title)).toHaveAttribute('src','https://kwik.si/e/example');
+  expect(await screen.findByTitle(story.title)).toHaveAttribute('src','https://kwik.si/e/example');
 });
 
 it('handles a missing source without loading a failed embed or changing episode',async()=>{
@@ -146,6 +146,7 @@ it('defaults to Sadaharu for TV and switches to Pokayori HLS (CinePro) cleanly',
   const story={...CURATED_STORIES[0],id:'tmdb-tv-1396',mediaType:'tv' as const,title:'Breaking Bad',malId:null,totalUnits:62,genres:['Drama']};
   render(<StoryPlayer story={story}/>);
   expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0');
+  fireEvent.click(screen.getByRole('button',{name:/Player: .*Change/}));
   fireEvent.click(screen.getByRole('button',{name:'Pokayori HLS (CinePro)'}));
   expect(fetchMock).toHaveBeenCalledWith(
     '/api/cinepro?type=tv&id=1396&season=1&episode=1',
@@ -156,3 +157,26 @@ it('defaults to Sadaharu for TV and switches to Pokayori HLS (CinePro) cleanly',
   expect(await screen.findByText(/No direct stream available from CinePro Core/i)).toBeTruthy();
 });
 
+
+it('opens the visible chapter after filtering and supports immersive reading', async () => {
+  const list = Array.from({ length: 12 }, (_, n) => ({ id: String(n), label: 'Chapter ' + (n + 1) }));
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ list }))
+    .mockResolvedValueOnce(Response.json({ pages: ['https://example.org/a', 'https://example.org/b'] }));
+  vi.stubGlobal('fetch', request);
+  render(<ChapterReader title="Book" storyId="filter-test" />);
+  fireEvent.click(await screen.findByText('Find chapter'));
+  const search = screen.getByLabelText('Filter chapters');
+  fireEvent.change(search, { target: { value: 'unavailable' } });
+  expect(screen.queryByText('Read chapter')).toBeNull();
+  fireEvent.change(search, { target: { value: '12' } });
+  fireEvent.click(screen.getByText('Read chapter'));
+  await screen.findByAltText('Page 1');
+  expect(request.mock.calls[1][0]).toBe('/api/chapters?chapter=11');
+  expect(screen.getByLabelText('Previous page')).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Reading settings'));
+  expect(screen.getByLabelText('Page width')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Immersive'));
+  expect(document.body.style.overflow).toBe('hidden');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.getByLabelText('Immersive')).toBeInTheDocument();
+});

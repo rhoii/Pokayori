@@ -149,7 +149,7 @@ export function extractMetadataFromHtml(
     mediaType,
     year,
     releaseDate,
-    status: mediaType === 'movie' ? 'completed' : 'ongoing',
+    status: mediaType === 'movie' ? 'completed' : 'unknown',
     rating,
     coverImage: safeCover,
     bannerImage: null,
@@ -159,7 +159,7 @@ export function extractMetadataFromHtml(
     genres,
     tags: genres,
     moods,
-    totalUnits: runtimeMinutes,
+    totalUnits: mediaType === 'movie' ? runtimeMinutes : null,
     unitLabel: mediaType === 'movie' ? 'min' : mediaType === 'tv' || mediaType === 'anime' ? 'eps' : 'ch',
     franchiseId: null,
     externalLinks: safeSource

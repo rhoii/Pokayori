@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type Artplayer from 'artplayer';
 import type Hls from 'hls.js';
 import type { CineProSource, CineProSubtitle } from '@/lib/media/cinepro';
+import { loadPlayerPrefs, savePlayerPrefs } from '@/lib/media/playerPrefs';
 
 export interface ArtHlsPlayerProps {
   title: string;
@@ -34,6 +35,7 @@ export function ArtHlsPlayer({
   const artRef = useRef<Artplayer | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const watchMarkedRef = useRef(false);
+  const preservedTimeRef = useRef(0);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -134,16 +136,17 @@ export function ArtHlsPlayer({
         });
       }
 
+      const prefs = loadPlayerPrefs();
       const art = new ArtplayerCtor({
         container: el,
         url: currentSourceUrl!,
         type: currentSourceType === 'hls' ? 'm3u8' : 'mp4',
         poster: poster || '',
         theme: '#f4a261',
-        volume: 0.85,
+        volume: prefs.volume,
         isLive: false,
-        muted: false,
-        autoplay: false,
+        muted: prefs.muted,
+        autoplay: prefs.autoplay,
         pip: true,
         autoSize: false,
         autoMini: false,
@@ -268,6 +271,15 @@ export function ArtHlsPlayer({
       art.on('ready', () => {
         if (cancelled) return;
         setLoading(false);
+        const savedPrefs = loadPlayerPrefs();
+        if (savedPrefs.speed !== 1) {
+          art.playbackRate = savedPrefs.speed;
+        }
+        if (preservedTimeRef.current > 3 && (!Number.isFinite(art.duration) || preservedTimeRef.current < art.duration - 10)) {
+          art.currentTime = preservedTimeRef.current;
+          preservedTimeRef.current = 0;
+          return;
+        }
         try {
           const savedTime = Number(localStorage.getItem(resumeKey));
           if (
@@ -278,6 +290,16 @@ export function ArtHlsPlayer({
             art.currentTime = savedTime;
           }
         } catch {}
+      });
+
+      art.on('video:volumechange', () => {
+        savePlayerPrefs({ volume: art.volume, muted: art.muted });
+      });
+
+      art.on('video:ratechange', () => {
+        if (Number.isFinite(art.playbackRate) && art.playbackRate > 0) {
+          savePlayerPrefs({ speed: art.playbackRate });
+        }
       });
 
       let lastSaved = 0;
@@ -384,6 +406,9 @@ export function ArtHlsPlayer({
               type="button"
               aria-pressed={activeIndex === idx}
               onClick={() => {
+                if (artRef.current && Number.isFinite(artRef.current.currentTime) && artRef.current.currentTime > 3) {
+                  preservedTimeRef.current = artRef.current.currentTime;
+                }
                 setFallbackNotice(null);
                 setError(null);
                 setActiveIndex(idx);

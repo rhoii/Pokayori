@@ -75,10 +75,10 @@ export function TvEpisodePanel({
   return (
     <aside
       aria-label="Seasons and episodes"
-      className="flex flex-col space-y-3 rounded-2xl bg-bg p-4"
+      className="flex min-w-0 flex-col space-y-3"
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-bold uppercase tracking-widest text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-display text-xl font-semibold text-ink">
           Episodes {episodes.length > 0 ? episodes.length : ''}
         </h3>
         {seasons.length > 1 ? (
@@ -168,7 +168,7 @@ export function TvEpisodePanel({
                         }
                       : undefined
                   }
-                  className={`relative flex h-9 items-center justify-center overflow-hidden rounded-lg text-xs font-semibold transition-all duration-150 active:scale-95 ${
+                  className={`relative flex h-11 items-center justify-center overflow-hidden rounded-lg text-xs font-semibold transition-all duration-150 active:scale-95 ${
                     active
                       ? 'bg-accent text-[#110f0d]'
                       : isWatched
