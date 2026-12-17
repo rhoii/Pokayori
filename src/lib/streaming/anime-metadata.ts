@@ -10,6 +10,8 @@ export interface MappedEpisodeInfo {
   episodeNumber: number;
   absoluteEpisodeNumber?: number;
   title?: string;
+  overview?: string;
+  image?: string;
   airDate?: string;
   runtimeMinutes?: number;
   isSpecial: boolean;
@@ -45,6 +47,8 @@ interface AniZipEpisode {
   absoluteEpisodeNumber?: number;
   episode?: string;
   title?: Record<string, string | undefined>;
+  overview?: string;
+  image?: string;
   airDate?: string;
   runtime?: number;
 }
@@ -148,9 +152,15 @@ export function normalizeCrossMapping(
 
   if (anizip?.episodes) {
     for (const [key, ep] of Object.entries(anizip.episodes)) {
-      const isSpecial = /^s/i.test(key) || (ep.episodeNumber !== undefined && ep.episodeNumber <= 0);
+      const isSpecial = !/^\d+$/.test(key) || (ep.episodeNumber !== undefined && ep.episodeNumber <= 0);
+      const exactKeyNum = /^\d+$/.test(key) ? Number.parseInt(key, 10) : undefined;
       const numericFromKey = Number.parseInt(key.replace(/^\D+/, ''), 10);
-      const episodeNumber = toPositiveInt(ep.episodeNumber) ?? (Number.isFinite(numericFromKey) ? numericFromKey : 0);
+      // For regular episodes, AniZip's numeric key ("1".."1184") is the canonical anime episode number,
+      // whereas ep.episodeNumber can be a TVDB season-local number that repeats across multi-season runs
+      // (e.g. Gintama S1-S4 or One Piece).
+      const episodeNumber = isSpecial
+        ? (Number.isFinite(numericFromKey) ? numericFromKey : toPositiveInt(ep.episodeNumber) ?? 0)
+        : (exactKeyNum ?? toPositiveInt(ep.episodeNumber) ?? (Number.isFinite(numericFromKey) ? numericFromKey : 0));
       if (episodeNumber <= 0) continue;
 
       const absNum = toPositiveInt(ep.absoluteEpisodeNumber);
@@ -158,11 +168,21 @@ export function normalizeCrossMapping(
         hasAbsoluteOffset = true;
       }
 
-      const title = ep.title?.en || ep.title?.['x-jat'] || ep.title?.ja;
+      const rawTitle = ep.title?.en || ep.title?.['x-jat'] || ep.title?.ja;
+      const cleanTitle = rawTitle?.replace(/`/g, "'").trim() || undefined;
+      const cleanImage =
+        typeof ep.image === 'string' && /^https:\/\//i.test(ep.image.trim())
+          ? ep.image.trim()
+          : undefined;
+      const cleanOverview =
+        typeof ep.overview === 'string' ? ep.overview.replace(/`/g, "'").trim() || undefined : undefined;
+
       episodes.push({
         episodeNumber,
         absoluteEpisodeNumber: absNum,
-        title: title?.trim() || undefined,
+        title: cleanTitle,
+        overview: cleanOverview,
+        image: cleanImage,
         airDate: typeof ep.airDate === 'string' ? ep.airDate : undefined,
         runtimeMinutes: toPositiveInt(ep.runtime),
         isSpecial,

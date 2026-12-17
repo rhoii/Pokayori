@@ -21,8 +21,8 @@ interface ServerSelectorProps {
 }
 
 const STATUS_COPY: Record<HealthStatus, string> = {
-  healthy: 'Available',
-  degraded: 'Slow response',
+  healthy: '',
+  degraded: 'Slow',
   unavailable: 'Temporarily unavailable',
 };
 
@@ -37,25 +37,26 @@ export function ServerSelector({
   return (
     <section
       aria-label="Streaming servers"
-      className="rounded-2xl border border-border bg-surface p-3.5 sm:p-4"
+      className="border-y border-border py-2.5"
     >
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted">
-          Streaming Servers
-        </p>
-        {switchingId && (
-          <span role="status" className="inline-flex items-center gap-1.5 text-[11px] text-accent">
-            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-            Switching streaming server…
-          </span>
-        )}
-      </div>
+      {switchingId && (
+        <div role="status" className="mb-2 inline-flex items-center gap-1.5 text-xs text-accent">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          <span>Switching streaming server…</span>
+        </div>
+      )}
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
         {options.map((opt) => {
           const selected = opt.id === selectedId;
           const isUnavailable = opt.disabled || opt.status === 'unavailable';
           const isSwitching = switchingId === opt.id;
+          const meta = isSwitching
+            ? 'Loading…'
+            : opt.latencyMs && opt.status === 'healthy'
+              ? `${opt.latencyMs}ms`
+              : STATUS_COPY[opt.status];
+
           return (
             <button
               key={opt.id}
@@ -63,48 +64,35 @@ export function ServerSelector({
               disabled={isUnavailable}
               aria-pressed={selected}
               onClick={() => onSelect(opt.id)}
-              className={`group relative flex min-h-11 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${
+              className={`group relative inline-flex min-h-9 items-center gap-2 rounded-md px-3 py-1.5 text-left text-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
                 selected
-                  ? 'border-accent bg-elevated text-ink'
-                  : 'border-border bg-bg text-ink hover:border-accent hover:bg-elevated'
+                  ? 'bg-surface font-semibold text-ink'
+                  : 'text-muted hover:bg-surface hover:text-ink'
               }`}
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              {selected && (
                 <span
                   aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    selected
-                      ? 'bg-accent'
-                      : opt.status === 'healthy'
-                        ? 'bg-sage'
-                        : opt.status === 'degraded'
-                          ? 'bg-accent opacity-60'
-                          : 'bg-rose opacity-70'
-                  }`}
+                  className="pointer-events-none absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-accent"
                 />
-                <span className="truncate font-display text-xs font-semibold text-ink">
-                  {opt.name}
+              )}
+              <span className="truncate font-medium">{opt.name}</span>
+              <span
+                className={`text-[10px] tracking-wide ${
+                  opt.format === 'HLS'
+                    ? selected
+                      ? 'text-accent'
+                      : 'text-accent opacity-80'
+                    : 'text-muted opacity-75'
+                }`}
+              >
+                {opt.format}
+              </span>
+              {meta && (
+                <span className="text-[10px] tabular-nums text-muted">
+                  {meta}
                 </span>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5 text-[10px]">
-                <span
-                  className={`rounded px-1.5 py-0.5 font-semibold tracking-wide ${
-                    opt.format === 'HLS'
-                      ? 'bg-surface text-accent'
-                      : 'bg-surface text-muted'
-                  }`}
-                >
-                  {opt.format}
-                </span>
-                <span className="text-muted">
-                  {isSwitching
-                    ? 'Loading…'
-                    : opt.latencyMs && opt.status === 'healthy'
-                      ? `${opt.latencyMs}ms`
-                      : STATUS_COPY[opt.status]}
-                </span>
-              </div>
+              )}
             </button>
           );
         })}

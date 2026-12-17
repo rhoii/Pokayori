@@ -65,9 +65,9 @@ type AttemptDiagnostic = {
 };
 
 type Result = {provider?:string;sourceKey?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
-type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;preferredSource?:string;onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void;onProgress?:(fraction:number)=>void;onComplete?:()=>void;theaterMode?:boolean;onToggleTheater?:()=>void};
+type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;preferredSource?:string;preferredAudio?:'sub'|'dub';onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void;onProgress?:(fraction:number)=>void;onComplete?:()=>void;theaterMode?:boolean;onToggleTheater?:()=>void};
 
-export function AnimePahe({story,episode,preferredSource='auto',onNext,onlineEnabled=false,onUseServer,onTotalEpisodes,onProgress,onComplete,theaterMode=false,onToggleTheater}:Props) {
+export function AnimePahe({story,episode,preferredSource='auto',preferredAudio,onNext,onlineEnabled=false,onUseServer,onTotalEpisodes,onProgress,onComplete,theaterMode=false,onToggleTheater}:Props) {
   const initialPrefs=useRef(loadPlayerPrefs());
   const [result,setResult]=useState<Result>();
   const [index,setIndex]=useState(0);
@@ -120,6 +120,22 @@ export function AnimePahe({story,episode,preferredSource='auto',onNext,onlineEna
     }
     setSource(preferredSource);
   },[preferredSource]);
+
+  const lastAppliedAudioRef=useRef<'sub'|'dub'|undefined>(undefined);
+  useEffect(()=>{
+    if(!preferredAudio || !result?.options?.length) return;
+    // Only auto-switch when user explicitly toggles Sub/Dub or explicitly prefers Dub on load
+    if(lastAppliedAudioRef.current === preferredAudio && preferredAudio === 'sub') return;
+    lastAppliedAudioRef.current = preferredAudio;
+    const wantDub = preferredAudio === 'dub';
+    const matchIdx = result.options.findIndex((o) => /dub/i.test(o.label) === wantDub);
+    if(matchIdx >= 0) {
+      if(video.current && Number.isFinite(video.current.currentTime) && video.current.currentTime>3) {
+        preservedTimeRef.current=video.current.currentTime;
+      }
+      setIndex(matchIdx);
+    }
+  },[preferredAudio,result]);
 
   const handleSpeedChange=(nextSpeed:number)=>{
     setSpeed(nextSpeed);
@@ -455,8 +471,8 @@ export function AnimePahe({story,episode,preferredSource='auto',onNext,onlineEna
         className="animate-pk-fade fixed inset-0 z-40 bg-black/80 backdrop-blur-[2px]"
       />
     )}
-    {embedded ? <iframe src={url} title={result.title} referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-xl bg-black"/> :
-      <div ref={playerBox} style={{containerType:'inline-size'}} className={`group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-black ${dimLights?'z-50 shadow-[0_0_80px_rgba(229,154,82,0.18)]':''}`}>
+    {embedded ? <iframe src={url} title={result.title} referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-lg bg-black"/> :
+      <div ref={playerBox} style={{containerType:'inline-size'}} className={`group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg bg-black ${dimLights?'z-50 shadow-[0_0_80px_rgba(229,154,82,0.14)]':''}`}>
         <video ref={video} src={!(result.options[index].hls || /\.m3u8(?:[?#]|$)/i.test(url)) ? url : undefined} crossOrigin={result.options[index].tracks?.length?'anonymous':undefined} key={url} playsInline preload="metadata" className="h-full w-full object-contain"
           onClick={e=>{const v=e.currentTarget; if(v.paused) void v.play().catch(()=>{}); else v.pause();}}
           onLoadedMetadata={e=>{

@@ -16,7 +16,7 @@ import { Button } from '../ui/Button';
 
 const SERVER_LABELS: Record<string, string> = {
   Episodes: 'Yorozuya',
-  Miruro: 'Miruro',
+  Miruro: 'Shinpachi',
   BingeAPI: 'Sadaharu',
   VixSrc: 'Otae',
   CineSrc: 'Takasugi',
@@ -24,7 +24,7 @@ const SERVER_LABELS: Record<string, string> = {
   VidLink: 'Katsura',
   MegaPlay: 'Gintoki',
   MegaVid: 'Kagura',
-  AniXo: 'Shinpachi',
+  AniXo: 'Okita',
   JustPlay: 'Elizabeth',
 };
 const serverLabel = (name: string) => SERVER_LABELS[name] ?? name;
@@ -190,144 +190,133 @@ export function StoryPlayer({story,onlineEnabled=false,relations=[]}:{story:Stor
     );
   }
 
-  return <div className="space-y-3">
-    {(id || aniId || type === 'anime') && <div className="min-w-0 space-y-3">
-      <button
-        type="button"
-        className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-ink"
-        aria-expanded={showPlayers}
-        onClick={()=>setShowPlayers(!showPlayers)}
-      >
-        {showPlayers ? 'Hide alternate players' : server === 'Episodes' ? 'Show alternate players' : 'Player: ' + serverLabel(server) + ' · Change'}
-      </button>
-      {showPlayers && (() => {
-        const providerHealthById = new Map(liveProviders.map((p) => [p.id, p]));
-        const rawList =
-          type === 'anime'
-            ? [
-                'Episodes',
-                'Miruro',
-                ...(id || aniId ? ['MegaPlay'] : []),
-                ...(aniId ? ['AniXo'] : []),
-                ...(id ? ['MegaVid'] : []),
-                ...(solo ? ['BingeAPI', 'VidSrc'] : []),
-              ]
-            : isAnimeLike
-              ? ['Yorozuya', 'Miruro', 'BingeAPI', 'VixSrc', 'CineSrc', 'VidSrc', 'VidLink', 'CinePro']
-              : ['BingeAPI', 'VixSrc', 'CineSrc', 'VidSrc', 'VidLink', 'CinePro'];
+  const providerHealthById = new Map(liveProviders.map((p) => [p.id, p]));
+  const rawServerList =
+    type === 'anime'
+      ? [
+          'Episodes',
+          'Miruro',
+          ...(id || aniId ? ['MegaPlay'] : []),
+          ...(aniId ? ['AniXo'] : []),
+          ...(id ? ['MegaVid'] : []),
+          ...(solo ? ['BingeAPI', 'VidSrc'] : []),
+        ]
+      : isAnimeLike
+        ? ['Yorozuya', 'Miruro', 'BingeAPI', 'VixSrc', 'CineSrc', 'VidSrc', 'VidLink', 'CinePro']
+        : ['BingeAPI', 'VixSrc', 'CineSrc', 'VidSrc', 'VidLink', 'CinePro'];
 
-        const selectorOptions: ServerOptionItem[] = rawList.map((name) => {
-          if (name === 'CinePro') {
-            const p = providerHealthById.get('cinepro');
-            return {
-              id: name,
-              name: 'Pokayori HLS (CinePro)',
-              format: 'HLS',
-              status: p ? (p.enabled ? p.health.status : 'unavailable') : 'healthy',
-              latencyMs: p?.health.latencyMs,
-            };
-          }
-          if (name === 'BingeAPI') {
-            const p = providerHealthById.get('bingebang');
-            return {
-              id: name,
-              name: serverLabel(name),
-              format: 'Embed',
-              status: p ? (p.enabled ? p.health.status : 'unavailable') : 'healthy',
-              latencyMs: p?.health.latencyMs,
-            };
-          }
-          if (name === 'Episodes' || name === 'Yorozuya') {
-            const p = providerHealthById.get('anime-hls');
-            return {
-              id: name,
-              name: serverLabel(name),
-              format: 'HLS',
-              status: p ? (p.enabled ? p.health.status : 'unavailable') : 'healthy',
-              latencyMs: p?.health.latencyMs,
-            };
-          }
-          if (name === 'Miruro') {
-            const p = providerHealthById.get('miruro-hls');
-            return {
-              id: name,
-              name: serverLabel(name),
-              format: 'HLS',
-              status: p ? (p.enabled ? p.health.status : 'unavailable') : 'healthy',
-              latencyMs: p?.health.latencyMs,
-            };
-          }
-          return {
-            id: name,
-            name: serverLabel(name),
-            format: 'Embed',
-            status: 'healthy',
-          };
-        });
+  const selectorOptions: ServerOptionItem[] = rawServerList.map((name) => {
+    if (name === 'CinePro') {
+      const p = providerHealthById.get('cinepro');
+      return {
+        id: name,
+        name: 'Pokayori HLS (CinePro)',
+        format: 'HLS',
+        status: p ? (p.enabled ? p.health.status : 'unavailable') : 'healthy',
+        latencyMs: p?.health.latencyMs,
+      };
+    }
+    if (name === 'BingeAPI') {
+      const p = providerHealthById.get('bingebang');
+      return {
+        id: name,
+        name: serverLabel(name),
+        format: 'Embed',
+        status: p ? (p.enabled ? p.health.status : 'unavailable') : 'healthy',
+        latencyMs: p?.health.latencyMs,
+      };
+    }
+    if (name === 'Episodes' || name === 'Yorozuya') {
+      const p = providerHealthById.get('anime-hls');
+      return {
+        id: name,
+        name: serverLabel(name),
+        format: 'HLS',
+        status: p ? (p.enabled ? p.health.status : 'unavailable') : 'healthy',
+        latencyMs: p?.health.latencyMs,
+      };
+    }
+    if (name === 'Miruro') {
+      const p = providerHealthById.get('miruro-hls');
+      return {
+        id: name,
+        name: serverLabel(name),
+        format: 'HLS',
+        status: p ? (p.enabled ? p.health.status : 'unavailable') : 'healthy',
+        latencyMs: p?.health.latencyMs,
+      };
+    }
+    return {
+      id: name,
+      name: serverLabel(name),
+      format: 'Embed',
+      status: 'healthy',
+    };
+  });
 
-        return (
-          <ServerSelector
-            options={selectorOptions}
-            selectedId={server}
-            onSelect={(name) => {
-              setShowPlayers(false);
-              setServer(name);
-              setFailoverNote('');
-              setStart(saved(position));
-            }}
-          />
-        );
-      })()}
+  const quickSources =
+    type === 'anime'
+      ? selectorOptions.filter((o) => o.id === 'Episodes' || o.id === 'Miruro')
+      : isAnimeLike
+        ? selectorOptions.filter((o) => o.id === 'Yorozuya' || o.id === 'Miruro' || o.id === 'BingeAPI')
+        : selectorOptions.filter((o) => o.id === 'BingeAPI' || o.id === 'CinePro');
+
+  const handleSelectServer = (name: string) => {
+    setShowPlayers(false);
+    setServer(name);
+    setFailoverNote('');
+    setStart(saved(position));
+  };
+
+  return <div className="space-y-4">
+    {(id || aniId || type === 'anime') && <div className="min-w-0 space-y-4">
       {failoverNote && <p role="status" className="text-xs text-accent">{failoverNote}</p>}
       {solo && server !== 'Episodes' && server !== 'Miruro' && episode === 1 && <a className="inline-block text-sm text-accent underline" target="_blank" rel="noreferrer"
         href="https://www.crunchyroll.com/watch/G9DUEMW42/im-used-to-it">Watch episode 1 on Crunchyroll</a>}
-      {server === 'Episodes' || server === 'Miruro' ? <EpisodePicker preferredSource={server === 'Miruro' ? 'miruro' : 'auto'} onlineEnabled={onlineEnabled} story={story} solo={solo} episode={episode} select={n=>select(1,n)} watchStates={watchStates} onProgress={(n,frac)=>handleProgress(1,n,frac)} onComplete={n=>handleComplete(1,n)} onToggleWatched={n=>handleToggleWatched(1,n)} relations={relations} onUseServer={(id || aniId) ? (name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));} : undefined} /> :
+      {server === 'Episodes' || server === 'Miruro' ? <EpisodePicker preferredSource={server === 'Miruro' ? 'miruro' : 'auto'} onSelectSource={handleSelectServer} onlineEnabled={onlineEnabled} story={story} solo={solo} episode={episode} select={n=>select(1,n)} watchStates={watchStates} onProgress={(n,frac)=>handleProgress(1,n,frac)} onComplete={n=>handleComplete(1,n)} onToggleWatched={n=>handleToggleWatched(1,n)} relations={relations} onUseServer={(id || aniId) ? handleSelectServer : undefined} /> :
       type === 'tv' && id ? <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <strong className="text-ink">Season {season} · Episode {episode}</strong>
-          </h2>
-          <button
-            type="button"
-            aria-pressed={theaterMode}
-            onClick={toggleTheaterMode}
-            className={`hidden rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 lg:inline-flex ${
-              theaterMode
-                ? 'border-accent bg-accent text-[#110f0d]'
-                : 'border-border bg-bg text-muted hover:text-ink'
-            }`}
-          >
-            {theaterMode ? 'Exit theater' : 'Theater mode'}
-          </button>
-        </div>
-        <div className={`grid grid-cols-1 items-start gap-5 ${theaterMode ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_20rem]'}`}>
+        <div className={`grid grid-cols-1 items-start gap-6 ${theaterMode ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_18.5rem] xl:grid-cols-[minmax(0,1fr)_20rem]'}`}>
           <div className="min-w-0 space-y-3">
             {server === 'CinePro' ? (
               <CineProPlayer hideEpisodeBar story={story} tmdbId={id} season={season} episode={episode} maxEpisode={max} onSelect={select} onSwitchServer={handleCineProFallback} />
             ) : server === 'Yorozuya' || server === 'Miruro' ? (
-              <AnimePahe key={episode} preferredSource={server === 'Miruro' ? 'miruro' : 'auto'} onlineEnabled={onlineEnabled} story={story} episode={episode} onNext={next ? ()=>select(season,episode+1) : undefined} onUseServer={(name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));}} />
+              <AnimePahe key={episode} preferredSource={server === 'Miruro' ? 'miruro' : 'auto'} onlineEnabled={onlineEnabled} story={story} episode={episode} onNext={next ? ()=>select(season,episode+1) : undefined} onUseServer={handleSelectServer} theaterMode={theaterMode} onToggleTheater={toggleTheaterMode} />
             ) : (
               <>
                 <iframe key={url+reload} ref={frame} title={story.title} src={url}
                   referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-                  allowFullScreen className="aspect-video w-full rounded-xl bg-black" />
+                  allowFullScreen className="aspect-video w-full rounded-lg bg-black" />
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                   <span>External player ({serverLabel(server)}). <button className="text-accent underline" onClick={()=>setReload(n=>n+1)}>Reload player</button></span>
                   <a className="text-accent underline" target="_blank" rel="noreferrer" href={url}>Open in a new tab</a>
                 </div>
               </>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <Button variant="secondary" disabled={episode <= 1} onClick={() => select(season, episode - 1)}>Previous</Button>
-              <div className="flex items-center gap-3 text-xs text-muted">
-                <span className="hidden sm:inline">S{season} · E{episode}</span>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-xs">
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" disabled={episode <= 1} onClick={() => select(season, episode - 1)}>Previous</Button>
+                <span className="px-1.5 font-medium tabular-nums text-muted">Season {season} · Episode {episode}</span>
+                <Button variant="secondary" disabled={!next} onClick={() => select(season, episode + 1)}>Next</Button>
+              </div>
+              <div className="flex items-center gap-3 text-muted">
                 {(server === 'VidLink' || server === 'BingeAPI') && (
                   <label className="inline-flex cursor-pointer items-center gap-1.5">
                     <input type="checkbox" checked={auto} onChange={e => handleAutoChange(e.target.checked)} className="accent-accent" /> Auto next
                   </label>
                 )}
+                <button
+                  type="button"
+                  aria-pressed={theaterMode}
+                  onClick={toggleTheaterMode}
+                  className={`hidden min-h-8 items-center rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-150 lg:inline-flex ${
+                    theaterMode
+                      ? 'bg-surface text-accent'
+                      : 'text-muted hover:bg-surface hover:text-ink'
+                  }`}
+                >
+                  {theaterMode ? 'Exit cinema' : 'Cinema mode'}
+                </button>
               </div>
-              <Button variant="secondary" disabled={!next} onClick={() => select(season, episode + 1)}>Next</Button>
             </div>
           </div>
           <TvEpisodePanel tmdbId={id} season={season} episode={episode} onSelect={select} onSeasonEpisodeCount={setSeasonMax} watchStates={watchStates} onToggleWatched={handleToggleWatched} />
@@ -341,11 +330,11 @@ export function StoryPlayer({story,onlineEnabled=false,relations=[]}:{story:Stor
             value={episode} onChange={e => e.target.validity.valid && select(season,+e.target.value || 1)} /></label>
           <Button variant="secondary" disabled={!next} onClick={() => select(season,episode+1)}>Next</Button>
         </div>}
-        <AnimePahe key={episode} preferredSource={server === 'Miruro' ? 'miruro' : 'auto'} onlineEnabled={onlineEnabled} story={story} episode={episode} onNext={type === 'tv' && next ? ()=>select(season,episode+1) : undefined} onUseServer={id ? (name)=>{setShowPlayers(false);setServer(name);setFailoverNote('');setStart(saved(position));} : undefined} />
+        <AnimePahe key={episode} preferredSource={server === 'Miruro' ? 'miruro' : 'auto'} onlineEnabled={onlineEnabled} story={story} episode={episode} onNext={type === 'tv' && next ? ()=>select(season,episode+1) : undefined} onUseServer={id ? handleSelectServer : undefined} />
       </div> : !legacy && <>
         <iframe key={url+reload} ref={frame} title={story.title} src={url}
           referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-          allowFullScreen className="aspect-video w-full rounded-xl bg-black" />
+          allowFullScreen className="aspect-video w-full rounded-lg bg-black" />
 
         <div className="flex flex-wrap items-center gap-3 text-sm">
           {type === 'tv' && <label>Season <input className="w-16 rounded bg-bg p-2" type="number" min={1} max={999}
@@ -377,8 +366,67 @@ export function StoryPlayer({story,onlineEnabled=false,relations=[]}:{story:Stor
           <a className="inline-block text-xs text-accent underline" target="_blank" rel="noreferrer" href={url}>Open {serverLabel(server)} in a new tab</a>
         </details>
       </>}
+
+      {/* Integrated Screening Room Source Toolbar (beneath player) */}
+      <div className="space-y-2.5 border-t border-border pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1 text-xs">
+            {server !== 'Episodes' && server !== 'Miruro' && (
+              <>
+                <span className="mr-1.5 text-muted">Source</span>
+                {!showPlayers && quickSources.map((opt) => {
+                  const active = opt.id === server;
+                  const unavailable = opt.disabled || opt.status === 'unavailable';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={unavailable}
+                      aria-pressed={active}
+                      onClick={() => handleSelectServer(opt.id)}
+                      className={`relative inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
+                        active
+                          ? 'bg-surface font-semibold text-ink'
+                          : 'text-muted hover:bg-surface hover:text-ink'
+                      }`}
+                    >
+                      {active && (
+                        <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent" />
+                      )}
+                      <span>{opt.name}</span>
+                      <span className={`text-[10px] ${opt.format === 'HLS' ? 'text-accent' : 'text-muted opacity-75'}`}>
+                        {opt.format}
+                      </span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
+            aria-expanded={showPlayers}
+            onClick={() => setShowPlayers(!showPlayers)}
+          >
+            {showPlayers
+              ? 'Hide alternate players'
+              : server === 'Episodes' || server === 'Miruro'
+                ? 'Show alternate players'
+                : 'Player: ' + serverLabel(server) + ' · Change'}
+          </button>
+        </div>
+
+        {showPlayers && (
+          <ServerSelector
+            options={selectorOptions}
+            selectedId={server}
+            onSelect={handleSelectServer}
+          />
+        )}
+      </div>
     </div>}
-    {legacy && <section aria-label="Online source availability" className="rounded-2xl border border-border bg-surface p-6 text-center">
+    {legacy && <section aria-label="Online source availability" className="border-t border-border py-8 text-center">
       <h2 className="font-display text-xl font-semibold">No additional online player available</h2>
       <p className="mt-2 text-sm text-muted">Check the title&apos;s provider links below or select another streaming source above.</p>
       {anime&&<Button className="mt-4" onClick={()=>setServer('Episodes')}>Back to episodes</Button>}

@@ -131,6 +131,8 @@ it('plays a Sadaharu response without an external page and filters episodes in l
   const {container}=render(<StoryPlayer story={story}/>);
   await screen.findByText('Sadaharu',{selector:'strong'});
   expect(container.querySelector('video')?.src).toBe('https://cdn.example/ep.mp4');
+  // Defaults to editorial list view; verify Grid <-> List toggle and episode jump
+  fireEvent.click(screen.getByText('Grid'));
   fireEvent.click(screen.getByText('List'));
   fireEvent.change(screen.getByLabelText('Jump to episode'),{target:{value:'22'}});
   fireEvent.click(screen.getByLabelText('Episode 22'));

@@ -40,7 +40,22 @@ export function TvEpisodePanel({
   const [episodes, setEpisodes] = useState<EpisodeInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [gridView, setGridView] = useState(false);
+  const [gridView, setGridView] = useState(() => {
+    try {
+      return localStorage.getItem('pokayori:tv-episodes:view') === 'grid';
+    } catch {
+      return false;
+    }
+  });
+  const toggleGridView = () => {
+    setGridView((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem('pokayori:tv-episodes:view', next ? 'grid' : 'list');
+      } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,12 +90,17 @@ export function TvEpisodePanel({
   return (
     <aside
       aria-label="Seasons and episodes"
-      className="flex min-w-0 flex-col space-y-3"
+      className="flex min-w-0 flex-col space-y-3 lg:border-l lg:border-border lg:pl-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-xl font-semibold text-ink">
-          Episodes {episodes.length > 0 ? episodes.length : ''}
-        </h3>
+        <div className="flex items-baseline gap-2">
+          <h3 className="font-display text-base font-semibold tracking-tight text-ink">
+            Episodes
+          </h3>
+          {episodes.length > 0 && (
+            <span className="text-xs tabular-nums text-muted">{episodes.length}</span>
+          )}
+        </div>
         {seasons.length > 1 ? (
           <select
             aria-label="Season"
@@ -89,7 +109,7 @@ export function TvEpisodePanel({
               setQuery('');
               onSelect(+e.target.value, 1);
             }}
-            className="max-w-[10.5rem] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink focus:border-accent focus:outline-none"
+            className="max-w-[10.5rem] rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-ink focus:border-accent focus:outline-none"
           >
             {seasons.map((s) => (
               <option key={s.number} value={s.number}>
@@ -107,25 +127,25 @@ export function TvEpisodePanel({
               max={999}
               value={season}
               onChange={(e) => e.target.validity.valid && onSelect(+e.target.value || 1, 1)}
-              className="w-14 rounded-lg border border-border bg-surface px-2 py-1 text-xs text-ink"
+              className="w-14 rounded-md border border-border bg-surface px-2 py-1 text-xs text-ink"
             />
           </label>
         )}
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <input
           type="search"
-          placeholder="Find episode..."
+          placeholder="Find episode…"
           aria-label="Episode"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="min-w-0 flex-1 rounded-xl bg-surface px-3 py-2 text-xs text-ink placeholder:text-muted focus:outline-none"
+          className="min-w-0 flex-1 border-b border-border bg-transparent px-1 py-1.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
         />
         <button
           type="button"
-          onClick={() => setGridView((v) => !v)}
-          className="rounded-lg bg-surface px-3 text-xs text-muted hover:text-ink"
+          onClick={toggleGridView}
+          className="rounded-md px-2 py-1 text-[11px] font-medium text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
         >
           {gridView ? 'List' : 'Grid'}
         </button>
@@ -203,7 +223,7 @@ export function TvEpisodePanel({
             })}
           </div>
         ) : (
-          <div className="max-h-[24rem] space-y-1.5 overflow-y-auto pr-0.5">
+          <div className="max-h-[26rem] divide-y divide-border overflow-y-auto pr-0.5">
             {filtered.map((ep) => {
               const active = episode === ep.number;
               const state = watchStates?.[episodeKey(season, ep.number)];
@@ -231,19 +251,32 @@ export function TvEpisodePanel({
                         }
                       : undefined
                   }
-                  className={`relative flex w-full items-center gap-2.5 overflow-hidden rounded-xl px-3 py-2 text-left text-xs transition-all duration-150 active:scale-[0.98] ${
+                  className={`relative flex w-full items-center gap-2.5 overflow-hidden px-2.5 py-2.5 text-left text-xs transition-colors duration-150 ${
                     active
-                      ? 'bg-accent font-semibold text-[#110f0d]'
+                      ? 'bg-surface font-medium text-ink'
                       : isWatched
-                        ? 'border border-border bg-bg text-muted hover:text-accent'
-                        : isInProgress
-                          ? 'border border-border bg-surface text-ink hover:bg-elevated hover:text-accent'
-                          : 'bg-surface text-ink hover:bg-elevated hover:text-accent'
+                        ? 'text-muted hover:bg-surface hover:text-ink'
+                        : 'text-ink hover:bg-surface'
                   }`}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-1.5 left-0 w-[2.5px] rounded-r-full bg-accent"
+                    />
+                  )}
+                  {ep.still && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={ep.still}
+                      alt=""
+                      loading="lazy"
+                      className="h-10 w-16 shrink-0 rounded object-cover opacity-90"
+                    />
+                  )}
                   <span
-                    className={`w-6 shrink-0 font-bold tabular-nums ${
-                      active ? 'text-[#110f0d]' : 'text-muted'
+                    className={`w-6 shrink-0 font-mono text-[11px] tabular-nums ${
+                      active ? 'text-accent' : 'text-muted'
                     }`}
                   >
                     {String(ep.number).padStart(2, '0')}
