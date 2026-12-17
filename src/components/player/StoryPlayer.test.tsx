@@ -147,14 +147,14 @@ it('defaults to Sadaharu for TV and switches to Pokayori HLS (CinePro) cleanly',
   render(<StoryPlayer story={story}/>);
   expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0');
   fireEvent.click(screen.getByRole('button',{name:/Player: .*Change/}));
-  fireEvent.click(screen.getByRole('button',{name:'Pokayori HLS (CinePro)'}));
+  fireEvent.click(screen.getByRole('button',{name:/Pokayori HLS \(CinePro\)/}));
   expect(fetchMock).toHaveBeenCalledWith(
     '/api/cinepro?type=tv&id=1396&season=1&episode=1',
     expect.objectContaining({ cache: 'no-store' })
   );
   fireEvent.click(screen.getByRole('button',{name:'Next'}));
   expect(screen.getByText(/Season 1 · Episode 2/)).toBeTruthy();
-  expect(await screen.findByText(/No direct stream available from CinePro Core/i)).toBeTruthy();
+  expect(await screen.findByText(/Switching streaming server/i)).toBeTruthy();
 });
 
 

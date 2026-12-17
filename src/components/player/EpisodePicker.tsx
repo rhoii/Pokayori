@@ -50,7 +50,7 @@ function Video({file,onNext}:{file:File;onNext:()=>void}) {
   </>;
 }
 
-export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onUseServer,watchStates,onProgress,onComplete,onToggleWatched,relations=[]}:{onlineEnabled?:boolean;story:StoryItem;solo:boolean;episode:number;select:(n:number)=>void;onUseServer?:(server:string)=>void;watchStates?:EpisodeWatchMap;onProgress?:(n:number,fraction:number)=>void;onComplete?:(n:number)=>void;onToggleWatched?:(n:number)=>void;relations?:StoryRelation[]}) {
+export function EpisodePicker({story,solo,episode,select,preferredSource='auto',onlineEnabled=false,onUseServer,watchStates,onProgress,onComplete,onToggleWatched,relations=[]}:{preferredSource?:string;onlineEnabled?:boolean;story:StoryItem;solo:boolean;episode:number;select:(n:number)=>void;onUseServer?:(server:string)=>void;watchStates?:EpisodeWatchMap;onProgress?:(n:number,fraction:number)=>void;onComplete?:(n:number)=>void;onToggleWatched?:(n:number)=>void;relations?:StoryRelation[]}) {
   const [knownTotal,setKnownTotal]=useState<number|null>(null);
   useEffect(()=>setKnownTotal(null),[story.id]);
   useEffect(()=>{
@@ -344,7 +344,7 @@ export function EpisodePicker({story,solo,episode,select,onlineEnabled=false,onU
       </div>
     </aside>
     <div className={'min-w-0 space-y-3 '+(theaterMode?'order-1':'lg:col-start-1 lg:row-start-1')}>
-    {!file && <AnimePahe onlineEnabled={onlineEnabled} key={episode} story={story} episode={episode} onNext={episode<max?()=>select(episode+1):undefined} onUseServer={onUseServer} onTotalEpisodes={setKnownTotal} onProgress={onProgress ? (frac)=>onProgress(episode,frac) : undefined} onComplete={onComplete ? ()=>onComplete(episode) : undefined} theaterMode={theaterMode} onToggleTheater={toggleTheater}/>}
+    {!file && <AnimePahe onlineEnabled={onlineEnabled} preferredSource={preferredSource} key={episode} story={story} episode={episode} onNext={episode<max?()=>select(episode+1):undefined} onUseServer={onUseServer} onTotalEpisodes={setKnownTotal} onProgress={onProgress ? (frac)=>onProgress(episode,frac) : undefined} onComplete={onComplete ? ()=>onComplete(episode) : undefined} theaterMode={theaterMode} onToggleTheater={toggleTheater}/>}
     {file && <Video key={episode+file.name+file.lastModified} file={file} onNext={()=>{onComplete?.(episode); if(files[episode+1])select(episode+1);}}/>}
     <div className="flex items-center justify-between gap-2 text-sm">
       <button disabled={episode<=1} className="min-h-11 rounded-lg bg-surface px-3 py-2 transition-all duration-150 hover:text-accent active:scale-95 disabled:opacity-40" onClick={()=>jump(episode-1)}>Previous</button>

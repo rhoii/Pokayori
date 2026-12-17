@@ -165,18 +165,20 @@ export function ArtHlsPlayer({
         airplay: true,
         hotkey: true,
         lang: 'en',
-        subtitle: defaultSub
+        ...(defaultSub
           ? {
-              url: defaultSub.url,
-              type: 'vtt',
-              encoding: 'utf-8',
-              style: {
-                color: '#f2ebe1',
-                fontSize: '20px',
-                textShadow: '0 2px 4px rgba(0,0,0,0.95)',
+              subtitle: {
+                url: defaultSub.url,
+                type: 'vtt',
+                encoding: 'utf-8',
+                style: {
+                  color: '#f2ebe1',
+                  fontSize: '20px',
+                  textShadow: '0 2px 4px rgba(0,0,0,0.95)',
+                },
               },
             }
-          : undefined,
+          : {}),
         settings,
         customType: {
           m3u8(video: HTMLVideoElement, url: string, instance: Artplayer) {

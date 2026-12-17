@@ -65,13 +65,13 @@ type AttemptDiagnostic = {
 };
 
 type Result = {provider?:string;sourceKey?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
-type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void;onProgress?:(fraction:number)=>void;onComplete?:()=>void;theaterMode?:boolean;onToggleTheater?:()=>void};
+type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;preferredSource?:string;onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void;onProgress?:(fraction:number)=>void;onComplete?:()=>void;theaterMode?:boolean;onToggleTheater?:()=>void};
 
-export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,onTotalEpisodes,onProgress,onComplete,theaterMode=false,onToggleTheater}:Props) {
+export function AnimePahe({story,episode,preferredSource='auto',onNext,onlineEnabled=false,onUseServer,onTotalEpisodes,onProgress,onComplete,theaterMode=false,onToggleTheater}:Props) {
   const initialPrefs=useRef(loadPlayerPrefs());
   const [result,setResult]=useState<Result>();
   const [index,setIndex]=useState(0);
-  const [source,setSource]=useState('auto');
+  const [source,setSource]=useState(preferredSource);
   const [retry,setRetry]=useState(0);
   const [error,setError]=useState('');
   const [diagnostics,setDiagnostics]=useState<AttemptDiagnostic[]>([]);
@@ -113,6 +113,13 @@ export function AnimePahe({story,episode,onNext,onlineEnabled=false,onUseServer,
     }
     setIndex(nextIndex);
   };
+
+  useEffect(()=>{
+    if(video.current && Number.isFinite(video.current.currentTime) && video.current.currentTime>3) {
+      preservedTimeRef.current=video.current.currentTime;
+    }
+    setSource(preferredSource);
+  },[preferredSource]);
 
   const handleSpeedChange=(nextSpeed:number)=>{
     setSpeed(nextSpeed);

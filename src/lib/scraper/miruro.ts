@@ -42,7 +42,9 @@ interface MiruroWatchResponse {
 
 const episodesCache = new Map<number, { providers: Record<string, MiruroProviderData>; expiresAt: number }>();
 
-const PROVIDER_ORDER = ['bee', 'hop', 'sun', 'zoro', 'arc', 'kiwi'];
+// Prioritize Miruro's independent non-AniKoto upstreams with working WebVTT subtitles
+// (hop first, then sun, zoro, arc, kiwi, bee).
+const PROVIDER_ORDER = ['hop', 'sun', 'zoro', 'arc', 'kiwi', 'bee'];
 
 async function fetchMiruroJson<T>(path: string, timeoutMs = 7000): Promise<T | null> {
   try {
@@ -187,17 +189,6 @@ export async function resolveMiruro(
         intro,
         outro,
       });
-    }
-
-    // Add embed fallbacks if no HLS or as extra options
-    for (const stream of watch.streams) {
-      if (stream.type === 'embed' && stream.url && /^https:\/\//i.test(stream.url) && !seenUrls.has(stream.url)) {
-        seenUrls.add(stream.url);
-        options.push({
-          url: stream.url,
-          label: `${audioLabel} · ${stream.server || 'Embed'}`,
-        });
-      }
     }
   };
 

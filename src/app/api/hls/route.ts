@@ -103,8 +103,9 @@ export async function GET(request: Request) {
     });
   }
 
+  const isVtt = /\.vtt(?:$|\?)/i.test(finalUrl.pathname + finalUrl.search) || /text\/vtt/i.test(contentType);
   const outHeaders = mediaSecurityHeaders({
-    'Content-Type': contentType || 'application/octet-stream',
+    'Content-Type': isVtt ? 'text/vtt; charset=utf-8' : contentType || 'application/octet-stream',
     'Cache-Control': 'private, max-age=300',
   });
   for (const h of ['content-length', 'content-range', 'accept-ranges', 'etag']) {

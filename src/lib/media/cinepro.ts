@@ -68,7 +68,7 @@ interface CacheEntry {
 import { dedupeInFlight, logStreamDiagnostic } from '@/lib/media/providerHealth';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const REQUEST_TIMEOUT_MS = 35_000;
+const REQUEST_TIMEOUT_MS = 12_000;
 const lookupCache = new Map<string, CacheEntry>();
 
 export function clearCineProCache() {

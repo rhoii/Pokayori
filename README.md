@@ -32,6 +32,20 @@ A personal Next.js app for discovering, tracking, watching, and reading **Movies
    ```
    Open [http://localhost:3000](http://localhost:3000) in your browser.
 
+## Streaming Providers & Reliability
+
+Pokayori uses separate, independently configurable streaming registries with bounded failover (**10s** per-provider timeout, **30s** overall startup deadline), rolling EWMA latency monitoring, provider cooldowns, and hardened `/api/hls` proxying (SSRF protection, byte-range forwarding, and `text/vtt` subtitle normalization):
+
+- **Anime (Direct HLS-only, zero iframes)**:
+  - **Yorozuya (AniKoto — `anime-hls`, priority `5`)**: Primary native HLS provider with Sub/Dub audio, WebVTT subtitles, and skip-intro/outro ranges.
+  - **Miruro (`miruro-hls`, priority `15`)**: Secondary native HLS provider via Miruro API v2.0 (`MIRURO_API_URL`, defaults to `https://api.hiyori.tv`), prioritizing independent non-AniKoto upstreams (`hop` / `sun`) with WebVTT subtitles and strict Sub/Dub matching.
+  - **Metadata Cross-Mapping**: Public **ARM** (`arm.haglund.dev`) and **AniZip** (`api.ani.zip`) cross-mapping for AniList/MAL/TMDB IDs, split-cour detection, and prequel episode offsets.
+- **Movies & TV Series**:
+  - **Sadaharu (BingeBang — `bingebang`, priority `5`)**: Default Movie/TV player, isolated from CinePro failures.
+  - **Pokayori HLS (CinePro Core — `cinepro`, priority `20`)**: Optional self-hosted OMSS HLS backend configured via `CINEPRO_API_URL`.
+
+See [.env.example](.env.example) for all server-side provider toggles and timeout settings. Never commit `.env.local` or API keys.
+
 ## Scripts
 
 - `npm run dev` — Start development server
