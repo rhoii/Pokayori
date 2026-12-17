@@ -450,7 +450,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-[1400px] flex-1 px-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-8 sm:px-8 md:pb-20 lg:px-10"
+        className="mx-auto w-full max-w-[1400px] flex-1 px-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-8 sm:px-8 md:pb-6 lg:px-10"
       >
         {children}
       </main>

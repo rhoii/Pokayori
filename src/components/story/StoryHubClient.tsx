@@ -167,7 +167,7 @@ export function StoryHubClient({
 
     return (
       <section aria-label={isWatchable ? 'Cozy Theater Player' : 'Chapter reader'} className="mx-auto max-w-[82rem] min-w-0 space-y-5">
-        <header className="flex min-w-0 flex-col gap-2.5 border-b border-border pb-3.5 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+        <header className="flex min-w-0 flex-col gap-2 border-b border-border pb-3.5 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-3 text-xs text-muted">
               <Link
@@ -189,15 +189,6 @@ export function StoryHubClient({
               {story.title}
             </h1>
           </div>
-          {bridges.length > 0 && (
-            <Link
-              href={`/story/${bridges[0].targetStory.id}?open=1`}
-              className="group inline-flex min-h-9 w-fit shrink-0 items-center gap-1.5 border-b border-transparent pb-0.5 text-xs font-medium text-accent transition-colors duration-150 hover:border-accent hover:text-ink"
-            >
-              <span>Continue to {bridges[0].targetStory.mediaType}</span>
-              <ArrowRight size={13} aria-hidden="true" className="transition-transform duration-150 group-hover:translate-x-0.5" />
-            </Link>
-          )}
         </header>
         {showTopChain && (
           <nav aria-label="Seasons and related parts" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border pb-3 text-xs">
@@ -238,24 +229,104 @@ export function StoryHubClient({
         {isWatchable ? (
           <>
             <StoryPlayer key={story.id} story={story} trailer={trailerId} onlineEnabled={onlineEnabled} relations={related} />
-            {story.synopsis && (
-              <aside aria-label="Story notes" className="border-t border-border pt-4">
-                <div className="max-w-3xl space-y-1.5">
-                  <p className={`text-sm leading-relaxed text-muted ${expandedSynopsis ? '' : 'line-clamp-2'}`}>
-                    {story.synopsis}
-                  </p>
-                  {isLongSynopsis && (
-                    <button
-                      type="button"
-                      onClick={() => setExpandedSynopsis((v) => !v)}
-                      className="text-xs font-medium text-accent transition-colors duration-150 hover:text-ink"
+
+            {/* Full-Width Editorial Story Information (70%) + Continue the Story (30%) */}
+            <div
+              className={`border-t border-border pt-6 ${
+                bridges.length > 0
+                  ? 'grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:items-start lg:gap-8'
+                  : ''
+              }`}
+            >
+              <aside aria-label={`About ${story.title}`} className="min-w-0">
+                <div className="flex items-start gap-4 sm:gap-5">
+                  <Link
+                    href={detailsUrl}
+                    className="aspect-[2/3] w-[76px] shrink-0 overflow-hidden rounded-lg bg-surface sm:w-[92px]"
+                  >
+                    <SafeCoverImage
+                      src={story.coverImage}
+                      alt={story.title}
+                      mediaType={story.mediaType}
+                      className="h-full w-full object-cover"
+                    />
+                  </Link>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div>
+                      <h2 className="font-display text-base font-semibold tracking-tight text-ink sm:text-lg">
+                        About {story.title}
+                      </h2>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {[
+                          story.year ? String(story.year) : null,
+                          ...(story.genres ?? []).slice(0, 3),
+                          story.totalUnits ? formatUnitText(story.totalUnits, story.unitLabel) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                    {story.synopsis && (
+                      <div className="space-y-1">
+                        <p className={`text-sm leading-relaxed text-muted ${expandedSynopsis ? '' : 'line-clamp-3'}`}>
+                          {story.synopsis}
+                        </p>
+                        {isLongSynopsis && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedSynopsis((v) => !v)}
+                            className="text-xs font-medium text-muted transition-colors hover:text-ink"
+                          >
+                            {expandedSynopsis ? 'Show less' : 'Read more'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <Link
+                      href={detailsUrl}
+                      className="inline-block pt-0.5 text-xs font-medium text-accent transition-colors hover:text-ink"
                     >
-                      {expandedSynopsis ? 'Show less' : 'Read full synopsis'}
-                    </button>
-                  )}
+                      View series details
+                    </Link>
+                  </div>
                 </div>
               </aside>
-            )}
+
+              {bridges.length > 0 && (
+                <aside
+                  aria-label="Continue the story"
+                  className="min-w-0 border-t border-border pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0"
+                >
+                  <Link
+                    href={`/story/${bridges[0].targetStory.id}?open=1`}
+                    className="group flex items-start gap-3.5 transition-colors"
+                  >
+                    <div className="aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-md bg-surface">
+                      <SafeCoverImage
+                        src={bridges[0].targetStory.coverImage}
+                        alt={bridges[0].targetStory.title}
+                        mediaType={bridges[0].targetStory.mediaType}
+                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-[11px] font-medium text-muted">Continue the story</p>
+                      <h3 className="line-clamp-2 font-display text-sm font-semibold leading-snug text-ink transition-colors group-hover:text-accent">
+                        {bridges[0].targetStory.title}
+                      </h3>
+                      <span className="inline-flex items-center gap-1.5 pt-0.5 text-xs font-medium text-accent transition-colors group-hover:text-ink">
+                        <span>Read original {bridges[0].targetStory.mediaType}</span>
+                        <ArrowRight
+                          size={13}
+                          aria-hidden="true"
+                          className="transition-transform duration-150 group-hover:translate-x-0.5"
+                        />
+                      </span>
+                    </div>
+                  </Link>
+                </aside>
+              )}
+            </div>
           </>
         ) : (
           <ChapterReader title={story.title}

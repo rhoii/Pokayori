@@ -23,6 +23,7 @@ it('keeps AniList IDs separate from MAL and maps TMDB episodes',()=>{
 it('opens immediately and advances only on an authenticated frame event',()=>{
   const story = CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
   render(<StoryPlayer story={story}/>);
+  fireEvent.click(screen.getByText('Other ways to watch'));
   fireEvent.click(screen.getByText('Show alternate players'));
   fireEvent.click(screen.getByText('Gintoki'));
   expect(screen.getByTitle(story.title)).toHaveAttribute('src','https://megaplay.buzz/stream/mal/52991/1/sub');
@@ -43,7 +44,8 @@ it('returns to the same episode in the episode picker if AnimePahe fails',async(
   const story = CURATED_STORIES.find(s=>s.id==='solo-leveling-anime')!;
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json({error:'Title search: provider unavailable (503)'},{status:502})));
   render(<StoryPlayer story={story}/>);
-  expect(screen.getByText('Watch episode 1 on Crunchyroll')).toHaveAttribute('href','https://www.crunchyroll.com/watch/G9DUEMW42/im-used-to-it');
+  fireEvent.click(screen.getByText('Other ways to watch'));
+  expect(screen.getByRole('link',{name:/Watch episode 1 on Crunchyroll/i})).toHaveAttribute('href','https://www.crunchyroll.com/watch/G9DUEMW42/im-used-to-it');
   fireEvent.click(screen.getByLabelText('Episode 2'));
   fireEvent.click(screen.getByText('Show alternate players'));
 
@@ -57,6 +59,7 @@ it('returns to the same episode in the episode picker if AnimePahe fails',async(
 it('reloads a blank player and switches sources without losing the selected episode',()=>{
   const story = CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
   render(<StoryPlayer story={story}/>);
+  fireEvent.click(screen.getByText('Other ways to watch'));
   fireEvent.click(screen.getByText('Show alternate players'));
   fireEvent.click(screen.getByText('Kagura'));
   fireEvent.click(screen.getByText('Next'));
@@ -75,6 +78,7 @@ it('opens the season without a failed iframe and advances files in episode order
   const story=CURATED_STORIES.find(s=>s.id==='solo-leveling-anime')!;
   const {container,unmount}=render(<StoryPlayer story={story}/>);
   expect(container.querySelector('iframe')).toBeNull();
+  fireEvent.click(screen.getByText('Other ways to watch'));
   const files=['S01E02.mp4','S01E01.mp4'].map(name=>new File([],name));
   fireEvent.change(screen.getByLabelText('Open season folder'),{target:{files}});
   expect(screen.getByText('S01E01.mp4')).toBeTruthy();
@@ -91,6 +95,7 @@ it('plays AnimePahe media in the shared picker and advances after playback',asyn
     options:[{url:'https://media.example/1.mp4',label:'720p'},{url:'https://kwik.si/e/example',label:'Backup'}]}));
   vi.stubGlobal('fetch',mock);
   const {container}=render(<StoryPlayer story={story}/>);
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
   await screen.findByLabelText('Quality and audio');
   const video=container.querySelector('video')!;
   expect(video.src).toBe('https://media.example/1.mp4');
@@ -120,6 +125,7 @@ it('recovers Frieren episode 2 on Sadaharu when Yorozuya returns 503',async()=>{
     : Response.json({error:'Provider unavailable (503)'},{status:502})));
   const {container}=render(<StoryPlayer story={story}/>);
   fireEvent.click(screen.getByLabelText('Episode 2'));
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
   await screen.findByText('Sadaharu',{selector:'strong'});
   expect(container.querySelector('video')?.src).toBe('https://cdn.example/2.mp4');
 });
@@ -129,11 +135,13 @@ it('plays a Sadaharu response without an external page and filters episodes in l
     ? Response.json({provider:'BingeAPI',options:[{url:'https://cdn.example/ep.mp4',label:'sub'}]})
     : Response.json(null)));
   const {container}=render(<StoryPlayer story={story}/>);
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
   await screen.findByText('Sadaharu',{selector:'strong'});
   expect(container.querySelector('video')?.src).toBe('https://cdn.example/ep.mp4');
-  // Defaults to editorial list view; verify Grid <-> List toggle and episode jump
-  fireEvent.click(screen.getByText('Grid'));
-  fireEvent.click(screen.getByText('List'));
+  // Defaults to editorial list view in sidebar; verify Gallery / Grid / List toggles and episode jump
+  fireEvent.click(screen.getByLabelText('Gallery'));
+  fireEvent.click(screen.getByLabelText('Grid'));
+  fireEvent.click(screen.getByLabelText('List'));
   fireEvent.change(screen.getByLabelText('Jump to episode'),{target:{value:'22'}});
   fireEvent.click(screen.getByLabelText('Episode 22'));
   expect(screen.getByLabelText('Episode 22')).toHaveAttribute('aria-pressed','true');

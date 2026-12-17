@@ -95,6 +95,7 @@ function refreshDiscovery(): Promise<StoryItem[]> {
     .then((groups) => {
       const items = dedupeStories(groups.flat());
       const known = new Set(CURATED_STORIES.map((item) => item.mediaType + ':' + item.title.toLowerCase().trim()));
+      const seenIds = new Set<string>(CURATED_STORIES.map((item) => item.id));
       const result: StoryItem[] = [];
       for (const item of items) {
         if (known.has(item.mediaType + ':' + item.title.toLowerCase().trim())) continue;
@@ -109,6 +110,8 @@ function refreshDiscovery(): Promise<StoryItem[]> {
         } catch {
           /* Keep the title usable in this process if persistence is unavailable. */
         }
+        if (seenIds.has(saved.id)) continue;
+        seenIds.add(saved.id);
         dynamicStoryIndex.set(saved.id, saved);
         result.push(saved);
       }

@@ -273,7 +273,32 @@ export function StoryPlayer({story,onlineEnabled=false,relations=[]}:{story:Stor
       {failoverNote && <p role="status" className="text-xs text-accent">{failoverNote}</p>}
       {solo && server !== 'Episodes' && server !== 'Miruro' && episode === 1 && <a className="inline-block text-sm text-accent underline" target="_blank" rel="noreferrer"
         href="https://www.crunchyroll.com/watch/G9DUEMW42/im-used-to-it">Watch episode 1 on Crunchyroll</a>}
-      {server === 'Episodes' || server === 'Miruro' ? <EpisodePicker preferredSource={server === 'Miruro' ? 'miruro' : 'auto'} onSelectSource={handleSelectServer} onlineEnabled={onlineEnabled} story={story} solo={solo} episode={episode} select={n=>select(1,n)} watchStates={watchStates} onProgress={(n,frac)=>handleProgress(1,n,frac)} onComplete={n=>handleComplete(1,n)} onToggleWatched={n=>handleToggleWatched(1,n)} relations={relations} onUseServer={(id || aniId) ? handleSelectServer : undefined} /> :
+      {server === 'Episodes' || server === 'Miruro' ? (
+        <EpisodePicker
+          preferredSource={server === 'Miruro' ? 'miruro' : 'auto'}
+          onSelectSource={handleSelectServer}
+          showAlternatePlayers={showPlayers}
+          onToggleAlternatePlayers={() => setShowPlayers((v) => !v)}
+          alternatePlayersSlot={
+            <ServerSelector
+              options={selectorOptions}
+              selectedId={server}
+              onSelect={handleSelectServer}
+            />
+          }
+          onlineEnabled={onlineEnabled}
+          story={story}
+          solo={solo}
+          episode={episode}
+          select={n=>select(1,n)}
+          watchStates={watchStates}
+          onProgress={(n,frac)=>handleProgress(1,n,frac)}
+          onComplete={n=>handleComplete(1,n)}
+          onToggleWatched={n=>handleToggleWatched(1,n)}
+          relations={relations}
+          onUseServer={(id || aniId) ? handleSelectServer : undefined}
+        />
+      ) :
       type === 'tv' && id ? <div className="space-y-4">
         <div className={`grid grid-cols-1 items-start gap-6 ${theaterMode ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_18.5rem] xl:grid-cols-[minmax(0,1fr)_20rem]'}`}>
           <div className="min-w-0 space-y-3">
@@ -367,64 +392,60 @@ export function StoryPlayer({story,onlineEnabled=false,relations=[]}:{story:Stor
         </details>
       </>}
 
-      {/* Integrated Screening Room Source Toolbar (beneath player) */}
-      <div className="space-y-2.5 border-t border-border pt-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1 text-xs">
-            {server !== 'Episodes' && server !== 'Miruro' && (
-              <>
-                <span className="mr-1.5 text-muted">Source</span>
-                {!showPlayers && quickSources.map((opt) => {
-                  const active = opt.id === server;
-                  const unavailable = opt.disabled || opt.status === 'unavailable';
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={unavailable}
-                      aria-pressed={active}
-                      onClick={() => handleSelectServer(opt.id)}
-                      className={`relative inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
-                        active
-                          ? 'bg-surface font-semibold text-ink'
-                          : 'text-muted hover:bg-surface hover:text-ink'
-                      }`}
-                    >
-                      {active && (
-                        <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent" />
-                      )}
-                      <span>{opt.name}</span>
-                      <span className={`text-[10px] ${opt.format === 'HLS' ? 'text-accent' : 'text-muted opacity-75'}`}>
-                        {opt.format}
-                      </span>
-                    </button>
-                  );
-                })}
-              </>
-            )}
-          </div>
-          <button
-            type="button"
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
-            aria-expanded={showPlayers}
-            onClick={() => setShowPlayers(!showPlayers)}
-          >
-            {showPlayers
-              ? 'Hide alternate players'
-              : server === 'Episodes' || server === 'Miruro'
-                ? 'Show alternate players'
+      {/* Integrated Screening Room Source Toolbar (for Movies, TV, and alternate embed players) */}
+      {server !== 'Episodes' && server !== 'Miruro' && (
+        <div className="space-y-2.5 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1 text-xs">
+              <span className="mr-1.5 text-muted">Source</span>
+              {!showPlayers && quickSources.map((opt) => {
+                const active = opt.id === server;
+                const unavailable = opt.disabled || opt.status === 'unavailable';
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={unavailable}
+                    aria-pressed={active}
+                    onClick={() => handleSelectServer(opt.id)}
+                    className={`relative inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
+                      active
+                        ? 'bg-surface font-semibold text-ink'
+                        : 'text-muted hover:bg-surface hover:text-ink'
+                    }`}
+                  >
+                    {active && (
+                      <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent" />
+                    )}
+                    <span>{opt.name}</span>
+                    <span className={`text-[10px] ${opt.format === 'HLS' ? 'text-accent' : 'text-muted opacity-75'}`}>
+                      {opt.format}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-muted transition-colors duration-150 hover:bg-surface hover:text-ink"
+              aria-expanded={showPlayers}
+              onClick={() => setShowPlayers(!showPlayers)}
+            >
+              {showPlayers
+                ? 'Hide alternate players'
                 : 'Player: ' + serverLabel(server) + ' · Change'}
-          </button>
-        </div>
+            </button>
+          </div>
 
-        {showPlayers && (
-          <ServerSelector
-            options={selectorOptions}
-            selectedId={server}
-            onSelect={handleSelectServer}
-          />
-        )}
-      </div>
+          {showPlayers && (
+            <ServerSelector
+              options={selectorOptions}
+              selectedId={server}
+              onSelect={handleSelectServer}
+            />
+          )}
+        </div>
+      )}
     </div>}
     {legacy && <section aria-label="Online source availability" className="border-t border-border py-8 text-center">
       <h2 className="font-display text-xl font-semibold">No additional online player available</h2>

@@ -65,9 +65,62 @@ type AttemptDiagnostic = {
 };
 
 type Result = {provider?:string;sourceKey?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
-type Props={onlineEnabled?:boolean;story:StoryItem;episode:number;preferredSource?:string;preferredAudio?:'sub'|'dub';onNext?:()=>void;onUseServer?:(server:string)=>void;onTotalEpisodes?:(count:number)=>void;onProgress?:(fraction:number)=>void;onComplete?:()=>void;theaterMode?:boolean;onToggleTheater?:()=>void};
+export interface AnimePlaybackSnapshot {
+  providerLabel: string;
+  source: string;
+  hasSub: boolean;
+  hasDub: boolean;
+  options: { label: string; url: string }[];
+  selectedIndex: number;
+  selectOption: (idx: number) => void;
+  selectSource: (src: string) => void;
+}
 
-export function AnimePahe({story,episode,preferredSource='auto',preferredAudio,onNext,onlineEnabled=false,onUseServer,onTotalEpisodes,onProgress,onComplete,theaterMode=false,onToggleTheater}:Props) {
+type Props={
+  onlineEnabled?:boolean;
+  story:StoryItem;
+  episode:number;
+  preferredSource?:string;
+  preferredAudio?:'sub'|'dub';
+  autoNext?:boolean;
+  onAutoNextChange?:(next:boolean)=>void;
+  autoplay?:boolean;
+  onAutoplayChange?:(next:boolean)=>void;
+  dimLights?:boolean;
+  onDimLightsChange?:(next:boolean)=>void;
+  hideInlineSettings?:boolean;
+  onPlaybackSnapshot?:(snapshot:AnimePlaybackSnapshot)=>void;
+  onNext?:()=>void;
+  onUseServer?:(server:string)=>void;
+  onTotalEpisodes?:(count:number)=>void;
+  onProgress?:(fraction:number)=>void;
+  onComplete?:()=>void;
+  theaterMode?:boolean;
+  onToggleTheater?:()=>void;
+};
+
+export function AnimePahe({
+  story,
+  episode,
+  preferredSource='auto',
+  preferredAudio,
+  autoNext:controlledAutoNext,
+  onAutoNextChange:onControlledAutoNextChange,
+  autoplay:controlledAutoplay,
+  onAutoplayChange:onControlledAutoplayChange,
+  dimLights:controlledDimLights,
+  onDimLightsChange:onControlledDimLightsChange,
+  hideInlineSettings=false,
+  onPlaybackSnapshot,
+  onNext,
+  onlineEnabled=false,
+  onUseServer,
+  onTotalEpisodes,
+  onProgress,
+  onComplete,
+  theaterMode=false,
+  onToggleTheater,
+}:Props) {
   const initialPrefs=useRef(loadPlayerPrefs());
   const [result,setResult]=useState<Result>();
   const [index,setIndex]=useState(0);
@@ -78,14 +131,22 @@ export function AnimePahe({story,episode,preferredSource='auto',preferredAudio,o
   const [checkingProvider,setCheckingProvider]=useState('Yorozuya');
   const [failedSources,setFailedSources]=useState<string[]>([]);
   const [playbackState,setPlaybackState]=useState<PlaybackState>('resolving');
-  const [auto,setAuto]=useState(initialPrefs.current.autoNext);
-  const [autoplay,setAutoplay]=useState(initialPrefs.current.autoplay);
+  const [internalAuto,setInternalAuto]=useState(initialPrefs.current.autoNext);
+  const [internalAutoplay,setInternalAutoplay]=useState(initialPrefs.current.autoplay);
+  const auto = controlledAutoNext !== undefined ? controlledAutoNext : internalAuto;
+  const autoplay = controlledAutoplay !== undefined ? controlledAutoplay : internalAutoplay;
   const [levels,setLevels]=useState<{index:number;label:string}[]>([]);
   const [quality,setQuality]=useState(-1);
   const [speed,setSpeed]=useState(initialPrefs.current.speed);
   const [videoReady,setVideoReady]=useState(false);
   const [buffering,setBuffering]=useState(false);
-  const [dimLights,setDimLights]=useState(false);
+  const [internalDimLights,setInternalDimLights]=useState(false);
+  const dimLights = controlledDimLights !== undefined ? controlledDimLights : internalDimLights;
+  const setDimLights = (next:boolean | ((prev:boolean)=>boolean)) => {
+    const resolved = typeof next === 'function' ? next(dimLights) : next;
+    if (onControlledDimLightsChange) onControlledDimLightsChange(resolved);
+    else setInternalDimLights(resolved);
+  };
   const [resumePromptSec,setResumePromptSec]=useState(0);
   const hlsRef=useRef<Player|null>(null);
   const playerBox=useRef<HTMLDivElement>(null);
@@ -143,14 +204,39 @@ export function AnimePahe({story,episode,preferredSource='auto',preferredAudio,o
   };
 
   const handleAutoNextChange=(nextAuto:boolean)=>{
-    setAuto(nextAuto);
+    if (onControlledAutoNextChange) onControlledAutoNextChange(nextAuto);
+    else setInternalAuto(nextAuto);
     savePlayerPrefs({autoNext:nextAuto});
   };
 
   const handleAutoplayChange=(nextAutoplay:boolean)=>{
-    setAutoplay(nextAutoplay);
+    if (onControlledAutoplayChange) onControlledAutoplayChange(nextAutoplay);
+    else setInternalAutoplay(nextAutoplay);
     savePlayerPrefs({autoplay:nextAutoplay});
   };
+
+  const onPlaybackSnapshotRef=useRef(onPlaybackSnapshot);
+  onPlaybackSnapshotRef.current=onPlaybackSnapshot;
+
+  useEffect(()=>{
+    if(!result?.options?.length) return;
+    const hasDub = result.options.some((o) => /dub/i.test(o.label));
+    const hasSub = result.options.some((o) => !/dub/i.test(o.label));
+    onPlaybackSnapshotRef.current?.({
+      providerLabel: displayProvider(result.provider),
+      source,
+      hasSub,
+      hasDub,
+      options: result.options.map((o) => ({ label: o.label, url: o.url })),
+      selectedIndex: index,
+      selectOption: handleSelectOption,
+      selectSource: (nextSrc: string) => {
+        setSource(nextSrc);
+        setResult(undefined);
+        setIndex(0);
+      },
+    });
+  },[result, index, source]);
 
   useEffect(()=>{
     const masterController=new AbortController();
@@ -447,23 +533,25 @@ export function AnimePahe({story,episode,preferredSource='auto',preferredAudio,o
     </div>
   );
   return <div className="flex flex-col gap-3">
-    <details className="order-last text-sm">
-      <summary className="cursor-pointer py-2 text-muted hover:text-accent">Playback settings</summary>
-    <div className="flex flex-wrap items-center gap-3 text-sm">
-            <strong>{displayProvider(result.provider)}</strong>
-      <select aria-label="Streaming source" className="rounded-lg bg-bg p-2" value={source} onChange={e=>{
-        setSource(e.target.value); setResult(undefined); setIndex(0);
-      }}>
-        <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
-      </select>
-      <select aria-label="Quality and audio" className="max-w-full rounded-lg bg-bg p-2" value={index} onChange={e=>handleSelectOption(+e.target.value)}>
-        {result.options.map((item,i)=><option key={`${item.label}:${item.url}:${i}`} value={i}>{item.label}</option>)}
-      </select>
-      {!embedded && onNext && <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-accent" checked={auto} onChange={e=>handleAutoNextChange(e.target.checked)}/> Auto next</label>}
-      {!embedded && <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-accent" checked={autoplay} onChange={e=>handleAutoplayChange(e.target.checked)}/> Autoplay</label>}
-      {!embedded && <button type="button" aria-pressed={dimLights} onClick={()=>setDimLights(v=>!v)} className={`ml-auto rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${dimLights?'border-accent bg-accent text-accent-ink':'border-border bg-bg text-muted hover:text-ink'}`}>{dimLights?'Lights on':'Dim lights'}</button>}
-    </div>
-    </details>
+    {!hideInlineSettings && (
+      <details className="order-last text-sm">
+        <summary className="cursor-pointer py-2 text-muted hover:text-accent">Playback settings</summary>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <strong>{displayProvider(result.provider)}</strong>
+          <select aria-label="Streaming source" className="rounded-lg bg-bg p-2" value={source} onChange={e=>{
+            setSource(e.target.value); setResult(undefined); setIndex(0);
+          }}>
+            <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
+          </select>
+          <select aria-label="Quality and audio" className="max-w-full rounded-lg bg-bg p-2" value={index} onChange={e=>handleSelectOption(+e.target.value)}>
+            {result.options.map((item,i)=><option key={`${item.label}:${item.url}:${i}`} value={i}>{item.label}</option>)}
+          </select>
+          {!embedded && onNext && <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-accent" checked={auto} onChange={e=>handleAutoNextChange(e.target.checked)}/> Auto next</label>}
+          {!embedded && <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-accent" checked={autoplay} onChange={e=>handleAutoplayChange(e.target.checked)}/> Autoplay</label>}
+          {!embedded && <button type="button" aria-pressed={dimLights} onClick={()=>setDimLights(v=>!v)} className={`ml-auto rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${dimLights?'border-accent bg-accent text-accent-ink':'border-border bg-bg text-muted hover:text-ink'}`}>{dimLights?'Lights on':'Dim lights'}</button>}
+        </div>
+      </details>
+    )}
     {dimLights && (
       <div
         aria-hidden="true"

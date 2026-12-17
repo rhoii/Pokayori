@@ -162,8 +162,16 @@ export function Rail({title,items,href,tabs,panelLabel}:{
   title:string;items:StoryItem[];href?:string;tabs?:React.ReactNode;panelLabel?:string;
 }){
   const { rail, dragging, scroll, dragProps } = useDragScroll();
-  const { canScrollLeft, canScrollRight } = useScrollEdges(rail, [items.length, title]);
-  if(!items.length && !tabs)return null;
+  const uniqueItems = useMemo(() => {
+    const seen = new Set<string>();
+    return items.filter((s) => {
+      if (seen.has(s.id)) return false;
+      seen.add(s.id);
+      return true;
+    });
+  }, [items]);
+  const { canScrollLeft, canScrollRight } = useScrollEdges(rail, [uniqueItems.length, title]);
+  if(!uniqueItems.length && !tabs)return null;
   return <section aria-label={title} className={tabs ? 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4' : 'space-y-5'}>
     <div className={tabs ? 'contents' : 'flex flex-wrap items-center justify-between gap-1 sm:gap-3'}>
       {tabs ?? <h2 className="font-display text-xl font-semibold text-ink sm:text-2xl">{title}</h2>}
@@ -185,8 +193,8 @@ export function Rail({title,items,href,tabs,panelLabel}:{
           dragging ? 'snap-none cursor-grabbing' : 'snap-x cursor-grab'
         }`}
       >
-        {!items.length && <p className="text-sm text-muted">No titles available yet.</p>}
-        {items.map(story=><div className="w-[44%] max-w-[12.5rem] shrink-0 snap-start sm:w-[29%] md:w-[22%] lg:w-[16%]" key={story.id}><StoryCard story={story}/></div>)}
+        {!uniqueItems.length && <p className="text-sm text-muted">No titles available yet.</p>}
+        {uniqueItems.map(story=><div className="w-[44%] max-w-[12.5rem] shrink-0 snap-start sm:w-[29%] md:w-[22%] lg:w-[16%]" key={story.id}><StoryCard story={story}/></div>)}
       </div>
       {canScrollLeft && (
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-bg to-transparent" />
@@ -201,11 +209,19 @@ export function Rail({title,items,href,tabs,panelLabel}:{
 
 export function RecentlyReleased({ stories }: { stories: StoryItem[] }) {
   const today = new Date().toISOString().slice(0, 10);
-  const newest = useMemo(() => stories
-    .filter(s => s.year !== null && s.year <= Number(today.slice(0, 4)) &&
-      s.status !== 'upcoming' && (!s.releaseDate || s.releaseDate.slice(0, 10) <= today))
-    .sort((a,b) => (b.year ?? 0) - (a.year ?? 0) || (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
-    .slice(0,12), [stories, today]);
+  const newest = useMemo(() => {
+    const seen = new Set<string>();
+    return stories
+      .filter(s => s.year !== null && s.year <= Number(today.slice(0, 4)) &&
+        s.status !== 'upcoming' && (!s.releaseDate || s.releaseDate.slice(0, 10) <= today))
+      .sort((a,b) => (b.year ?? 0) - (a.year ?? 0) || (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
+      .filter(s => {
+        if (seen.has(s.id)) return false;
+        seen.add(s.id);
+        return true;
+      })
+      .slice(0,12);
+  }, [stories, today]);
   return <Rail title="Recently Released" items={newest} href="/explore?sort=newest" />;
 }
 

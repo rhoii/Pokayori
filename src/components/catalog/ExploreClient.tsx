@@ -134,7 +134,14 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     sort !== 'recommended' && SORT_OPTIONS.find(option => option.value === sort)?.label,
   ].filter(Boolean).join(' / ');
   const formats = MEDIA_OPTIONS.filter(opt => matchesTab(tab, opt.value));
-  const results = items.filter(item => matchesTab(tab, item.mediaType));
+  const results = React.useMemo(() => {
+    const seen = new Set<string>();
+    return items.filter((item) => {
+      if (!matchesTab(tab, item.mediaType) || seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }, [items, tab]);
   const hasActiveFilters =
     query.trim().length > 0 || media !== 'all' || mood !== 'all' || sort !== 'recommended' || status!=='all';
 
