@@ -51,10 +51,10 @@ describe('Cozy Craft & Interactive Motion Upgrade', () => {
       </ShelfProvider>
     );
 
-    expect(screen.getByRole('dialog', { name: /Quick search Pokayori/i })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /Search Pokayori/i })).toBeTruthy();
     expect(screen.getByText("Frieren: Beyond Journey's End")).toBeTruthy();
 
-    const input = screen.getByLabelText('Quick search query');
+    const input = screen.getByLabelText('Search query');
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(pushMock).toHaveBeenCalledWith('/story/frieren-anime');
     expect(onClose).toHaveBeenCalledTimes(1);

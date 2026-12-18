@@ -5,8 +5,12 @@ export interface TmdbMovieResult {
   id: number;
   title?: string | null;
   original_title?: string | null;
+  original_language?: string | null;
   release_date?: string | null;
   vote_average?: number | null;
+  vote_count?: number | null;
+  popularity?: number | null;
+  genre_ids?: number[] | null;
   poster_path?: string | null;
   backdrop_path?: string | null;
   overview?: string | null;
@@ -16,7 +20,9 @@ export function normalizeTmdbMovie(movie: TmdbMovieResult): StoryItem {
   const year = movie.release_date ? Number.parseInt(movie.release_date.slice(0, 4), 10) : null;
   const coverImage = movie.poster_path
     ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w500${movie.poster_path}`)
-    : null;
+    : movie.backdrop_path
+      ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w780${movie.backdrop_path}`)
+      : null;
   const bannerImage = movie.backdrop_path
     ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`)
     : null;
@@ -27,6 +33,7 @@ export function normalizeTmdbMovie(movie: TmdbMovieResult): StoryItem {
     title: movie.title || movie.original_title || 'Untitled Movie',
     nativeTitle: movie.original_title && movie.original_title !== movie.title ? movie.original_title : null,
     mediaType: 'movie',
+    originalLanguage: movie.original_language ?? null,
     year: Number.isNaN(year) ? null : year,
     releaseDate: movie.release_date || null,
     status: mapTmdbStatus(null, movie.release_date, 'movie'),
@@ -34,6 +41,8 @@ export function normalizeTmdbMovie(movie: TmdbMovieResult): StoryItem {
       typeof movie.vote_average === 'number' && movie.vote_average > 0
         ? Number(movie.vote_average.toFixed(1))
         : null,
+    voteCount: typeof movie.vote_count === 'number' ? movie.vote_count : null,
+    popularity: typeof movie.popularity === 'number' ? movie.popularity : null,
     coverImage,
     bannerImage,
     synopsis: sanitizeSynopsis(movie.overview),
@@ -57,8 +66,12 @@ export interface TmdbTvResult {
   id: number;
   name?: string | null;
   original_name?: string | null;
+  original_language?: string | null;
   first_air_date?: string | null;
   vote_average?: number | null;
+  vote_count?: number | null;
+  popularity?: number | null;
+  genre_ids?: number[] | null;
   poster_path?: string | null;
   backdrop_path?: string | null;
   overview?: string | null;
@@ -79,6 +92,7 @@ export function normalizeTmdbTv(tv: TmdbTvResult): StoryItem {
     title: tv.name || tv.original_name || 'Untitled Series',
     nativeTitle: tv.original_name && tv.original_name !== tv.name ? tv.original_name : null,
     mediaType: 'tv',
+    originalLanguage: tv.original_language ?? null,
     year: Number.isNaN(year) ? null : year,
     releaseDate: tv.first_air_date || null,
     status: mapTmdbStatus(null, tv.first_air_date),
@@ -86,6 +100,8 @@ export function normalizeTmdbTv(tv: TmdbTvResult): StoryItem {
       typeof tv.vote_average === 'number' && tv.vote_average > 0
         ? Number(tv.vote_average.toFixed(1))
         : null,
+    voteCount: typeof tv.vote_count === 'number' ? tv.vote_count : null,
+    popularity: typeof tv.popularity === 'number' ? tv.popularity : null,
     coverImage,
     bannerImage,
     synopsis: sanitizeSynopsis(tv.overview),
@@ -358,4 +374,325 @@ export async function searchTmdbMovies(query: string, discover=false): Promise<S
   } finally {
     clearTimeout(timer);
   }
+}
+
+const TMDB_MOVIE_GENRES: Record<string, string> = {
+  action: '28',
+  adventure: '12',
+  animation: '16',
+  comedy: '35',
+  crime: '80',
+  documentary: '99',
+  drama: '18',
+  family: '10751',
+  fantasy: '14',
+  history: '36',
+  horror: '27',
+  music: '10402',
+  mystery: '9648',
+  romance: '10749',
+  'sci-fi': '878',
+  thriller: '53',
+  war: '10752',
+  western: '37',
+};
+
+const TMDB_TV_GENRES: Record<string, string> = {
+  action: '10759',
+  adventure: '10759',
+  animation: '16',
+  comedy: '35',
+  crime: '80',
+  documentary: '99',
+  drama: '18',
+  family: '10751',
+  fantasy: '10765',
+  mystery: '9648',
+  'sci-fi': '10765',
+  thriller: '9648',
+  western: '37',
+};
+
+export async function discoverTmdbPage(params: {
+  page: number;
+  mediaType: 'movie' | 'tv';
+  status?: StoryItem['status'] | 'all';
+  sort: string;
+  genre?: string;
+  year?: number;
+  q?: string;
+}): Promise<{ items: StoryItem[]; hasNextPage: boolean; total: number | null }> {
+  const { page, mediaType, status = 'all', sort, genre, year, q } = params;
+  // Standalone movies are never ongoing or on hiatus
+  if (mediaType === 'movie' && (status === 'ongoing' || status === 'hiatus')) {
+    return { items: [], hasNextPage: false, total: 0 };
+  }
+  const token = process.env.TMDB_ACCESS_TOKEN?.trim() || process.env.TMDB_API_KEY?.trim();
+  if (!token) return { items: [], hasNextPage: false, total: null };
+
+  const isBearer = token.startsWith('eyJ') || Boolean(process.env.TMDB_ACCESS_TOKEN?.trim());
+  const today = new Date().toISOString().slice(0, 10);
+  const searchParams = new URLSearchParams({
+    page: String(page),
+    include_adult: 'false',
+  });
+  if (!isBearer) {
+    searchParams.set('api_key', token);
+  }
+
+  let endpoint = `/discover/${mediaType}`;
+
+  if (q?.trim()) {
+    endpoint = `/search/${mediaType}`;
+    searchParams.set('query', q.trim());
+    if (year) {
+      searchParams.set(
+        mediaType === 'movie' ? 'primary_release_year' : 'first_air_date_year',
+        String(year)
+      );
+    }
+  } else if (
+    (sort === 'popular_day' || sort === 'popular_week') &&
+    status === 'all' &&
+    !genre &&
+    !year
+  ) {
+    endpoint = `/trending/${mediaType}/${sort === 'popular_day' ? 'day' : 'week'}`;
+  } else {
+    const sortBy = (() => {
+      switch (sort) {
+        case 'newest':
+        case 'recently_updated':
+          return mediaType === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc';
+        case 'rating':
+          return 'vote_average.desc';
+        case 'title':
+          return mediaType === 'movie' ? 'title.asc' : 'name.asc';
+        default:
+          return 'popularity.desc';
+      }
+    })();
+    searchParams.set('sort_by', sortBy);
+
+    if (sort === 'rating') {
+      searchParams.set('vote_count.gte', '200');
+    }
+
+    const dateKey = mediaType === 'movie' ? 'primary_release_date' : 'first_air_date';
+    if (year) {
+      searchParams.set(`${dateKey}.gte`, `${year}-01-01`);
+      const maxDate =
+        status === 'upcoming' || `${year}-12-31` <= today ? `${year}-12-31` : today;
+      searchParams.set(`${dateKey}.lte`, maxDate);
+    } else if (status === 'upcoming') {
+      searchParams.set(`${dateKey}.gte`, today);
+    } else {
+      searchParams.set(`${dateKey}.lte`, today);
+    }
+
+    if (mediaType === 'tv' && status !== 'all') {
+      const tvStatus =
+        status === 'ongoing'
+          ? '0'
+          : status === 'completed'
+            ? '3'
+            : status === 'cancelled'
+              ? '4'
+              : status === 'upcoming'
+                ? '1'
+                : undefined;
+      if (tvStatus) searchParams.set('with_status', tvStatus);
+      if (status === 'ongoing') {
+        searchParams.set('air_date.lte', today);
+      }
+    }
+
+    if (genre?.trim()) {
+      const map = mediaType === 'movie' ? TMDB_MOVIE_GENRES : TMDB_TV_GENRES;
+      const gId = map[genre.trim().toLowerCase()];
+      if (gId) searchParams.set('with_genres', gId);
+    }
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const res = await fetch(
+      `https://api.themoviedb.org/3${endpoint}?${searchParams.toString()}`,
+      {
+        headers: isBearer
+          ? { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+          : { Accept: 'application/json' },
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) return { items: [], hasNextPage: false, total: null };
+    const json = (await res.json()) as {
+      page?: number;
+      total_pages?: number;
+      total_results?: number;
+      results?: (TmdbMovieResult | TmdbTvResult)[];
+    };
+    const rows = json.results ?? [];
+    const normalized =
+      mediaType === 'movie'
+        ? (rows as TmdbMovieResult[]).map(normalizeTmdbMovie)
+        : (rows as TmdbTvResult[]).map((row) => {
+            const item = normalizeTmdbTv(row);
+            if (
+              endpoint.startsWith('/discover/tv') &&
+              status !== 'all' &&
+              (!item.releaseDate || item.releaseDate <= today)
+            ) {
+              return { ...item, status };
+            }
+            return item;
+          });
+    const filtered = normalized.filter((item) => {
+      if (status !== 'all' && item.status !== status) return false;
+      if (status !== 'upcoming') {
+        if (item.status === 'upcoming') return false;
+        if (item.releaseDate && item.releaseDate > today) return false;
+      }
+      if (!q?.trim() && !item.coverImage) return false;
+      return true;
+    });
+    const totalPages = typeof json.total_pages === 'number' ? Math.min(500, json.total_pages) : 1;
+    return {
+      items: filtered,
+      hasNextPage: page < totalPages && rows.length > 0,
+      total: typeof json.total_results === 'number' ? json.total_results : null,
+    };
+  } catch {
+    return { items: [], hasNextPage: false, total: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const EXCLUDED_TMDB_GENRE_IDS = new Set([99, 10763, 10764, 10767]); // Documentary, News, Reality, Talk
+const EXCLUDED_TITLE_REGEX = /\b(podcast|behind the scenes|making of|bonus|trailer|interview|special feature|aftershow)\b/i;
+
+export async function fetchTmdbRecentMovies(
+  limit = 24
+): Promise<{ items: StoryItem[]; candidatesFetched: number }> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return { items: [], candidatesFetched: 0 };
+
+  const today = new Date().toISOString().slice(0, 10);
+  const items: StoryItem[] = [];
+  const seen = new Set<number>();
+  let candidatesFetched = 0;
+
+  for (let page = 1; page <= 2 && items.length < limit; page += 1) {
+    try {
+      const res = await fetch(
+        `https://api.themoviedb.org/3/movie/now_playing?api_key=${encodeURIComponent(apiKey)}&page=${page}&include_adult=false`,
+        { signal: AbortSignal.timeout(4500) }
+      );
+      if (!res.ok) break;
+      const json = (await res.json()) as { results?: TmdbMovieResult[] };
+      const rows = json.results ?? [];
+      candidatesFetched += rows.length;
+      if (rows.length === 0) break;
+
+      for (const row of rows) {
+        if (seen.has(row.id)) continue;
+        if (!row.poster_path || !row.release_date || row.release_date > today) continue;
+        if ((row.vote_count ?? 0) < 40) continue;
+        if (row.genre_ids?.some((id) => EXCLUDED_TMDB_GENRE_IDS.has(id))) continue;
+        if (EXCLUDED_TITLE_REGEX.test(`${row.title ?? ''} ${row.overview ?? ''}`)) continue;
+        seen.add(row.id);
+        items.push(normalizeTmdbMovie(row));
+        if (items.length >= limit) break;
+      }
+    } catch {
+      break;
+    }
+  }
+
+  return { items, candidatesFetched };
+}
+
+export async function fetchTmdbRecentTvEpisodes(
+  limit = 24
+): Promise<{ items: StoryItem[]; candidatesFetched: number }> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return { items: [], candidatesFetched: 0 };
+
+  const today = new Date().toISOString().slice(0, 10);
+  const candidates: TmdbTvResult[] = [];
+  const seen = new Set<number>();
+  let candidatesFetched = 0;
+
+  for (let page = 1; page <= 2 && candidates.length < limit + 6; page += 1) {
+    try {
+      const res = await fetch(
+        `https://api.themoviedb.org/3/tv/on_the_air?api_key=${encodeURIComponent(apiKey)}&page=${page}&include_adult=false`,
+        { signal: AbortSignal.timeout(4500) }
+      );
+      if (!res.ok) break;
+      const json = (await res.json()) as { results?: TmdbTvResult[] };
+      const rows = json.results ?? [];
+      candidatesFetched += rows.length;
+      if (rows.length === 0) break;
+
+      for (const row of rows) {
+        if (seen.has(row.id)) continue;
+        if (!row.poster_path) continue;
+        if ((row.vote_count ?? 0) < 25) continue;
+        if (row.genre_ids?.some((id) => EXCLUDED_TMDB_GENRE_IDS.has(id))) continue;
+        if (EXCLUDED_TITLE_REGEX.test(`${row.name ?? ''} ${row.overview ?? ''}`)) continue;
+        seen.add(row.id);
+        candidates.push(row);
+      }
+    } catch {
+      break;
+    }
+  }
+
+  const slice = candidates.slice(0, limit);
+  const items: StoryItem[] = [];
+  let idx = 0;
+
+  await Promise.all(
+    Array.from({ length: Math.min(4, slice.length) }, async () => {
+      while (idx < slice.length) {
+        const row = slice[idx++];
+        try {
+          const detailRes = await fetch(
+            `https://api.themoviedb.org/3/tv/${row.id}?api_key=${encodeURIComponent(apiKey)}`,
+            { signal: AbortSignal.timeout(4000) }
+          );
+          if (!detailRes.ok) continue;
+          const detail = (await detailRes.json()) as TmdbDetailTv & {
+            last_episode_to_air?: {
+              air_date?: string | null;
+              episode_number?: number | null;
+              season_number?: number | null;
+            } | null;
+          };
+          const lastEp = detail.last_episode_to_air;
+          if (!lastEp?.air_date || lastEp.air_date > today) continue;
+          if (detail.genres?.some((g) => EXCLUDED_TMDB_GENRE_IDS.has(g.id))) continue;
+
+          const base = normalizeTmdbTv(row);
+          base.releaseDate = lastEp.air_date;
+          if (
+            typeof lastEp.season_number === 'number' &&
+            typeof lastEp.episode_number === 'number' &&
+            lastEp.episode_number > 0
+          ) {
+            base.latestChapter = `Season ${lastEp.season_number}, Episode ${lastEp.episode_number}`;
+          }
+          items.push(base);
+        } catch {
+          // Skip timed-out detail lookup cleanly
+        }
+      }
+    })
+  );
+
+  return { items, candidatesFetched };
 }

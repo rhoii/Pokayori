@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { queryCatalog, type CatalogSort } from '@/lib/catalog/catalog';
+import { queryCatalog, queryCatalogPage, type CatalogSort } from '@/lib/catalog/catalog';
 import type { MediaType, MoodTag, StoryReleaseStatus } from '@/types/story';
 
 const VALID_MEDIA = new Set<string>(['all', 'movie', 'tv', 'anime', 'manga', 'manhwa']);
@@ -19,6 +19,7 @@ const VALID_SORT = new Set<string>([
   'popular_month',
   'rating',
   'newest',
+  'recently_updated',
   'title',
 ]);
 
@@ -26,15 +27,45 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const q = searchParams.get('q') ?? '';
   const rawMedia = searchParams.get('media') ?? 'all';
+  const rawTab = searchParams.get('tab') ?? 'all';
+  const tab = (rawTab === 'watch' || rawTab === 'read' ? rawTab : 'all') as 'all' | 'watch' | 'read';
   const rawMood = searchParams.get('mood') ?? 'all';
   const rawSort = searchParams.get('sort') ?? 'recommended';
-  const rawStatus=searchParams.get('status')??'all';
-  const status=(['completed','ongoing','upcoming','hiatus','cancelled'].includes(rawStatus)?rawStatus:'all') as StoryReleaseStatus|'all';
+  const rawStatus = searchParams.get('status') ?? 'all';
+  const genre = searchParams.get('genre') ?? '';
+  const rawYear = searchParams.get('year');
+  const parsedYear = rawYear ? Number(rawYear) : undefined;
+  const year =
+    parsedYear && Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2100
+      ? parsedYear
+      : undefined;
+  const status = (['completed', 'ongoing', 'upcoming', 'hiatus', 'cancelled'].includes(rawStatus)
+    ? rawStatus
+    : 'all') as StoryReleaseStatus | 'all';
 
   const media = (VALID_MEDIA.has(rawMedia) ? rawMedia : 'all') as MediaType | 'all';
   const mood = (VALID_MOOD.has(rawMood) ? rawMood : 'all') as MoodTag | 'all';
   const sort = (VALID_SORT.has(rawSort) ? rawSort : 'recommended') as CatalogSort;
 
+  const rawPage = searchParams.get('page');
+  if (rawPage) {
+    const page = Math.max(1, Number.parseInt(rawPage, 10) || 1);
+    const perPage = Math.min(50, Math.max(10, Number.parseInt(searchParams.get('perPage') ?? '30', 10) || 30));
+    const result = await queryCatalogPage({
+      q,
+      tab,
+      media,
+      mood,
+      genre,
+      year,
+      sort,
+      status,
+      page,
+      perPage,
+    });
+    return NextResponse.json(result);
+  }
+
   const items = await queryCatalog({ q, media, mood, sort, status, includeLive: true });
-  return NextResponse.json({ items, total: items.length });
+  return NextResponse.json({ items, total: items.length, hasMore: false, page: 1 });
 }

@@ -46,3 +46,39 @@ export function formatUnitText(
   if (unitLabel === 'min' && (!label || status === 'completed')) return count || 'Feature film';
   return [count, label].filter(Boolean).join(' \u00b7 ') || (unitLabel === 'eps' ? 'Series' : 'Chapters');
 }
+
+/**
+ * Idempotently formats an episode identifier or label:
+ * - 11 -> "Episode 11"
+ * - "Ep 11" / "Ep. 11" -> "Episode 11"
+ * - "Episode 11" -> "Episode 11"
+ * - "Season 2, Episode 4" -> "Season 2, Episode 4"
+ * - Preserves decimals (12.5), specials, and episode titles.
+ */
+export function formatEpisodeLabel(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined) return '';
+  const str = String(raw).trim();
+  if (!str) return '';
+  if (/^season\s+\d+/i.test(str)) return str;
+  if (/^episode\b/i.test(str)) return str.replace(/^episode\s*/i, 'Episode ');
+  if (/^ep\.?(?=\s|\d)/i.test(str)) return str.replace(/^ep\.?\s*/i, 'Episode ');
+  if (/^\d+(?:\.\d+)?$/.test(str)) return `Episode ${str}`;
+  return str;
+}
+
+/**
+ * Idempotently formats a chapter identifier or label:
+ * - 25 -> "Chapter 25"
+ * - "Ch 25" / "Ch. 25" -> "Chapter 25"
+ * - "Chapter 25" -> "Chapter 25"
+ * - Preserves decimals (25.5) and special chapter names.
+ */
+export function formatChapterLabel(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined) return '';
+  const str = String(raw).trim();
+  if (!str) return '';
+  if (/^chapter\b/i.test(str)) return str.replace(/^chapter\s*/i, 'Chapter ');
+  if (/^ch\.?(?=\s|\d)/i.test(str)) return str.replace(/^ch\.?\s*/i, 'Chapter ');
+  if (/^\d+(?:\.\d+)?$/.test(str)) return `Chapter ${str}`;
+  return str;
+}

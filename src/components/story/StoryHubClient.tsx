@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Button, buttonClasses } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { useToast } from '@/components/ui/Toast';
 import { MediaTypeBadge } from '@/components/ui/MediaTypeBadge';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { StoryRecommendations } from '@/components/story/StoryRecommendations';
@@ -90,10 +92,10 @@ const StoryPlayer = dynamic(() => import('../player/StoryPlayer').then(m => m.St
 function getStatusLabels(isWatchable: boolean): Record<ShelfStatus, string> {
   return {
     in_progress: isWatchable ? 'Watching' : 'Reading',
-    plan_to: isWatchable ? 'Plan to Watch' : 'Plan to Read',
+    plan_to: 'Saved for later',
     completed: 'Completed',
-    paused: 'On Hold',
-    dropped: 'Dropped',
+    paused: 'On hold',
+    dropped: 'Archived',
   };
 }
 
@@ -109,9 +111,12 @@ export function StoryHubClient({
   mediaOpen?: boolean;
 }) {
   const { story, siblings, bridges, recommendations } = detail;
+  const { showToast } = useToast();
   const {
     getEntry,
     upsertFromStory,
+    removeEntry,
+    undoRemove,
     updateStatus,
     incrementProgress,
     decrementProgress,
@@ -620,19 +625,35 @@ export function StoryHubClient({
                 </Link>
               )}
               {entry ? (
-                <Link
-                  href="/shelf"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface px-4 text-sm font-medium text-accent transition-colors duration-150 hover:border-accent"
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeEntry(story.id);
+                    showToast({
+                      message: `Removed "${story.title}" from My Shelf`,
+                      actionLabel: 'Undo',
+                      onAction: undoRemove,
+                    });
+                  }}
+                  aria-label="Remove from My Shelf"
+                  aria-pressed="true"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-accent/40 bg-surface px-4 text-sm font-medium text-accent transition-colors duration-150 hover:border-rose hover:text-rose"
                 >
                   <Check size={15} aria-hidden="true" />
                   <span>On Your Shelf</span>
-                </Link>
+                </button>
               ) : (
                 <Button
                   variant="secondary"
                   aria-label="Add to My Shelf"
                   className="min-h-11 max-sm:flex-1"
-                  onClick={() => upsertFromStory(story, 'plan_to')}
+                  onClick={() => {
+                    upsertFromStory(story, 'plan_to');
+                    showToast({
+                      message: `Saved "${story.title}" to My Shelf`,
+                      tone: 'success',
+                    });
+                  }}
                 >
                   <Bookmark size={16} aria-hidden="true" />
                   <span>Save</span>
@@ -651,18 +672,15 @@ export function StoryHubClient({
           </div>
           {entry && (
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-[14.5rem] lg:ml-[16.5rem]">
-              <select
+              <Select
                 aria-label="Shelf status"
                 value={entry.status}
-                onChange={(e) => updateStatus(story.id, e.target.value as ShelfStatus)}
-                className="min-h-11 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-              >
-                {(Object.keys(getStatusLabels(isWatchable)) as ShelfStatus[]).map((st) => (
-                  <option key={st} value={st}>
-                    {getStatusLabels(isWatchable)[st]}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(v) => updateStatus(story.id, v as ShelfStatus)}
+                options={(Object.keys(getStatusLabels(isWatchable)) as ShelfStatus[]).map((st) => ({
+                  value: st,
+                  label: getStatusLabels(isWatchable)[st],
+                }))}
+              />
 
               <div className="inline-flex items-center">
                 <button
@@ -897,22 +915,19 @@ export function StoryHubClient({
             </h2>
             <div className="flex items-center gap-2">
               {relationTypes.length > 1 && (
-                <select
+                <Select
                   aria-label="Filter related titles"
+                  size="sm"
                   value={relationFilter}
-                  onChange={(e) => {
-                    setRelationFilter(e.target.value);
+                  onValueChange={(v) => {
+                    setRelationFilter(v);
                     resetRelScroll();
                   }}
-                  className="min-h-8 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-                >
-                  <option value="ALL">All ({related.length})</option>
-                  {relationTypes.map((label) => (
-                    <option key={label} value={label}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: 'ALL', label: `All (${related.length})` },
+                    ...relationTypes.map((label) => ({ value: label, label })),
+                  ]}
+                />
               )}
               {(relEdges.canScrollLeft || relEdges.canScrollRight) && (
                 <div className="hidden items-center gap-1.5 sm:flex">

@@ -2,19 +2,21 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Accessibility,
   BookOpen,
   Check,
   Database,
   Download,
+  History,
   Palette,
   Play,
   RotateCcw,
-  Subtitles,
   Upload,
   X,
 } from 'lucide-react';
 import { COZY_THEMES, isValidTheme, useTheme, type CozyTheme } from '@/components/layout/ThemeProvider';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/Toast';
 import {
   DEFAULT_PLAYER_PREFS,
   loadPlayerPrefs,
@@ -22,6 +24,16 @@ import {
   savePlayerPrefs,
   type PlayerPreferences,
 } from '@/lib/media/playerPrefs';
+import {
+  DEFAULT_READER_PREFS,
+  loadReaderPrefs,
+  resetReaderPrefs,
+  saveReaderPrefs,
+  type ReaderMode,
+  type ReaderPrefs,
+  type ReaderWidth,
+  type ReadingDirection,
+} from '@/lib/manga/readerPrefs';
 import {
   clearDismissedRecommendations,
   clearViewHistory,
@@ -32,10 +44,7 @@ import {
 } from '@/lib/store/personalization';
 import { useShelf } from '@/lib/store/shelfStore';
 
-type ReaderWidth = 'compact' | 'standard' | 'wide';
-type SettingsTab = 'atmosphere' | 'playback' | 'subtitles' | 'reader' | 'data';
-
-const READER_WIDTH_KEY = 'pokayori:reader:width';
+type SettingsTab = 'appearance' | 'playback' | 'reading' | 'library' | 'accessibility' | 'data';
 
 const THEME_SWATCHES: Record<CozyTheme, { bg: string; surface: string; border: string; accent: string; ink: string }> = {
   'midnight-lamp': { bg: '#110f0d', surface: '#1a1714', border: '#2e2823', accent: '#e59a52', ink: '#f2ebe1' },
@@ -44,11 +53,12 @@ const THEME_SWATCHES: Record<CozyTheme, { bg: string; surface: string; border: s
 };
 
 const TABS: { id: SettingsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'atmosphere', label: 'Atmosphere', icon: Palette },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'playback', label: 'Playback', icon: Play },
-  { id: 'subtitles', label: 'Subtitles', icon: Subtitles },
-  { id: 'reader', label: 'Reader', icon: BookOpen },
-  { id: 'data', label: 'Library & Data', icon: Database },
+  { id: 'reading', label: 'Reading', icon: BookOpen },
+  { id: 'library', label: 'Library & History', icon: History },
+  { id: 'accessibility', label: 'Accessibility', icon: Accessibility },
+  { id: 'data', label: 'Data Management', icon: Database },
 ];
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
@@ -70,10 +80,10 @@ function SwitchRow({
   return (
     <div className="flex min-h-[48px] items-center justify-between gap-4 py-2">
       <div className="min-w-0">
-        <label htmlFor={id} className="block cursor-pointer text-[13px] font-medium text-ink">
+        <label htmlFor={id} className="block cursor-pointer text-sm font-medium text-ink">
           {label}
         </label>
-        <p className="text-[11px] text-muted">{hint}</p>
+        <p className="text-xs text-muted">{hint}</p>
       </div>
       <button
         id={id}
@@ -98,10 +108,11 @@ function SwitchRow({
 export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
   const { theme, setTheme, mounted: themeMounted } = useTheme();
   const { entries, exportShelfJson, importShelfJson } = useShelf();
+  const { showToast } = useToast();
 
-  const [tab, setTab] = useState<SettingsTab>('atmosphere');
+  const [tab, setTab] = useState<SettingsTab>('appearance');
   const [prefs, setPrefs] = useState<PlayerPreferences>(DEFAULT_PLAYER_PREFS);
-  const [readerWidth, setReaderWidth] = useState<ReaderWidth>('standard');
+  const [readerPrefs, setReaderPrefs] = useState<ReaderPrefs>(DEFAULT_READER_PREFS);
   const [historyCount, setHistoryCount] = useState(0);
   const [favoritesCount, setFavoritesCount] = useState(0);
   const [dismissedCount, setDismissedCount] = useState(0);
@@ -115,12 +126,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
 
   useEffect(() => {
     setPrefs(loadPlayerPrefs());
-    try {
-      const rw = localStorage.getItem(READER_WIDTH_KEY);
-      if (rw === 'compact' || rw === 'standard' || rw === 'wide') {
-        setReaderWidth(rw);
-      }
-    } catch {}
+    setReaderPrefs(loadReaderPrefs());
     setHistoryCount(getViewHistory().length);
     setFavoritesCount(getFavoriteIds().size);
     setDismissedCount(getDismissedIds().size);
@@ -143,11 +149,8 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
     flashSaved();
   };
 
-  const handleReaderWidth = (next: ReaderWidth) => {
-    setReaderWidth(next);
-    try {
-      localStorage.setItem(READER_WIDTH_KEY, next);
-    } catch {}
+  const updateReaderPrefs = (patch: Partial<ReaderPrefs>) => {
+    setReaderPrefs(saveReaderPrefs(patch));
     flashSaved();
   };
 
@@ -159,7 +162,8 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
       exportedAt: new Date().toISOString(),
       theme,
       playerPrefs: prefs,
-      readerWidth,
+      readerPrefs,
+      readerWidth: readerPrefs.width,
       favorites: Array.from(getFavoriteIds()),
       shelf: shelfPayload,
     };
@@ -171,6 +175,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
     a.click();
     URL.revokeObjectURL(url);
     setBackupMessage({ kind: 'ok', text: 'Full backup downloaded.' });
+    showToast({ message: 'Full backup downloaded.', tone: 'success' });
   };
 
   const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -197,18 +202,24 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
         if (parsed.playerPrefs && typeof parsed.playerPrefs === 'object') {
           setPrefs(savePlayerPrefs(parsed.playerPrefs as Partial<PlayerPreferences>));
         }
-        if (parsed.readerWidth === 'compact' || parsed.readerWidth === 'standard' || parsed.readerWidth === 'wide') {
-          handleReaderWidth(parsed.readerWidth);
+        if (parsed.readerPrefs && typeof parsed.readerPrefs === 'object') {
+          setReaderPrefs(saveReaderPrefs(parsed.readerPrefs as Partial<ReaderPrefs>));
+        } else if (
+          parsed.readerWidth === 'compact' ||
+          parsed.readerWidth === 'standard' ||
+          parsed.readerWidth === 'wide' ||
+          parsed.readerWidth === 'full'
+        ) {
+          setReaderPrefs(saveReaderPrefs({ width: parsed.readerWidth }));
         }
         if (Array.isArray(parsed.favorites)) {
           setFavoritesCount(
             replaceFavoriteIds(parsed.favorites.filter((id): id is string => typeof id === 'string')).size
           );
         }
-        setBackupMessage({
-          kind: 'ok',
-          text: `Restored ${shelfRes.count ?? 0} shelf entries & preferences.`,
-        });
+        const okMsg = `Restored ${shelfRes.count ?? 0} shelf entries & preferences.`;
+        setBackupMessage({ kind: 'ok', text: okMsg });
+        showToast({ message: okMsg, tone: 'success' });
         return;
       }
 
@@ -217,7 +228,9 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
         setBackupMessage({ kind: 'error', text: shelfOnly.error || 'Could not validate backup JSON.' });
         return;
       }
-      setBackupMessage({ kind: 'ok', text: `Imported ${shelfOnly.count ?? 0} shelf entries.` });
+      const okMsg = `Imported ${shelfOnly.count ?? 0} shelf entries.`;
+      setBackupMessage({ kind: 'ok', text: okMsg });
+      showToast({ message: okMsg, tone: 'success' });
     } catch {
       setBackupMessage({ kind: 'error', text: 'Please choose a valid JSON backup file.' });
     }
@@ -225,10 +238,12 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
 
   const handleConfirmReset = () => {
     setPrefs(resetPlayerPrefs());
+    setReaderPrefs(resetReaderPrefs());
     setTheme('midnight-lamp');
-    handleReaderWidth('standard');
     setConfirmReset(false);
-    setBackupMessage({ kind: 'ok', text: 'Preferences reset. Your shelf and favorites stayed safe.' });
+    const msg = 'Preferences reset. Your shelf and favorites stayed safe.';
+    setBackupMessage({ kind: 'ok', text: msg });
+    showToast({ message: msg, tone: 'success' });
   };
 
   const activeTheme = themeMounted ? theme : 'midnight-lamp';
@@ -326,18 +341,18 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
               );
             })}
           </div>
-          <p className="px-3 pt-6 text-[10px] leading-relaxed text-muted">
-            Local-only preferences. Press <kbd className="rounded border border-border px-1 py-0.5 text-[9px] text-ink">Esc</kbd> to close.
+          <p className="px-3 pt-6 text-xs leading-relaxed text-muted">
+            Local-only preferences. Press <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-ink">Esc</kbd> to close.
           </p>
         </aside>
 
         {/* Right Focused Stage — fixed height so the popup never jumps when switching tabs */}
         <div className="h-[65vh] overflow-y-auto px-5 py-6 sm:h-[34rem] sm:max-h-[75vh] sm:px-8 sm:py-7">
-          {/* 1. ATMOSPHERE */}
-          {tab === 'atmosphere' && (
-            <div key="atmosphere" className="animate-pk-fade space-y-5">
+          {/* 1. APPEARANCE */}
+          {tab === 'appearance' && (
+            <div key="appearance" className="animate-pk-fade space-y-5">
               <div>
-                <h3 className="font-display text-lg font-semibold text-ink">Atmosphere</h3>
+                <h3 className="font-display text-lg font-semibold text-ink">Appearance</h3>
                 <p className="mt-0.5 text-xs text-muted">
                   Pick the lighting that feels right for tonight&apos;s watch or read.
                 </p>
@@ -517,14 +532,9 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                   onChange={(theaterMode) => updatePrefs({ theaterMode })}
                 />
               </div>
-            </div>
-          )}
 
-          {/* 3. SUBTITLES */}
-          {tab === 'subtitles' && (
-            <div key="subtitles" className="animate-pk-fade space-y-5">
-              <div>
-                <h3 className="font-display text-lg font-semibold text-ink">Subtitles</h3>
+              <div className="border-t border-border pt-5">
+                <h4 className="font-display text-base font-semibold text-ink">Subtitle Appearance</h4>
                 <p className="mt-0.5 text-xs text-muted">
                   Live preview of how captions render over video streams.
                 </p>
@@ -624,62 +634,122 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
             </div>
           )}
 
-          {/* 4. READER */}
-          {tab === 'reader' && (
-            <div key="reader" className="animate-pk-fade space-y-5">
+          {/* 3. READING */}
+          {tab === 'reading' && (
+            <div key="reading" className="animate-pk-fade space-y-6">
               <div>
-                <h3 className="font-display text-lg font-semibold text-ink">Manga &amp; Manhwa Reader</h3>
+                <h3 className="font-display text-lg font-semibold text-ink">Manga &amp; Manhwa Reading</h3>
                 <p className="mt-0.5 text-xs text-muted">
-                  Default page column width for vertical reading.
+                  Synced directly with the Reading Room preferences drawer.
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-3" role="group" aria-label="Default reader page width">
-                {([
-                  { id: 'compact', label: 'Compact', note: 'Focused', w: 'w-1/2' },
-                  { id: 'standard', label: 'Standard', note: 'Balanced', w: 'w-3/4' },
-                  { id: 'wide', label: 'Wide', note: 'Full spread', w: 'w-full' },
-                ] as const).map((opt) => {
-                  const selected = readerWidth === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => handleReaderWidth(opt.id)}
-                      className={`flex flex-col items-center gap-3 rounded-2xl border p-3.5 transition-all duration-150 active:scale-[0.98] ${
-                        selected
-                          ? 'border-accent bg-elevated ring-1 ring-accent'
-                          : 'border-border bg-bg hover:border-accent'
-                      }`}
-                    >
-                      <div className="flex h-16 w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface p-2">
-                        <span className={`block h-2.5 rounded-sm ${opt.w} ${selected ? 'bg-accent' : 'bg-muted opacity-45'}`} />
-                        <span className={`block h-4 rounded-sm ${opt.w} ${selected ? 'bg-accent opacity-75' : 'bg-muted opacity-30'}`} />
-                        <span className={`block h-2 rounded-sm ${opt.w} ${selected ? 'bg-accent opacity-55' : 'bg-muted opacity-20'}`} />
-                      </div>
-                      <div className="text-center">
-                        <p className="font-display text-xs font-semibold text-ink">{opt.label}</p>
-                        <p className="text-[10px] text-muted">{opt.note}</p>
-                      </div>
-                    </button>
-                  );
-                })}
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-ink">Default page column width</p>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label="Default reader page width">
+                  {([
+                    { id: 'compact', label: 'Compact', note: '600px', w: 'w-1/2' },
+                    { id: 'standard', label: 'Standard', note: '700–780px', w: 'w-2/3' },
+                    { id: 'wide', label: 'Wide', note: '920px', w: 'w-5/6' },
+                    { id: 'full', label: 'Full', note: 'Edge-to-edge', w: 'w-full' },
+                  ] as const satisfies ReadonlyArray<{ id: ReaderWidth; label: string; note: string; w: string }>).map((opt) => {
+                    const selected = readerPrefs.width === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => updateReaderPrefs({ width: opt.id })}
+                        className={`flex flex-col items-center gap-2.5 rounded-xl border p-3 transition-colors duration-150 ${
+                          selected
+                            ? 'border-accent bg-elevated ring-1 ring-accent'
+                            : 'border-border bg-bg hover:border-accent'
+                        }`}
+                      >
+                        <div className="flex h-12 w-full flex-col items-center justify-center gap-1 rounded-lg border border-border bg-surface p-2">
+                          <span className={`block h-2 rounded-sm ${opt.w} ${selected ? 'bg-accent' : 'bg-muted opacity-45'}`} />
+                          <span className={`block h-3 rounded-sm ${opt.w} ${selected ? 'bg-accent opacity-75' : 'bg-muted opacity-30'}`} />
+                        </div>
+                        <div className="text-center">
+                          <p className="font-display text-xs font-semibold text-ink">{opt.label}</p>
+                          <p className="text-xs text-muted">{opt.note}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-border pt-4">
+                <p className="text-xs font-medium text-ink">Default reading layout</p>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Default reading layout">
+                  {([
+                    { id: null, label: 'Auto (by format)' },
+                    { id: 'single', label: 'Single page' },
+                    { id: 'double', label: 'Double spread' },
+                    { id: 'vertical', label: 'Vertical scroll' },
+                  ] as const satisfies ReadonlyArray<{ id: ReaderMode | null; label: string }>).map((opt) => {
+                    const selected = readerPrefs.mode === opt.id;
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => updateReaderPrefs({ mode: opt.id })}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-accent bg-elevated text-accent'
+                            : 'border-border bg-bg text-muted hover:text-ink'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-border pt-4">
+                <p className="text-xs font-medium text-ink">Default page direction</p>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Default page direction">
+                  {([
+                    { id: null, label: 'Auto (RTL manga / LTR manhwa)' },
+                    { id: 'rtl', label: 'Right to left' },
+                    { id: 'ltr', label: 'Left to right' },
+                  ] as const satisfies ReadonlyArray<{ id: ReadingDirection | null; label: string }>).map((opt) => {
+                    const selected = readerPrefs.direction === opt.id;
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => updateReaderPrefs({ direction: opt.id })}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-accent bg-elevated text-accent'
+                            : 'border-border bg-bg text-muted hover:text-ink'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}
 
-          {/* 5. LIBRARY & DATA */}
-          {tab === 'data' && (
-            <div key="data" className="animate-pk-fade space-y-7">
+          {/* 4. LIBRARY & HISTORY */}
+          {tab === 'library' && (
+            <div key="library" className="animate-pk-fade space-y-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <h3 className="font-display text-lg font-semibold text-ink">Library &amp; Privacy</h3>
+                  <h3 className="font-display text-lg font-semibold text-ink">Library &amp; History</h3>
                   <p className="mt-0.5 text-xs text-muted">
                     Kept privately in this browser—no accounts, no cloud sync, no tracking.
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted">
                   <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
                   On-device only
                 </span>
@@ -753,6 +823,52 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                     Reset dismissed recommendations
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* 5. ACCESSIBILITY */}
+          {tab === 'accessibility' && (
+            <div key="accessibility" className="animate-pk-fade space-y-5">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-ink">Accessibility</h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Controls for reading comfort, keyboard navigation, and motion.
+                </p>
+              </div>
+
+              <div className="divide-y divide-border rounded-xl border border-border bg-bg px-4">
+                <SwitchRow
+                  id="pref-autohide-reader"
+                  label="Auto-hide reader toolbar"
+                  hint="Keep reading controls visible at all times when turned off."
+                  checked={readerPrefs.autoHideChrome}
+                  onChange={(autoHideChrome) => updateReaderPrefs({ autoHideChrome })}
+                />
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-border bg-bg p-4 text-xs text-muted">
+                <p className="font-medium text-ink">Keyboard &amp; Motion</p>
+                <p>
+                  Press <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 text-ink">/</kbd> or{' '}
+                  <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 text-ink">Ctrl+K</kbd> anywhere to search,{' '}
+                  <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 text-ink">Esc</kbd> to close dialogs, and arrow keys to turn pages in the reader.
+                </p>
+                <p>
+                  Pokayori automatically honors your operating system&apos;s reduced-motion setting.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* 6. DATA MANAGEMENT */}
+          {tab === 'data' && (
+            <div key="data" className="animate-pk-fade space-y-6">
+              <div>
+                <h3 className="font-display text-lg font-semibold text-ink">Data Management</h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Export or restore your shelf, favorites, and preferences as a portable JSON file.
+                </p>
               </div>
 
               {/* Bookplate Archive Strip */}

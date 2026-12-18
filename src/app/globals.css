@@ -6,17 +6,45 @@
 [data-theme='midnight-lamp'] {
   --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
   --font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Core Surfaces & Ink */
   --bg: #110f0d;
   --surface: #1a1714;
   --elevated: #24201c;
   --border: #2e2823;
+  --border-subtle: rgba(242, 235, 225, 0.08);
   --text-primary: #f2ebe1;
-  --text-muted: #9e9386;
+  --text-muted: #a3978a;
+
+  /* Brand & Semantic Accents */
   --accent: #e59a52;
   --accent-hover: #f0ab6a;
   --accent-ink: #110f0d;
+  --accent-subtle: rgba(229, 154, 82, 0.16);
   --sage: #8da889;
   --rose: #d97777;
+  --warning: #e0a958;
+
+  /* Overlays, Scrims & Focus */
+  --scrim: rgba(10, 8, 7, 0.68);
+  --scrim-soft: rgba(10, 8, 7, 0.42);
+  --overlay-ink: #f2ebe1;
+  --overlay-muted: rgba(242, 235, 225, 0.78);
+  --focus-ring: #e59a52;
+
+  /* Elevation & Depth */
+  --shadow-sm: 0 4px 16px -8px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 10px 30px -12px rgba(0, 0, 0, 0.44);
+  --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.52);
+  --shadow-modal: 0 28px 72px rgba(0, 0, 0, 0.66);
+
+  /* Layout & Radius System */
+  --container-max: 1280px;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
 
   /* Pokayori Motion Design System */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -26,6 +54,20 @@
   --dur-base: 240ms;
   --dur-slow: 340ms;
   --dur-hero: 550ms;
+
+  /* Physical Bookshelf Environment — Midnight Lamp (Dark Walnut) */
+  --shelf-cabinet-bg: #14100d;
+  --shelf-back-top: #18130f;
+  --shelf-back-bottom: #100c0a;
+  --shelf-wood-top: #3a2a1e;
+  --shelf-wood-front: #2a1d14;
+  --shelf-wood-edge: #1b120c;
+  --shelf-wood-highlight: rgba(242, 206, 166, 0.1);
+  --shelf-frame: #221710;
+  --shelf-lamp-glow: rgba(229, 154, 82, 0.11);
+  --shelf-contact-shadow: rgba(0, 0, 0, 0.72);
+  --shelf-page-edge: #e9decb;
+  --shelf-page-lines: rgba(120, 96, 70, 0.22);
 }
 
 [data-theme='warm-sepia'] {
@@ -33,13 +75,39 @@
   --surface: #271f18;
   --elevated: #322820;
   --border: #413429;
+  --border-subtle: rgba(244, 232, 214, 0.09);
   --text-primary: #f4e8d6;
-  --text-muted: #b8a690;
+  --text-muted: #bca992;
   --accent: #e5a45b;
   --accent-hover: #efb36f;
   --accent-ink: #14100c;
+  --accent-subtle: rgba(229, 164, 91, 0.17);
   --sage: #96b08e;
   --rose: #dc827b;
+  --warning: #e5b265;
+  --scrim: rgba(16, 12, 8, 0.68);
+  --scrim-soft: rgba(16, 12, 8, 0.42);
+  --overlay-ink: #f4e8d6;
+  --overlay-muted: rgba(244, 232, 214, 0.8);
+  --focus-ring: #e5a45b;
+  --shadow-sm: 0 4px 16px -8px rgba(12, 8, 5, 0.34);
+  --shadow-md: 0 10px 30px -12px rgba(12, 8, 5, 0.45);
+  --shadow-lg: 0 16px 44px rgba(12, 8, 5, 0.54);
+  --shadow-modal: 0 28px 72px rgba(10, 7, 4, 0.68);
+
+  /* Physical Bookshelf Environment — Warm Sepia (Medium Oak) */
+  --shelf-cabinet-bg: #201711;
+  --shelf-back-top: #261b13;
+  --shelf-back-bottom: #18110c;
+  --shelf-wood-top: #583f2c;
+  --shelf-wood-front: #412d1e;
+  --shelf-wood-edge: #2b1d13;
+  --shelf-wood-highlight: rgba(244, 214, 174, 0.14);
+  --shelf-frame: #362519;
+  --shelf-lamp-glow: rgba(229, 164, 91, 0.13);
+  --shelf-contact-shadow: rgba(12, 8, 5, 0.65);
+  --shelf-page-edge: #efe3cf;
+  --shelf-page-lines: rgba(126, 98, 68, 0.24);
 }
 
 [data-theme='sunlit-paper'] {
@@ -47,13 +115,39 @@
   --surface: #efe7da;
   --elevated: #e5dac9;
   --border: #d2c2ac;
+  --border-subtle: rgba(31, 25, 20, 0.08);
   --text-primary: #1f1914;
-  --text-muted: #5c5044;
+  --text-muted: #594d41;
   --accent: #b85d19;
   --accent-hover: #9f4e13;
   --accent-ink: #fffaf4;
+  --accent-subtle: rgba(184, 93, 25, 0.13);
   --sage: #486444;
   --rose: #a83c3c;
+  --warning: #a96314;
+  --scrim: rgba(24, 18, 12, 0.48);
+  --scrim-soft: rgba(24, 18, 12, 0.24);
+  --overlay-ink: #f8f3ea;
+  --overlay-muted: rgba(248, 243, 234, 0.86);
+  --focus-ring: #b85d19;
+  --shadow-sm: 0 4px 16px -8px rgba(45, 32, 18, 0.14);
+  --shadow-md: 0 10px 30px -12px rgba(45, 32, 18, 0.18);
+  --shadow-lg: 0 16px 40px rgba(45, 32, 18, 0.2);
+  --shadow-modal: 0 28px 68px rgba(32, 22, 12, 0.28);
+
+  /* Physical Bookshelf Environment — Sunlit Paper (Light Natural Oak) */
+  --shelf-cabinet-bg: #ede3d3;
+  --shelf-back-top: #f2eadc;
+  --shelf-back-bottom: #e2d5c1;
+  --shelf-wood-top: #d8c3a5;
+  --shelf-wood-front: #c2a987;
+  --shelf-wood-edge: #9f8463;
+  --shelf-wood-highlight: rgba(255, 250, 240, 0.55);
+  --shelf-frame: #cbb495;
+  --shelf-lamp-glow: rgba(255, 246, 226, 0.45);
+  --shelf-contact-shadow: rgba(58, 42, 26, 0.26);
+  --shelf-page-edge: #fbf6ec;
+  --shelf-page-lines: rgba(140, 114, 86, 0.18);
 }
 
 html {
@@ -62,17 +156,53 @@ html {
   scroll-behavior: smooth;
 }
 
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+}
+
 body {
   background-color: var(--bg);
   color: var(--text-primary);
+  caret-color: var(--accent);
   transition: background-color 200ms ease, color 200ms ease;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
+::selection {
+  background: var(--accent-subtle);
+  color: var(--text-primary);
+}
+
 *:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .pk-touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  -webkit-text-fill-color: var(--text-primary);
+  caret-color: var(--text-primary);
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 /* Hide horizontal rail scrollbars cleanly while keeping scrollability */
@@ -309,6 +439,21 @@ body[data-pokayori-reading='true'] [data-pokayori-dock='true'] {
   }
 }
 
+@keyframes pk-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-pk-select {
+  animation: pk-select-in 160ms var(--ease-out-expo) both;
+}
+
 /* Respect user reduced-motion preference globally */
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -353,4 +498,123 @@ body[data-pokayori-reading='true'] [data-pokayori-dock='true'] {
     gap: 0.125rem;
     font-size: 0.625rem;
   }
+}
+
+/* =========================================================
+   Pokayori Physical Bookshelf Environment
+   ========================================================= */
+
+.pk-bookshelf-ambient {
+  background: radial-gradient(
+    68% 58% at 50% 34%,
+    var(--shelf-lamp-glow),
+    transparent 74%
+  );
+}
+
+.pk-shelf-plank-wrap {
+  perspective: 700px;
+}
+
+.pk-shelf-top-plane {
+  height: 18px;
+  transform: rotateX(48deg);
+  transform-origin: bottom center;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 28px,
+      rgba(255, 255, 255, 0.018) 28px,
+      rgba(255, 255, 255, 0.018) 29px,
+      transparent 29px,
+      transparent 64px
+    ),
+    linear-gradient(
+      180deg,
+      var(--shelf-wood-edge) 0%,
+      var(--shelf-wood-top) 72%,
+      var(--shelf-wood-top) 100%
+    );
+  box-shadow: inset 0 1px 0 var(--shelf-wood-highlight);
+}
+
+.pk-shelf-front-edge {
+  height: 16px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 22px,
+      rgba(255, 255, 255, 0.02) 22px,
+      rgba(255, 255, 255, 0.02) 23px,
+      transparent 23px,
+      transparent 52px
+    ),
+    linear-gradient(
+      180deg,
+      var(--shelf-wood-top) 0%,
+      var(--shelf-wood-front) 22%,
+      var(--shelf-wood-front) 82%,
+      var(--shelf-wood-edge) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 var(--shelf-wood-highlight),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+}
+
+.pk-shelf-ledge-shadow {
+  background: linear-gradient(
+    180deg,
+    var(--shelf-contact-shadow) 0%,
+    rgba(0, 0, 0, 0.14) 38%,
+    transparent 100%
+  );
+}
+
+.pk-book-perspective {
+  perspective: 960px;
+}
+
+.pk-book-3d {
+  transform-style: preserve-3d;
+  transition:
+    transform 290ms var(--ease-out-expo),
+    box-shadow 290ms var(--ease-out-expo);
+  will-change: transform;
+}
+
+.pk-book-wrap:hover .pk-book-3d,
+.pk-book-wrap:focus-within .pk-book-3d {
+  transform: translateY(-8px) translateZ(20px) rotateY(-11deg);
+}
+
+.pk-book-wrap[data-selected='true'] .pk-book-3d {
+  transform: translateY(-16px) translateZ(34px) rotateY(-16deg) scale(1.04);
+}
+
+.pk-book-page-edges {
+  background:
+    repeating-linear-gradient(
+      180deg,
+      var(--shelf-page-edge) 0px,
+      var(--shelf-page-edge) 2px,
+      var(--shelf-page-lines) 2px,
+      var(--shelf-page-lines) 3px
+    );
+}
+
+@keyframes pk-book-pull-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-pk-book-pull {
+  animation: pk-book-pull-in 260ms var(--ease-out-expo) both;
 }

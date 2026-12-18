@@ -1,5 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import Link from 'next/link';
+import { Select } from '@/components/ui/Select';
 import {
   Check,
   ChevronDown,
@@ -438,16 +439,19 @@ export function EpisodePicker({
             {!theaterMode && (
               <div className="flex items-center gap-1">
                 {max > pageSize && (
-                  <select
+                  <Select
                     aria-label="Episode range"
-                    className="rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-ink focus:border-accent focus:outline-none"
-                    value={page}
-                    onChange={e=>{setPage(+e.target.value);setQuery('');}}
-                  >
-                    {Array.from({length:Math.ceil(max/pageSize)},(_,i)=>(
-                      <option key={i} value={i}>{i*pageSize+1}–{Math.min(max,(i+1)*pageSize)}</option>
-                    ))}
-                  </select>
+                    size="sm"
+                    value={String(page)}
+                    onValueChange={(v) => {
+                      setPage(+v);
+                      setQuery('');
+                    }}
+                    options={Array.from({ length: Math.ceil(max / pageSize) }, (_, i) => ({
+                      value: String(i),
+                      label: `${i * pageSize + 1}–${Math.min(max, (i + 1) * pageSize)}`,
+                    }))}
+                  />
                 )}
                 <div className="inline-flex items-center rounded-md border border-border bg-surface p-0.5" role="group" aria-label="Episode view mode">
                   <button
@@ -500,16 +504,19 @@ export function EpisodePicker({
                 />
               )}
               {max > pageSize && (
-                <select
+                <Select
                   aria-label="Episode range"
-                  className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
-                  value={page}
-                  onChange={e=>{setPage(+e.target.value);setQuery('');}}
-                >
-                  {Array.from({length:Math.ceil(max/pageSize)},(_,i)=>(
-                    <option key={i} value={i}>{i*pageSize+1}–{Math.min(max,(i+1)*pageSize)}</option>
-                  ))}
-                </select>
+                  size="sm"
+                  value={String(page)}
+                  onValueChange={(v) => {
+                    setPage(+v);
+                    setQuery('');
+                  }}
+                  options={Array.from({ length: Math.ceil(max / pageSize) }, (_, i) => ({
+                    value: String(i),
+                    label: `${i * pageSize + 1}–${Math.min(max, (i + 1) * pageSize)}`,
+                  }))}
+                />
               )}
               <div className="inline-flex items-center rounded-lg border border-border bg-surface p-0.5 text-xs" role="group" aria-label="Episode view mode">
                 <button
@@ -1147,37 +1154,38 @@ export function EpisodePicker({
                 </div>
                 {playbackSnapshot && (
                   <>
-                    <label className="block space-y-1 text-[11px] text-muted">
-                      <span>Provider routing</span>
-                      <select
+                    <div className="space-y-1 text-[11px] text-muted">
+                      <span className="block">Provider routing</span>
+                      <Select
                         aria-label="Streaming source"
+                        size="sm"
                         value={playbackSnapshot.source}
-                        onChange={(e) => playbackSnapshot.selectSource(e.target.value)}
-                        className="w-full rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
-                      >
-                        <option value="auto">Automatic (Yorozuya → Shinpachi)</option>
-                        {onlineEnabled && <option value="online">Okita</option>}
-                        <option value="anikoto">Yorozuya (AniKoto HLS)</option>
-                        <option value="miruro">Shinpachi (Miruro HLS)</option>
-                        <option value="binge">Sadaharu</option>
-                      </select>
-                    </label>
+                        onValueChange={(v) => playbackSnapshot.selectSource(v)}
+                        options={[
+                          { value: 'auto', label: 'Automatic (Yorozuya → Shinpachi)' },
+                          ...(onlineEnabled ? [{ value: 'online', label: 'Okita' }] : []),
+                          { value: 'anikoto', label: 'Yorozuya (AniKoto HLS)' },
+                          { value: 'miruro', label: 'Shinpachi (Miruro HLS)' },
+                          { value: 'binge', label: 'Sadaharu' },
+                        ]}
+                        className="w-full"
+                      />
+                    </div>
                     {playbackSnapshot.options.length > 0 && (
-                      <label className="block space-y-1 text-[11px] text-muted">
-                        <span>Active stream</span>
-                        <select
+                      <div className="space-y-1 text-[11px] text-muted">
+                        <span className="block">Active stream</span>
+                        <Select
                           aria-label="Quality and audio"
-                          value={playbackSnapshot.selectedIndex}
-                          onChange={(e) => playbackSnapshot.selectOption(+e.target.value)}
-                          className="w-full rounded-md border border-border bg-bg px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
-                        >
-                          {playbackSnapshot.options.map((opt, idx) => (
-                            <option key={`${opt.label}:${opt.url}:${idx}`} value={idx}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                          size="sm"
+                          value={String(playbackSnapshot.selectedIndex)}
+                          onValueChange={(v) => playbackSnapshot.selectOption(+v)}
+                          options={playbackSnapshot.options.map((opt, idx) => ({
+                            value: String(idx),
+                            label: opt.label,
+                          }))}
+                          className="w-full"
+                        />
+                      </div>
                     )}
                   </>
                 )}

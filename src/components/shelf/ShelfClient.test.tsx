@@ -56,52 +56,59 @@ describe('ShelfClient', () => {
     localStorage.clear();
   });
 
-  it('switches between Shelf and List views and persists preference', () => {
+  it('renders physical bookshelf and filters by Watch and Read tabs', () => {
     renderShelf();
 
-    expect(screen.getByRole('button', { name: /Shelf/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('region', { name: 'Personal bookshelf' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Solo Leveling/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Frieren: Beyond Journey's End/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /List/i }));
-    expect(screen.getByRole('button', { name: /List/i })).toHaveAttribute('aria-pressed', 'true');
-    expect(localStorage.getItem('pokayori:shelf:view')).toBe('ledger');
+    fireEvent.click(screen.getByRole('tab', { name: 'Watch' }));
+    expect(screen.queryByRole('button', { name: /Solo Leveling/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /Frieren: Beyond Journey's End/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Read' }));
+    expect(screen.getByRole('button', { name: /Solo Leveling/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Frieren: Beyond Journey's End/i })).toBeNull();
   });
 
-  it('filters by status ribbon, syncs favorites, and supports inline progress jump', () => {
+  it('supports live search and restores books when cleared', () => {
     renderShelf();
 
-    // Favorite Solo Leveling and filter by Favorites
-    fireEvent.click(screen.getByRole('button', { name: /Favorite Solo Leveling/i }));
+    const search = screen.getByLabelText('Search your shelf');
+    fireEvent.change(search, { target: { value: 'Frieren' } });
+
+    expect(screen.getByRole('button', { name: /Frieren: Beyond Journey's End/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Solo Leveling/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear shelf search' }));
+    expect(screen.getByRole('button', { name: /Solo Leveling/i })).toBeTruthy();
+  });
+
+  it("opens book preview modal, toggles favorite, reveals Tonight's Pick, and supports remove with Undo", () => {
+    renderShelf();
+
+    // Click Solo Leveling book on the shelf to open Story Preview modal
+    fireEvent.click(screen.getByRole('button', { name: /Solo Leveling/i }));
+    expect(screen.getByRole('dialog', { name: 'Story preview for Solo Leveling' })).toBeTruthy();
+
+    // Toggle favorite from preview modal
+    fireEvent.click(screen.getByRole('button', { name: 'Add Solo Leveling to favorites' }));
     expect(getFavoriteIds().has('solo-leveling-manhwa')).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: /^Favorites\s+1$/i }));
-    expect(screen.getAllByRole('link', { name: 'Solo Leveling' }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('link', { name: "Frieren: Beyond Journey's End" })).toBeNull();
+    // Open management menu in preview modal and remove Solo Leveling
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Solo Leveling' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Solo Leveling from shelf' }));
+    expect(screen.queryByRole('button', { name: /Solo Leveling/i })).toBeNull();
 
-    // Switch to List and jump progress inline with Enter
-    fireEvent.click(screen.getByRole('button', { name: /List/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Jump progress for Solo Leveling/i }));
-    const input = screen.getByLabelText('Set progress for Solo Leveling');
-    fireEvent.change(input, { target: { value: '45' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    // Restore via Undo toast
+    fireEvent.click(screen.getAllByRole('button', { name: /Undo/i })[0]);
+    expect(screen.getByRole('button', { name: /Solo Leveling/i })).toBeTruthy();
 
-    expect(screen.getByText('45 / 201 ch')).toBeTruthy();
-  });
-
-  it("reveals Tonight's Pick shuffle and supports remove with Undo", () => {
-    renderShelf();
-
+    // Tonight's Pick open and dismiss
     fireEvent.click(screen.getByRole('button', { name: /Tonight's Pick/i }));
     expect(screen.getByRole('region', { name: /Tonight's pick/i })).toBeTruthy();
-
     fireEvent.click(screen.getByRole('button', { name: /Dismiss tonight's pick/i }));
     expect(screen.queryByRole('region', { name: /Tonight's pick/i })).toBeNull();
-
-    // Edit Solo Leveling, remove it, and restore via Undo
-    fireEvent.click(screen.getByRole('button', { name: /Edit Solo Leveling/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Remove Solo Leveling from shelf/i }));
-    expect(screen.queryByText('Solo Leveling')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: /Undo/i }));
-    expect(screen.getAllByRole('link', { name: 'Solo Leveling' }).length).toBeGreaterThan(0);
   });
 });

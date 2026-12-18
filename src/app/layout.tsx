@@ -1,8 +1,25 @@
 import type { Metadata } from 'next';
+import { Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/components/layout/ThemeProvider';
 import { ShelfProvider } from '@/lib/store/shelfStore';
+import { ToastProvider } from '@/components/ui/Toast';
 import { AppShell } from '@/components/layout/AppShell';
+
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  style: ['normal', 'italic'],
+  variable: '--font-display',
+  display: 'swap',
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sans',
+  display: 'swap',
+});
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
 
@@ -49,15 +66,22 @@ const THEME_INIT_SCRIPT = `
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="midnight-lamp" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-theme="midnight-lamp"
+      className={`${newsreader.variable} ${plusJakartaSans.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="font-sans antialiased">
         <ThemeProvider>
-          <ShelfProvider>
-            <AppShell>{children}</AppShell>
-          </ShelfProvider>
+          <ToastProvider>
+            <ShelfProvider>
+              <AppShell>{children}</AppShell>
+            </ShelfProvider>
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>

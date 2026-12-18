@@ -18,13 +18,27 @@ export function useDragScroll<T extends HTMLElement = HTMLDivElement>() {
     rafId: 0,
   });
   const [dragging, setDragging] = useState(false);
+  const animState = useRef<{ active: boolean; target: number; timer: number }>({
+    active: false,
+    target: 0,
+    timer: 0,
+  });
+
+  const clearAnimState = useCallback(() => {
+    if (animState.current.timer) {
+      window.clearTimeout(animState.current.timer);
+      animState.current.timer = 0;
+    }
+    animState.current.active = false;
+  }, []);
 
   const stopInertia = useCallback(() => {
     if (drag.current.rafId) {
       cancelAnimationFrame(drag.current.rafId);
       drag.current.rafId = 0;
     }
-  }, []);
+    clearAnimState();
+  }, [clearAnimState]);
 
   useEffect(() => stopInertia, [stopInertia]);
 
@@ -129,17 +143,50 @@ export function useDragScroll<T extends HTMLElement = HTMLDivElement>() {
   }, []);
 
   const scroll = useCallback(
-    (direction: number) => {
-      stopInertia();
+    (direction: number, fullPage = false) => {
+      const el = rail.current;
+      if (!el) return;
+      if (drag.current.rafId) {
+        cancelAnimationFrame(drag.current.rafId);
+        drag.current.rafId = 0;
+      }
       const reduced =
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      rail.current?.scrollBy({
-        left: direction * (rail.current.clientWidth * 0.8),
-        behavior: reduced ? 'auto' : 'smooth',
-      });
+      const maxScrollLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+
+      let target: number;
+      if (fullPage) {
+        const style = typeof window !== 'undefined' ? window.getComputedStyle(el) : null;
+        const gap = style ? parseFloat(style.columnGap || style.gap || '0') || 0 : 0;
+        const step = el.clientWidth + gap;
+        if (step <= 0) return;
+        const basePosition = animState.current.active ? animState.current.target : el.scrollLeft;
+        const currentPage = Math.round(basePosition / step);
+        target = Math.max(0, Math.min(maxScrollLeft, (currentPage + Math.sign(direction)) * step));
+      } else {
+        target = Math.max(
+          0,
+          Math.min(maxScrollLeft, el.scrollLeft + direction * (el.clientWidth * 0.8))
+        );
+      }
+
+      clearAnimState();
+      if (!reduced && typeof el.scrollTo === 'function') {
+        animState.current.active = true;
+        animState.current.target = target;
+        animState.current.timer = window.setTimeout(() => {
+          animState.current.active = false;
+          animState.current.timer = 0;
+        }, 380);
+        el.scrollTo({ left: target, behavior: 'smooth' });
+      } else if (typeof el.scrollTo === 'function') {
+        el.scrollTo({ left: target, behavior: 'auto' });
+      } else {
+        el.scrollLeft = target;
+      }
     },
-    [stopInertia]
+    [clearAnimState]
   );
 
   const resetScroll = useCallback(() => {

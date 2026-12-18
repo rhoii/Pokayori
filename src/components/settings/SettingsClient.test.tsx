@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/layout/ThemeProvider';
 import { ShelfProvider } from '@/lib/store/shelfStore';
 import { SettingsClient } from './SettingsClient';
 import { loadPlayerPrefs } from '@/lib/media/playerPrefs';
+import { loadReaderPrefs } from '@/lib/manga/readerPrefs';
 import { dismissRecommendation, getDismissedIds, getViewHistory, recordStoryView } from '@/lib/store/personalization';
 import { CURATED_STORIES } from '@/data/curatedCatalog';
 
@@ -33,8 +34,6 @@ describe('SettingsClient', () => {
     fireEvent.click(screen.getAllByRole('tab', { name: /Playback/i })[0]);
     fireEvent.click(screen.getByRole('button', { name: '1.5x' }));
     fireEvent.click(screen.getByRole('switch', { name: /Autoplay on load/i }));
-
-    fireEvent.click(screen.getAllByRole('tab', { name: /Subtitles/i })[0]);
     fireEvent.change(screen.getByLabelText('Subtitle text size'), { target: { value: '26' } });
 
     const saved = loadPlayerPrefs();
@@ -42,6 +41,10 @@ describe('SettingsClient', () => {
     expect(saved.autoplay).toBe(true);
     expect(saved.subStyle.size).toBe(26);
     expect(screen.getByText('26px')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('tab', { name: /Reading/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Full/i }));
+    expect(loadReaderPrefs().width).toBe('full');
   });
 
   it('clears viewing history and dismissed recommendations', () => {
@@ -49,7 +52,7 @@ describe('SettingsClient', () => {
     dismissRecommendation(CURATED_STORIES[1].id);
 
     renderSettings();
-    fireEvent.click(screen.getAllByRole('tab', { name: /Library & Data/i })[0]);
+    fireEvent.click(screen.getAllByRole('tab', { name: /Library & History/i })[0]);
 
     fireEvent.click(screen.getByRole('button', { name: /Clear view history/i }));
     expect(getViewHistory()).toHaveLength(0);
@@ -65,7 +68,7 @@ describe('SettingsClient', () => {
     fireEvent.click(screen.getByRole('button', { name: '2x' }));
     expect(loadPlayerPrefs().speed).toBe(2);
 
-    fireEvent.click(screen.getAllByRole('tab', { name: /Library & Data/i })[0]);
+    fireEvent.click(screen.getAllByRole('tab', { name: /Data Management/i })[0]);
     fireEvent.click(screen.getByRole('button', { name: /Reset preferences/i }));
     expect(screen.getByRole('button', { name: /Confirm reset/i })).toBeTruthy();
 
@@ -76,7 +79,7 @@ describe('SettingsClient', () => {
 
   it('shows a clear validation error when importing malformed JSON backup', async () => {
     renderSettings();
-    fireEvent.click(screen.getAllByRole('tab', { name: /Library & Data/i })[0]);
+    fireEvent.click(screen.getAllByRole('tab', { name: /Data Management/i })[0]);
 
     const file = new File(['{not-valid-json'], 'bad.json', { type: 'application/json' });
     Object.defineProperty(file, 'text', { value: async () => '{not-valid-json' });

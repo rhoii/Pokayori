@@ -70,6 +70,8 @@ export interface StoryItem {
   releaseDate?: string | null;
   status: StoryReleaseStatus;
   rating: number | null; // 0-10 scale
+  voteCount?: number | null;
+  popularity?: number | null;
   coverImage: string | null;
   bannerImage: string | null;
   synopsis: string;

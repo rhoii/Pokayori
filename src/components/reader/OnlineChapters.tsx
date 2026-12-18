@@ -25,6 +25,7 @@ import {
 } from '@/lib/manga/imageCache';
 import type { ExternalLink as StoryExternalLink } from '@/types/story';
 import { sanitizeExternalUrl } from '@/lib/utils/sanitize';
+import { Select } from '@/components/ui/Select';
 import { ReaderModal } from './ReaderModal';
 
 export type ChapterAlternativeItem = {
@@ -819,26 +820,21 @@ export function OnlineChapters({
             )}
 
             {availableProviders.length > 1 ? (
-              <select
+              <Select
                 aria-label="Chapter provider"
-                value={providerId}
+                size="sm"
                 disabled={busy}
-                onChange={(e) => {
+                value={providerId}
+                onValueChange={(nextId) => {
                   targetChapterNumberRef.current = selectedItem?.chapter ?? null;
                   setOffset(0);
-                  setProviderId(e.target.value);
+                  setProviderId(nextId);
                   try {
-                    localStorage.setItem(key + ':provider', e.target.value);
+                    localStorage.setItem(key + ':provider', nextId);
                   } catch {}
                 }}
-                className="min-h-9 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-colors duration-150 hover:border-accent focus:border-accent focus:outline-none"
-              >
-                {availableProviders.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.displayName}
-                  </option>
-                ))}
-              </select>
+                options={availableProviders.map((p) => ({ value: p.id, label: p.displayName }))}
+              />
             ) : (
               <span className="hidden text-[11px] text-muted sm:inline">
                 {providerInfo.displayName}

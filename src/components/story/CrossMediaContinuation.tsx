@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, Play } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useShelf } from '@/lib/store/shelfStore';
@@ -160,19 +161,16 @@ export function CrossMediaContinuation({
         </div>
 
         {seasonOptions.length > 1 && (
-          <select
+          <Select
             aria-label="Select adaptation season"
+            size="sm"
             value={selectedSeason}
-            onChange={(e) => setSelectedSeason(e.target.value)}
-            className="min-h-8 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-          >
-            <option value="ALL">All seasons</option>
-            {seasonOptions.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+            onValueChange={setSelectedSeason}
+            options={[
+              { value: 'ALL', label: 'All seasons' },
+              ...seasonOptions.map((s) => ({ value: s, label: s })),
+            ]}
+          />
         )}
       </div>
 

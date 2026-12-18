@@ -20,6 +20,7 @@ import { AnimePahe } from './AnimePahe';
 import { CineProPlayer } from './CineProPlayer';
 import { TvEpisodePanel, type TvEpisodeInfo } from './TvEpisodePanel';
 import { ServerSelector, type ServerOptionItem } from './ServerSelector';
+import { Select } from '@/components/ui/Select';
 import {
   LocalScreeningVideo,
   OtherWaysAccordion,
@@ -919,15 +920,16 @@ export function StoryPlayer({
                   !(server === 'JustPlay' && hardSub) &&
                   server !== 'VidSrc' &&
                   server !== 'BingeAPI' && (
-                    <select
-                      className="rounded bg-bg p-2"
+                    <Select
                       aria-label="Audio"
+                      size="sm"
                       value={dub ? 'dub' : 'sub'}
-                      onChange={(e) => setDub(e.target.value === 'dub')}
-                    >
-                      <option value="sub">Subbed</option>
-                      <option value="dub">Dubbed</option>
-                    </select>
+                      onValueChange={(v) => setDub(v === 'dub')}
+                      options={[
+                        { value: 'sub', label: 'Subbed' },
+                        { value: 'dub', label: 'Dubbed' },
+                      ]}
+                    />
                   )}
               </div>
 

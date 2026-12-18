@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Grid3X3, LayoutGrid, List as ListIcon, Play } from 'lucide-react';
+import { Select } from '@/components/ui/Select';
 import { episodeKey, type EpisodeWatchMap } from '@/lib/media/watched';
 
 export interface TvSeasonInfo {
@@ -209,42 +210,40 @@ export function TvEpisodePanel({
 
           {/* Full-width Season Dropdown beside heading */}
           {theaterMode && seasons.length > 1 && (
-            <select
+            <Select
               aria-label="Season"
-              value={season}
-              onChange={(e) => {
+              size="sm"
+              searchable={seasons.length >= 12}
+              value={String(season)}
+              onValueChange={(v) => {
                 setQuery('');
-                onSelect(+e.target.value, 1);
+                onSelect(+v, 1);
               }}
-              className="max-w-[14rem] rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-            >
-              {seasons.map((s) => (
-                <option key={s.number} value={s.number}>
-                  {s.name} ({s.episodeCount})
-                </option>
-              ))}
-            </select>
+              options={seasons.map((s) => ({
+                value: String(s.number),
+                label: `${s.name} (${s.episodeCount})`,
+              }))}
+              className="max-w-[14rem]"
+            />
           )}
 
           {/* Sidebar compact 3-mode View Switcher */}
           {!theaterMode && (
             <div className="flex items-center gap-1.5">
               {episodes.length > pageSize && (
-                <select
+                <Select
                   aria-label="Episode range"
-                  className="rounded-md border border-border bg-surface px-1.5 py-1 text-[11px] text-ink focus:border-accent focus:outline-none"
-                  value={page}
-                  onChange={(e) => {
-                    setPage(+e.target.value);
+                  size="sm"
+                  value={String(page)}
+                  onValueChange={(v) => {
+                    setPage(+v);
                     setQuery('');
                   }}
-                >
-                  {Array.from({ length: Math.ceil(episodes.length / pageSize) }, (_, i) => (
-                    <option key={i} value={i}>
-                      {i * pageSize + 1}–{Math.min(episodes.length, (i + 1) * pageSize)}
-                    </option>
-                  ))}
-                </select>
+                  options={Array.from({ length: Math.ceil(episodes.length / pageSize) }, (_, i) => ({
+                    value: String(i),
+                    label: `${i * pageSize + 1}–${Math.min(episodes.length, (i + 1) * pageSize)}`,
+                  }))}
+                />
               )}
               <div
                 className="inline-flex items-center rounded-md border border-border bg-surface p-0.5"
@@ -312,21 +311,19 @@ export function TvEpisodePanel({
               />
             )}
             {episodes.length > pageSize && (
-              <select
+              <Select
                 aria-label="Episode range"
-                className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
-                value={page}
-                onChange={(e) => {
-                  setPage(+e.target.value);
+                size="sm"
+                value={String(page)}
+                onValueChange={(v) => {
+                  setPage(+v);
                   setQuery('');
                 }}
-              >
-                {Array.from({ length: Math.ceil(episodes.length / pageSize) }, (_, i) => (
-                  <option key={i} value={i}>
-                    {i * pageSize + 1}–{Math.min(episodes.length, (i + 1) * pageSize)}
-                  </option>
-                ))}
-              </select>
+                options={Array.from({ length: Math.ceil(episodes.length / pageSize) }, (_, i) => ({
+                  value: String(i),
+                  label: `${i * pageSize + 1}–${Math.min(episodes.length, (i + 1) * pageSize)}`,
+                }))}
+              />
             )}
             <div
               className="inline-flex items-center rounded-lg border border-border bg-surface p-0.5 text-xs"
@@ -377,21 +374,21 @@ export function TvEpisodePanel({
         {!theaterMode && (
           <div className="space-y-2">
             {seasons.length > 1 ? (
-              <select
+              <Select
                 aria-label="Season"
-                value={season}
-                onChange={(e) => {
+                size="sm"
+                searchable={seasons.length >= 12}
+                value={String(season)}
+                onValueChange={(v) => {
                   setQuery('');
-                  onSelect(+e.target.value, 1);
+                  onSelect(+v, 1);
                 }}
-                className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink focus:border-accent focus:outline-none"
-              >
-                {seasons.map((s) => (
-                  <option key={s.number} value={s.number}>
-                    {s.name} ({s.episodeCount})
-                  </option>
-                ))}
-              </select>
+                options={seasons.map((s) => ({
+                  value: String(s.number),
+                  label: `${s.name} (${s.episodeCount})`,
+                }))}
+                className="w-full"
+              />
             ) : (
               <p className="text-[11px] font-medium text-muted">{seasonLabel}</p>
             )}

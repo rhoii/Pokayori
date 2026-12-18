@@ -10,6 +10,7 @@ import {
   type PlaybackState,
 } from '@/lib/media/playerPrefs';
 import {VideoControls} from './VideoControls';
+import { Select } from '@/components/ui/Select';
 
 type HlsLevel = { height?: number; bitrate?: number };
 type Player = {
@@ -466,9 +467,16 @@ export function AnimePahe({
           <button type="button" className="rounded-lg bg-surface px-2.5 py-1 hover:text-accent" onClick={()=>onUseServer('BingeAPI')}>Sadaharu</button>
           <button type="button" className="rounded-lg bg-surface px-2.5 py-1 hover:text-accent" onClick={()=>onUseServer('VidSrc')}>Hijikata</button>
         </>}
-        <select aria-label="Audio" className="rounded-lg bg-surface px-2 py-1 text-xs" value={fallbackDub?'dub':'sub'} onChange={e=>setFallbackDub(e.target.value==='dub')}>
-          <option value="sub">Subbed</option><option value="dub">Dubbed</option>
-        </select>
+        <Select
+          aria-label="Audio"
+          size="sm"
+          value={fallbackDub ? 'dub' : 'sub'}
+          onValueChange={(v) => setFallbackDub(v === 'dub')}
+          options={[
+            { value: 'sub', label: 'Subbed' },
+            { value: 'dub', label: 'Dubbed' },
+          ]}
+        />
         <button type="button" className="ml-auto text-accent underline" onClick={()=>{
           setSource('auto');setFailedSources([]);setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
         }}>Retry sources</button>
@@ -500,11 +508,25 @@ export function AnimePahe({
     </details>
     <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
       {onUseServer && aniId && <button type="button" className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-black transition-all duration-150 active:scale-95" onClick={()=>onUseServer('MegaPlay')}>Play with Gintoki</button>}
-      <select className="rounded-lg border border-border bg-bg p-2 text-xs text-ink" aria-label="Streaming source" value={source} onChange={e=>{
-        setSource(e.target.value);setFailedSources([]);setIndex(0);setResult(undefined);setError('');
-      }}>
-        <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
-      </select>
+      <Select
+        aria-label="Streaming source"
+        size="sm"
+        value={source}
+        onValueChange={(v) => {
+          setSource(v);
+          setFailedSources([]);
+          setIndex(0);
+          setResult(undefined);
+          setError('');
+        }}
+        options={[
+          { value: 'auto', label: 'Automatic (Yorozuya)' },
+          ...(onlineEnabled ? [{ value: 'online', label: 'Okita' }] : []),
+          { value: 'anikoto', label: 'Yorozuya (Ad-free HLS)' },
+          { value: 'miruro', label: 'Shinpachi (Miruro HLS)' },
+          { value: 'binge', label: 'Sadaharu (Ad-free)' },
+        ]}
+      />
       <button type="button" className="rounded-lg border border-border bg-bg px-3 py-2 text-xs font-medium text-accent transition-all duration-150 hover:border-accent active:scale-95" onClick={()=>{
         setSource('auto');setFailedSources([]);setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
       }}>Retry sources</button>
@@ -538,14 +560,31 @@ export function AnimePahe({
         <summary className="cursor-pointer py-2 text-muted hover:text-accent">Playback settings</summary>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <strong>{displayProvider(result.provider)}</strong>
-          <select aria-label="Streaming source" className="rounded-lg bg-bg p-2" value={source} onChange={e=>{
-            setSource(e.target.value); setResult(undefined); setIndex(0);
-          }}>
-            <option value="auto">Automatic (Yorozuya)</option>{onlineEnabled && <option value="online">Okita</option>}<option value="anikoto">Yorozuya (Ad-free HLS)</option><option value="miruro">Shinpachi (Miruro HLS)</option><option value="binge">Sadaharu (Ad-free)</option>
-          </select>
-          <select aria-label="Quality and audio" className="max-w-full rounded-lg bg-bg p-2" value={index} onChange={e=>handleSelectOption(+e.target.value)}>
-            {result.options.map((item,i)=><option key={`${item.label}:${item.url}:${i}`} value={i}>{item.label}</option>)}
-          </select>
+          <Select
+            aria-label="Streaming source"
+            size="sm"
+            value={source}
+            onValueChange={(v) => {
+              setSource(v);
+              setResult(undefined);
+              setIndex(0);
+            }}
+            options={[
+              { value: 'auto', label: 'Automatic (Yorozuya)' },
+              ...(onlineEnabled ? [{ value: 'online', label: 'Okita' }] : []),
+              { value: 'anikoto', label: 'Yorozuya (Ad-free HLS)' },
+              { value: 'miruro', label: 'Shinpachi (Miruro HLS)' },
+              { value: 'binge', label: 'Sadaharu (Ad-free)' },
+            ]}
+          />
+          <Select
+            aria-label="Quality and audio"
+            size="sm"
+            value={String(index)}
+            onValueChange={(v) => handleSelectOption(+v)}
+            options={result.options.map((item, i) => ({ value: String(i), label: item.label }))}
+            className="max-w-full"
+          />
           {!embedded && onNext && <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-accent" checked={auto} onChange={e=>handleAutoNextChange(e.target.checked)}/> Auto next</label>}
           {!embedded && <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-accent" checked={autoplay} onChange={e=>handleAutoplayChange(e.target.checked)}/> Autoplay</label>}
           {!embedded && <button type="button" aria-pressed={dimLights} onClick={()=>setDimLights(v=>!v)} className={`ml-auto rounded-lg border px-2.5 py-1 text-xs font-medium transition-all duration-150 active:scale-95 ${dimLights?'border-accent bg-accent text-accent-ink':'border-border bg-bg text-muted hover:text-ink'}`}>{dimLights?'Lights on':'Dim lights'}</button>}

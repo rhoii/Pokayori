@@ -1,10 +1,12 @@
 import { CURATED_BRIDGES, CURATED_STORIES } from '@/data/curatedCatalog';
 import { getEnrichedCuratedStories, fetchAniListArt } from '@/lib/catalog/coverEnricher';
+import { isDiscoveryEligible } from '@/lib/catalog/availability';
+import { dedupeCrossProviderStories, isJapaneseAnime } from '@/lib/catalog/classification';
 import { getPokayoriDb } from '@/lib/db/sqlite';
 import { dedupeInFlight } from '@/lib/media/providerHealth';
-import { searchAniList, fetchAniListTrending, extractAniListNumericId } from '@/lib/api/anilist';
+import { discoverAniListPage, searchAniList, fetchAniListTrending, extractAniListNumericId } from '@/lib/api/anilist';
 import { catalogSearch } from './search';
-import { fetchTmdbStoryById, fetchTmdbTrending, extractTmdbId, searchTmdbMovies, searchTmdbTv } from '@/lib/api/tmdb';
+import { discoverTmdbPage, fetchTmdbStoryById, fetchTmdbTrending, extractTmdbId, searchTmdbMovies, searchTmdbTv } from '@/lib/api/tmdb';
 import type { MediaType, MoodTag, StoryDetailPayload, StoryItem, StoryReleaseStatus } from '@/types/story';
 
 export type CatalogSort =
@@ -14,15 +16,26 @@ export type CatalogSort =
   | 'popular_month'
   | 'rating'
   | 'newest'
+  | 'recently_updated'
   | 'title';
 
 export interface CatalogQueryOptions {
   q?: string;
+  tab?: 'all' | 'watch' | 'read';
   media?: MediaType | 'all';
   mood?: MoodTag | 'all';
+  genre?: string;
+  year?: number;
   sort?: CatalogSort;
   status?: StoryReleaseStatus|'all';
   includeLive?: boolean;
+}
+
+export interface CatalogPageResult {
+  items: StoryItem[];
+  total: number | null;
+  hasMore: boolean;
+  page: number;
 }
 
 interface CacheEntry<T> {
@@ -147,6 +160,7 @@ export function registerDynamicStories(items: StoryItem[]) {
 export function clearCatalogCache() {
   releases.clear();
   searchCache.clear();
+  pageCache.clear();
   dynamicStoryIndex.clear();
   g.__pokayoriDiscoveryCache = undefined;
 }
@@ -191,7 +205,13 @@ function sortStories(
     case 'rating':
       return copy.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     case 'newest':
-      return copy.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+    case 'recently_updated':
+      return copy.sort((a, b) => {
+        const da = a.releaseDate ?? (a.year ? `${a.year}-01-01` : '');
+        const db = b.releaseDate ?? (b.year ? `${b.year}-01-01` : '');
+        if (da !== db) return db.localeCompare(da);
+        return (b.year ?? 0) - (a.year ?? 0);
+      });
     case 'title':
       return copy.sort((a, b) => a.title.localeCompare(b.title));
     case 'recommended':
@@ -361,6 +381,235 @@ export async function queryCatalog(options: CatalogQueryOptions = {}): Promise<S
     searchCache.set(cacheKey, { value: sorted, expiresAt: Date.now() + CACHE_TTL_MS });
   }
   return sorted;
+  });
+}
+
+const pageCache = new Map<string, CacheEntry<CatalogPageResult>>();
+
+export async function queryCatalogPage(
+  options: CatalogQueryOptions & { page?: number; perPage?: number } = {}
+): Promise<CatalogPageResult> {
+  const {
+    q = '',
+    tab = 'all',
+    media = 'all',
+    mood = 'all',
+    genre = '',
+    year,
+    sort = 'recommended',
+    status = 'all',
+    page = 1,
+    perPage = 30,
+  } = options;
+
+  const safePage = Math.max(1, Math.floor(page));
+  const safePerPage = Math.min(50, Math.max(10, Math.floor(perPage)));
+  const trimmedQ = q.trim();
+  const trimmedGenre = genre.trim();
+  const cacheKey = JSON.stringify([
+    'page-v3',
+    trimmedQ.toLowerCase(),
+    tab,
+    media,
+    mood,
+    trimmedGenre.toLowerCase(),
+    year ?? null,
+    sort,
+    status,
+    safePage,
+    safePerPage,
+  ]);
+
+  const cached = pageCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
+  return dedupeInFlight(`catalog-page:${cacheKey}`, async () => {
+    const curatedBase = await getEnrichedCuratedStories();
+
+    let combined: StoryItem[] = [];
+    let hasMore = false;
+    let total: number | null = null;
+
+    if (media === 'anime' || media === 'manga' || media === 'manhwa') {
+      const res = await discoverAniListPage({
+        page: safePage,
+        perPage: safePerPage,
+        mediaType: media,
+        status,
+        sort,
+        genre: trimmedGenre || undefined,
+        year,
+        q: trimmedQ || undefined,
+      });
+      combined = res.items;
+      hasMore = res.hasNextPage;
+      total = res.total;
+    } else if (media === 'movie' || media === 'tv') {
+      const res = await discoverTmdbPage({
+        page: safePage,
+        mediaType: media,
+        status,
+        sort,
+        genre: trimmedGenre || undefined,
+        year,
+        q: trimmedQ || undefined,
+      });
+      combined = res.items;
+      hasMore = res.hasNextPage;
+      total = res.total;
+    } else {
+      // 'all': query only the media types matching the active tab (Watch / Read / All)
+      const targetTypes: MediaType[] =
+        tab === 'watch'
+          ? ['anime', 'tv', 'movie']
+          : tab === 'read'
+            ? ['manga', 'manhwa']
+            : ['anime', 'movie', 'manga', 'tv', 'manhwa'];
+      const perSource = Math.max(6, Math.ceil(safePerPage / targetTypes.length));
+
+      const empty = Promise.resolve({ items: [] as StoryItem[], hasNextPage: false, total: 0 as number | null });
+      const [animeRes, mangaRes, manhwaRes, movieRes, tvRes] = await Promise.all([
+        targetTypes.includes('anime')
+          ? discoverAniListPage({
+              page: safePage,
+              perPage: perSource,
+              mediaType: 'anime',
+              status,
+              sort,
+              genre: trimmedGenre || undefined,
+              year,
+              q: trimmedQ || undefined,
+            })
+          : empty,
+        targetTypes.includes('manga')
+          ? discoverAniListPage({
+              page: safePage,
+              perPage: perSource,
+              mediaType: 'manga',
+              status,
+              sort,
+              genre: trimmedGenre || undefined,
+              year,
+              q: trimmedQ || undefined,
+            })
+          : empty,
+        targetTypes.includes('manhwa')
+          ? discoverAniListPage({
+              page: safePage,
+              perPage: perSource,
+              mediaType: 'manhwa',
+              status,
+              sort,
+              genre: trimmedGenre || undefined,
+              year,
+              q: trimmedQ || undefined,
+            })
+          : empty,
+        targetTypes.includes('movie')
+          ? discoverTmdbPage({
+              page: safePage,
+              mediaType: 'movie',
+              status,
+              sort,
+              genre: trimmedGenre || undefined,
+              year,
+              q: trimmedQ || undefined,
+            })
+          : empty,
+        targetTypes.includes('tv')
+          ? discoverTmdbPage({
+              page: safePage,
+              mediaType: 'tv',
+              status,
+              sort,
+              genre: trimmedGenre || undefined,
+              year,
+              q: trimmedQ || undefined,
+            })
+          : empty,
+      ]);
+
+      const groups = [animeRes.items, tvRes.items, movieRes.items, mangaRes.items, manhwaRes.items];
+      const maxLen = Math.max(0, ...groups.map((g) => g.length));
+      for (let i = 0; i < maxLen; i++) {
+        for (const g of groups) {
+          if (g[i]) combined.push(g[i]);
+        }
+      }
+      hasMore = [animeRes, mangaRes, manhwaRes, movieRes, tvRes].some((r) => r.hasNextPage);
+      // Multi-provider merged totals can include cross-provider post-filtering; show truthful loaded count
+      total = null;
+    }
+
+    // On page 1 with active filters or fallback, merge matching curated titles if live results are sparse
+    if (safePage === 1 && combined.length < safePerPage) {
+      const search = catalogSearch(trimmedQ.toLowerCase(), curatedBase);
+      const curatedMatches = curatedBase.filter((item) => {
+        if (media !== 'all' && item.mediaType !== media) return false;
+        if (tab === 'watch' && (item.mediaType === 'manga' || item.mediaType === 'manhwa')) return false;
+        if (tab === 'read' && item.mediaType !== 'manga' && item.mediaType !== 'manhwa') return false;
+        if (status !== 'all' && item.status !== status) return false;
+        if (status !== 'upcoming' && item.status === 'upcoming') return false;
+        if (!trimmedQ && !item.coverImage) return false;
+        if (year && item.year !== year) return false;
+        if (
+          trimmedGenre &&
+          !item.genres.some((g) => g.toLowerCase() === trimmedGenre.toLowerCase())
+        ) {
+          return false;
+        }
+        if (trimmedQ && search.score(item) <= 0) return false;
+        return true;
+      });
+      combined = dedupeStories([...combined, ...curatedMatches]);
+    }
+
+    // Apply mood filter + availability/classification rules when browsing (keep direct search & explicit Upcoming accessible)
+    const moodFiltered = (
+      mood === 'all' ? combined : combined.filter((item) => item.moods.includes(mood))
+    ).filter((item) => {
+      if (media === 'anime' && !isJapaneseAnime(item)) return false;
+      if (!trimmedQ && status !== 'upcoming' && !isDiscoveryEligible(item)) return false;
+      return true;
+    });
+
+    const deduped = dedupeCrossProviderStories(dedupeStories(moodFiltered));
+    const finalItems =
+      sort === 'popular_day' || sort === 'popular_week' || sort === 'popular_month' || sort === 'recommended'
+        ? deduped
+        : sortStories(deduped, sort);
+
+    for (const item of finalItems) {
+      dynamicStoryIndex.set(item.id, item);
+      if (item.source === 'anilist') rememberRelease(item, item);
+      if (!process.env.VITEST) {
+        try {
+          getPokayoriDb().upsertMediaItem(item);
+        } catch {
+          // Non-fatal on serverless filesystems
+        }
+      }
+    }
+
+    const result: CatalogPageResult = {
+      items: finalItems,
+      total: mood === 'all' ? total : null,
+      hasMore,
+      page: safePage,
+    };
+
+    if (pageCache.size >= 150) {
+      const oldest = pageCache.keys().next().value;
+      if (oldest !== undefined) pageCache.delete(oldest);
+    }
+    pageCache.set(cacheKey, {
+      value: result,
+      expiresAt: Date.now() + (finalItems.length ? CACHE_TTL_MS : 30_000),
+    });
+
+    return result;
   });
 }
 

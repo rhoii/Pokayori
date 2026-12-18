@@ -9,6 +9,7 @@ import { ProviderRegistry } from './provider-registry';
 import { StreamingCache } from './cache';
 import { ProviderHealthMonitor } from './health-monitor';
 import { resolveWithFallback } from './fallback-manager';
+import { reportPlaybackAvailability } from '@/lib/catalog/availability';
 import { getDefaultAnimeProviders, getDefaultMovieTvProviders } from './providers';
 import { getStreamingConfig } from './config';
 
@@ -114,7 +115,29 @@ export class ProviderManager {
     if (options?.hlsOnly) {
       eligible = eligible.filter((p) => p.capabilities.hls && !p.capabilities.embedOnly);
     }
-    return resolveWithFallback(eligible, request, this.cache, this.health, signal);
+    const result = await resolveWithFallback(eligible, request, this.cache, this.health, signal);
+    const mediaId = request.anilistId
+      ? `anilist-${request.mediaType}-${request.anilistId}`
+      : request.tmdbId
+        ? `tmdb-${request.mediaType}-${request.tmdbId}`
+        : null;
+    if (mediaId) {
+      const hasPlayable =
+        Boolean(result.response?.sources.length) || Boolean(result.response?.embedUrl);
+      reportPlaybackAvailability(
+        {
+          provider: result.response?.provider ?? undefined,
+          mediaId,
+          mediaType: request.mediaType,
+          season: request.season,
+          episode: request.episode,
+          language: request.preferredLanguage,
+        },
+        hasPlayable ? 'available' : 'temporarily_unavailable',
+        hasPlayable ? undefined : 'No sources returned by active providers.'
+      );
+    }
+    return result;
   }
 }
 

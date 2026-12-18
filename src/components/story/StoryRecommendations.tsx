@@ -7,6 +7,7 @@ import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
 import { useShelf } from '@/lib/store/shelfStore';
+import { useToast } from '@/components/ui/Toast';
 import { formatUnitText } from '@/lib/utils/sanitize';
 import type { StoryItem } from '@/types/story';
 
@@ -27,7 +28,8 @@ export function StoryRecommendations({
 }) {
   const { rail: railRef, dragging, scroll, dragProps } = useDragScroll();
   const { canScrollLeft, canScrollRight } = useScrollEdges(railRef, [items.length]);
-  const { getEntry, upsertFromStory, mounted } = useShelf();
+  const { getEntry, upsertFromStory, removeEntry, undoRemove, mounted } = useShelf();
+  const { showToast } = useToast();
 
   if (!items.length) return null;
 
@@ -116,14 +118,27 @@ export function StoryRecommendations({
 
                   <button
                     type="button"
-                    aria-label={saved ? `${item.title} on shelf` : `Save ${item.title}`}
+                    aria-label={saved ? `Remove ${item.title} from My Shelf` : `Save ${item.title} to My Shelf`}
                     aria-pressed={saved}
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      if (!saved) upsertFromStory(item, 'plan_to');
+                      if (saved) {
+                        removeEntry(item.id);
+                        showToast({
+                          message: `Removed "${item.title}" from My Shelf`,
+                          actionLabel: 'Undo',
+                          onAction: undoRemove,
+                        });
+                      } else {
+                        upsertFromStory(item, 'plan_to');
+                        showToast({
+                          message: `Saved "${item.title}" to My Shelf`,
+                          tone: 'success',
+                        });
+                      }
                     }}
-                    className={`absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-150 ${
+                    className={`pk-touch-target absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-150 ${
                       saved
                         ? 'border-accent bg-accent text-accent-ink opacity-100'
                         : 'border-border bg-surface/90 text-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:border-accent hover:text-accent'
