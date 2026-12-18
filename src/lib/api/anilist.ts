@@ -295,6 +295,8 @@ const RELATION_LABELS: Record<string, string> = {
   PARENT: 'Main Story',
   SIDE_STORY: 'Side Story',
   SPIN_OFF: 'Spin-off',
+  ADAPTATION: 'Adaptation',
+  SOURCE: 'Original Source',
 };
 
 const relationCache = new Map<number, { items: StoryItem[]; relations: StoryRelation[]; expiresAt: number }>();
@@ -344,8 +346,25 @@ export async function fetchAniListMediaWithRelations(
     if (!rawMedia) return { media: null, relatedItems: [], relations: [] };
 
     const mainItem = normalizeAniListMedia(rawMedia);
-    const allowedTypes = new Set(['PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'SPIN_OFF']);
-    const order: Record<string, number> = { PREQUEL: 0, SEQUEL: 1, PARENT: 2, SIDE_STORY: 3, SPIN_OFF: 4 };
+    const allowedTypes = new Set([
+      'PREQUEL',
+      'SEQUEL',
+      'PARENT',
+      'SIDE_STORY',
+      'SPIN_OFF',
+      'ADAPTATION',
+      'SOURCE',
+    ]);
+    const crossMediaTypes = new Set(['ADAPTATION', 'SOURCE']);
+    const order: Record<string, number> = {
+      PREQUEL: 0,
+      SEQUEL: 1,
+      PARENT: 2,
+      SIDE_STORY: 3,
+      SPIN_OFF: 4,
+      ADAPTATION: 5,
+      SOURCE: 6,
+    };
 
     const relatedItems: StoryItem[] = [];
     const relations: StoryRelation[] = [];
@@ -356,7 +375,8 @@ export async function fetchAniListMediaWithRelations(
       const node = edge.node;
       if (!node || node.isAdult || !allowedTypes.has(relType)) continue;
       const normalized = normalizeAniListMedia(node);
-      if (normalized.mediaType !== mainItem.mediaType || seen.has(normalized.id)) continue;
+      if (seen.has(normalized.id)) continue;
+      if (!crossMediaTypes.has(relType) && normalized.mediaType !== mainItem.mediaType) continue;
       seen.add(normalized.id);
       relatedItems.push(normalized);
       relations.push({

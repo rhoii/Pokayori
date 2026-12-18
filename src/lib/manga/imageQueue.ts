@@ -7,12 +7,13 @@ export interface PageLoadEntry {
   errorReason: string | null;
   startedAt: number;
   isLandscape?: boolean;
+  aspectRatio?: number;
 }
 
 /**
  * Selects which page indices should be actively loading, respecting a strict
- * concurrency ceiling (`maxConcurrent`) while prioritizing the current page
- * and immediate upcoming pages ahead of distant pages.
+ * concurrency ceiling (`maxConcurrent`) while prioritizing the current page,
+ * immediate upcoming pages, retained previous pages, and directional lookahead.
  */
 export function selectNextPagesToLoad(params: {
   totalPages: number;
@@ -21,6 +22,8 @@ export function selectNextPagesToLoad(params: {
   requestedIndices: Set<number>;
   maxConcurrent?: number;
   lookahead?: number;
+  lookbehind?: number;
+  scrollDirection?: 1 | -1;
 }): number[] {
   const {
     totalPages,
@@ -29,6 +32,8 @@ export function selectNextPagesToLoad(params: {
     requestedIndices,
     maxConcurrent = 4,
     lookahead = 4,
+    lookbehind = 2,
+    scrollDirection = 1,
   } = params;
 
   let activeCount = 0;
@@ -58,12 +63,20 @@ export function selectNextPagesToLoad(params: {
   for (let offset = 0; offset <= lookahead; offset++) {
     pushCandidate(currentPageIndex + offset);
   }
-  pushCandidate(currentPageIndex - 1);
+  for (let back = 1; back <= lookbehind; back++) {
+    pushCandidate(currentPageIndex - back);
+  }
 
-  // Sort remaining requested (viewport-observed) indices by distance from current page
+  // Sort remaining requested (viewport-observed) indices by distance, favoring scroll direction
   const extras = [...requestedIndices]
     .filter((idx) => !seen.has(idx))
-    .sort((a, b) => Math.abs(a - currentPageIndex) - Math.abs(b - currentPageIndex));
+    .sort((a, b) => {
+      const da = (a - currentPageIndex) * scrollDirection;
+      const db = (b - currentPageIndex) * scrollDirection;
+      const scoreA = da >= 0 ? da : Math.abs(da) + 100;
+      const scoreB = db >= 0 ? db : Math.abs(db) + 100;
+      return scoreA - scoreB;
+    });
   for (const idx of extras) {
     pushCandidate(idx);
   }

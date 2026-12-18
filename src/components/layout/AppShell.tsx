@@ -493,6 +493,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         const dockVisible = scrolled && !footerVisible;
         return (
       <div
+        data-pokayori-dock="true"
         aria-hidden={!dockVisible}
         className={`fixed bottom-5 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-2 rounded-2xl border border-border bg-surface px-3.5 py-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)] transition-all duration-300 md:flex ${
           dockVisible

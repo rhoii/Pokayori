@@ -110,6 +110,12 @@ export function StoryPlayer({
   const streamMediaType = type === 'movie' || type === 'tv' ? type : 'anime';
   const { providers: liveProviders } = useStreamingProviders(streamMediaType);
   const [auto, setAuto] = useState(() => loadPlayerPrefs().autoNext);
+  // Capture theme once on mount so theme switching never reloads the active iframe mid-playback
+  const [bingeTheme] = useState<'midnight-lamp' | 'warm-sepia' | 'sunlit-paper'>(() => {
+    if (typeof document === 'undefined') return 'midnight-lamp';
+    const attr = document.documentElement.getAttribute('data-theme');
+    return attr === 'warm-sepia' || attr === 'sunlit-paper' ? attr : 'midnight-lamp';
+  });
   const [theaterMode, setTheaterMode] = useState(() => loadPlayerPrefs().theaterMode);
   const frame = useRef<HTMLIFrameElement>(null);
   const lastIframeSaveRef = useRef<number>(-1);
@@ -171,11 +177,11 @@ export function StoryPlayer({
           : aniId && server === 'VidNest'
             ? vidNestUrl(aniId, episode, dub)
             : solo && server === 'BingeAPI'
-              ? bingeApiUrl('tv', 127532, 1, episode)
+              ? bingeApiUrl('tv', 127532, 1, episode, { theme: bingeTheme })
               : solo && server === 'VidSrc'
                 ? embedUrl('tv', 127532, 1, episode, false, true, 0)
                 : id && server === 'BingeAPI'
-                  ? bingeApiUrl(type, id, season, episode)
+                  ? bingeApiUrl(type, id, season, episode, { theme: bingeTheme })
                   : id && server === 'VixSrc'
                     ? vixSrcUrl(type, id, season, episode)
                     : id && server === 'CineSrc'

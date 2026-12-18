@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const alternativesRaw = params.get('alternatives')?.trim();
   const chapter = params.get('chapter')?.trim();
   const offset = Number(params.get('offset') ?? '0');
-  const providerParam = (params.get('provider')?.trim() || 'mangadex') as MangaProviderId;
+  const providerParam = (params.get('provider')?.trim() || 'mangakatana') as MangaProviderId;
   const mediaTypeParam = params.get('mediaType')?.trim();
   const originalLanguage = params.get('originalLanguage')?.trim() || null;
   const year = parseOptionalInt(params.get('year'));

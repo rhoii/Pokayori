@@ -4,6 +4,8 @@ import { sortAndFormatChapters } from './chapters';
 import { MangaDexProvider } from './providers/mangadex';
 import { AtsumaruProvider } from './providers/atsumaru';
 import { KomgaProvider } from './providers/komga';
+import { MangaKatanaProvider, extractMangaKatanaPageUrls } from './providers/mangakatana';
+import { getMangaRegistry } from './registry';
 import { createDeduplicatedRefresher, selectNextPagesToLoad } from './imageQueue';
 import { MangaProviderError, type NormalizedChapter, type NormalizedMangaSeries } from './types';
 
@@ -448,5 +450,97 @@ describe('AtsumaruProvider (Tama) Adapter', () => {
       'https://cdn.atsu.moe/static/pages/aKXN8/ch1/0.webp',
       'https://cdn.atsu.moe/static/pages/aKXN8/ch1/1.webp',
     ]);
+  });
+});
+
+describe('MangaKatanaProvider (Kagura) Adapter', () => {
+  afterEach(() => {
+    delete process.env.MANGAKATANA_ENABLED;
+    vi.unstubAllGlobals();
+  });
+
+  it('extracts full thzq array even when an earlier ytaw stub exists', () => {
+    const html = `
+      <script>var ytaw = ['https://i1.mangakatana.com/token/stub/0.jpg',];</script>
+      <script>var thzq = ['https://i1.mangakatana.com/token/full/0.jpg','https://i5.mangakatana.com/token/full/1.jpg','https://i6.mangakatana.com/token/full/2.jpg'];</script>
+    `;
+    expect(extractMangaKatanaPageUrls(html)).toEqual([
+      'https://i1.mangakatana.com/token/full/0.jpg',
+      'https://i5.mangakatana.com/token/full/1.jpg',
+      'https://i6.mangakatana.com/token/full/2.jpg',
+    ]);
+  });
+
+  it('is enabled by default, can be disabled via MANGAKATANA_ENABLED=false, and resolves series, chapters, and pages', async () => {
+    const kagura = new MangaKatanaProvider();
+    expect(kagura.info.enabled).toBe(true);
+    expect(kagura.info.displayName).toBe('Kagura');
+
+    process.env.MANGAKATANA_ENABLED = 'false';
+    expect(kagura.info.enabled).toBe(false);
+    await expect(getMangaRegistry().resolveChapterPages('any', 'mangakatana')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+    });
+
+    delete process.env.MANGAKATANA_ENABLED;
+    expect(kagura.info.enabled).toBe(true);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          `<div id="book_list"><div class="item"><h3 class="title"><a href="https://mangakatana.com/manga/frieren.24578">Frieren: Beyond Journey's End</a></h3></div></div>`
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          `<table><tr><td class="chapter"><a href="https://mangakatana.com/manga/frieren.24578/c1.5">Chapter 1.5: Side</a></td></tr><tr><td class="chapter"><a href="https://mangakatana.com/manga/frieren.24578/c1">Chapter 1: Departure</a></td></tr></table>`
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          `<script>var ytaw=['https://i1.mangakatana.com/a/0.jpg'];</script><script>var thzq=['https://i1.mangakatana.com/a/0.jpg','https://i5.mangakatana.com/a/1.jpg'];</script>`
+        )
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const series = await kagura.matchSeries({ title: "Frieren: Beyond Journey's End", mediaType: 'manga' });
+    expect(series?.seriesId).toBe('frieren.24578');
+    const feed = await kagura.getChapters(series!, {});
+    expect(feed.chapters.map((c) => c.chapter)).toEqual(['1', '1.5']);
+    const pages = await kagura.getChapterPages(feed.chapters[0].id);
+    expect(pages.pages).toEqual([
+      'https://i1.mangakatana.com/a/0.jpg',
+      'https://i5.mangakatana.com/a/1.jpg',
+    ]);
+  });
+
+  it('penalizes Another Story spin-offs and retries empty-body rate-limit responses', async () => {
+    process.env.MANGAKATANA_ENABLED = 'true';
+    const kagura = new MangaKatanaProvider();
+    const fetchMock = vi
+      .fn()
+      // 1st search returns 200 empty body (rate-limit) -> retries -> returns spin-off
+      .mockResolvedValueOnce(new Response(''))
+      .mockResolvedValueOnce(
+        new Response(
+          `<div id="book_list"><div class="item"><h3 class="title"><a href="https://mangakatana.com/manga/frieren-another-story.27976">Frieren: Beyond Journey's End: Another Story</a></h3></div></div>`
+        )
+      )
+      // 2nd search (alternative title) returns main series
+      .mockResolvedValueOnce(
+        new Response(
+          `<link rel="canonical" href="https://mangakatana.com/manga/sousou-no-frieren.24578"><h1 class="heading">Sousou no Frieren</h1><div class="alt_name">Frieren: Beyond Journey's End</div>`
+        )
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const matched = await kagura.matchSeries({
+      title: "Frieren: Beyond Journey's End",
+      alternativeTitles: ['Sousou no Frieren'],
+      mediaType: 'manga',
+    });
+    expect(matched?.seriesId).toBe('sousou-no-frieren.24578');
   });
 });

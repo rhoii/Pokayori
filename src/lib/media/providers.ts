@@ -40,9 +40,51 @@ export function justPlayUrl(mal:number, episode:number, dub:boolean, pahe:boolea
   return 'https://justplay.boo/embed/?'+params;
 }
 
-export function bingeApiUrl(type:string, id:number, season:number, episode:number) {
-  const path = type === 'movie' ? 'movie/' + id : 'tv/' + id + '/' + season + '/' + episode;
-  return 'https://bingeapi.st/embed/' + path + '?autoplay=0';
+const BINGE_THEME_PARAMS: Record<
+  'midnight-lamp' | 'warm-sepia' | 'sunlit-paper',
+  { color: string; bg: string }
+> = {
+  'midnight-lamp': { color: 'e59a52', bg: '171310' },
+  'warm-sepia': { color: 'e5a45b', bg: '1d1712' },
+  'sunlit-paper': { color: 'b85d19', bg: '171310' },
+};
+
+export interface BingeApiOptions {
+  theme?: 'midnight-lamp' | 'warm-sepia' | 'sunlit-paper';
+  autoplay?: boolean;
+  hideEpisodes?: boolean;
+  hideNext?: boolean;
+  autoNext?: boolean;
+}
+
+export function bingeApiUrl(
+  type: string,
+  id: number,
+  season: number,
+  episode: number,
+  options?: BingeApiOptions
+) {
+  const path = type === 'movie' ? `movie/${id}` : `tv/${id}/${season}/${episode}`;
+  const url = new URL(`https://bingeapi.st/embed/${path}`);
+  const palette = BINGE_THEME_PARAMS[options?.theme ?? 'midnight-lamp'] ?? BINGE_THEME_PARAMS['midnight-lamp'];
+
+  url.searchParams.set('autoplay', options?.autoplay ? '1' : '0');
+  url.searchParams.set('color', palette.color);
+  url.searchParams.set('bg', palette.bg);
+  url.searchParams.set('title', '0');
+  url.searchParams.set('pause_overlay', '0');
+  url.searchParams.set('right_click', '0');
+
+  if (type === 'tv') {
+    if (options?.hideEpisodes !== false) url.searchParams.set('episodes', '0');
+    if (options?.hideNext !== false) url.searchParams.set('next', '0');
+    // Pokayori handles auto-next via postMessage `ended` events; disable duplicate internal countdown
+    if (options?.autoNext === false || options?.hideNext !== false) {
+      url.searchParams.set('autonext', '0');
+    }
+  }
+
+  return url.toString();
 }
 
 export function cineSrcUrl(type:string, id:number, season:number, episode:number) {

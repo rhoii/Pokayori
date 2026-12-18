@@ -295,6 +295,13 @@ input[type='search']::-webkit-search-results-decoration {
   animation-play-state: paused;
 }
 
+/* Hide floating global dock during active manga/manhwa reading */
+body[data-pokayori-reading='true'] [data-pokayori-dock='true'] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate(-50%, 1.5rem) !important;
+}
+
 /* Prevent sticky hover overlays on touchscreens */
 @media (hover: none) {
   .pk-hover-only {

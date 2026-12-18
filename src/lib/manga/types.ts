@@ -1,4 +1,4 @@
-export type MangaProviderId = 'mangadex' | 'atsumaru' | 'komga';
+export type MangaProviderId = 'mangadex' | 'atsumaru' | 'komga' | 'mangakatana';
 
 export type MangaProviderErrorCode =
   | 'INVALID_REQUEST'

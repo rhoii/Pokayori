@@ -13,8 +13,10 @@ it('keeps AniList IDs separate from MAL and maps TMDB episodes',()=>{
   expect(providerId({id:'anilist-anime-88',mediaType:'anime'})).toBeNull();
   expect(providerId({id:'anilist-anime-88',mediaType:'anime',malId:99})).toBe(99);
   expect(embedUrl('tv',123,2,3,false,true,0)).toBe('https://vidsrc.sh/embed/tv/123/2/3');
-  expect(bingeApiUrl('movie',27205,1,1)).toBe('https://bingeapi.st/embed/movie/27205?autoplay=0');
-  expect(bingeApiUrl('tv',1396,1,2)).toBe('https://bingeapi.st/embed/tv/1396/1/2?autoplay=0');
+  expect(bingeApiUrl('movie',27205,1,1)).toBe('https://bingeapi.st/embed/movie/27205?autoplay=0&color=e59a52&bg=171310&title=0&pause_overlay=0&right_click=0');
+  expect(bingeApiUrl('tv',1396,1,2)).toBe('https://bingeapi.st/embed/tv/1396/1/2?autoplay=0&color=e59a52&bg=171310&title=0&pause_overlay=0&right_click=0&episodes=0&next=0&autonext=0');
+  expect(bingeApiUrl('movie',27205,1,1,{theme:'warm-sepia'})).toContain('color=e5a45b&bg=1d1712');
+  expect(bingeApiUrl('movie',27205,1,1,{theme:'sunlit-paper'})).toContain('color=b85d19&bg=171310');
   expect(anilistId({id:'frieren-anime',mediaType:'anime'})).toBe(154587);
   expect(anilistId({id:'anilist-anime-123',mediaType:'anime'})).toBe(123);
   expect(vidNestUrl(154587,1,false)).toBe('https://vidnest.fun/anime/154587/1/sub');
@@ -167,7 +169,7 @@ it('defaults to Sadaharu for TV, loads TMDB episode metadata, and preserves ifra
   const story={...CURATED_STORIES[0],id:'tmdb-tv-1396',mediaType:'tv' as const,title:'Breaking Bad',malId:null,totalUnits:62,genres:['Drama']};
   render(<StoryPlayer story={story}/>);
   const initialFrame = screen.getByTitle(story.title) as HTMLIFrameElement;
-  expect(initialFrame.src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0');
+  expect(initialFrame.src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0&color=e59a52&bg=171310&title=0&pause_overlay=0&right_click=0&episodes=0&next=0&autonext=0');
   // Real TMDB episode title & runtime appear in the current episode bar
   expect(await screen.findByRole('heading', { name: 'Pilot' })).toBeTruthy();
   expect(screen.getByText(/Season 1 · Episode 01 · 58 min/)).toBeTruthy();
@@ -180,7 +182,7 @@ it('defaults to Sadaharu for TV, loads TMDB episode metadata, and preserves ifra
   fireEvent.click(screen.getByRole('button',{name:/Next episode/i}));
   expect(await screen.findByRole('heading', { name: "Cat's in the Bag..." })).toBeTruthy();
   expect(screen.getByText(/Season 1 · Episode 02 · 48 min/)).toBeTruthy();
-  expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/2?autoplay=0');
+  expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/2?autoplay=0&color=e59a52&bg=171310&title=0&pause_overlay=0&right_click=0&episodes=0&next=0&autonext=0');
 });
 
 it('renders a quiet Movie screening room without episode controls and preserves iframe on Dim lights/Cinema',()=>{
@@ -196,7 +198,7 @@ it('renders a quiet Movie screening room without episode controls and preserves 
   };
   render(<StoryPlayer story={story}/>);
   const frame = screen.getByTitle('Interstellar') as HTMLIFrameElement;
-  expect(frame.src).toBe('https://bingeapi.st/embed/movie/157336?autoplay=0');
+  expect(frame.src).toBe('https://bingeapi.st/embed/movie/157336?autoplay=0&color=e59a52&bg=171310&title=0&pause_overlay=0&right_click=0');
   expect(screen.queryByRole('button',{name:/Next episode/i})).toBeNull();
   expect(screen.queryByLabelText('Season')).toBeNull();
   expect(screen.queryByRole('switch',{name:/Auto next/i})).toBeNull();
@@ -224,14 +226,14 @@ it('opens the visible chapter after filtering and supports immersive reading', a
   fireEvent.change(search, { target: { value: 'unavailable' } });
   expect(screen.getByText(/No chapters match/i)).toBeTruthy();
   fireEvent.change(search, { target: { value: '12' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Chapter 12' }));
+  fireEvent.click(screen.getByRole('button', { name: /Chapter 12/i }));
   expect(request.mock.calls[2][0]).toBe('/api/chapters?chapter=11');
   await waitFor(() => {
     expect(screen.getByAltText('Page 1')).toHaveAttribute('src', 'https://example.org/a');
   });
   expect(screen.getByLabelText('Previous page')).toBeDisabled();
   fireEvent.click(screen.getByLabelText('Reading settings'));
-  expect(screen.getByRole('group', { name: 'Page width' })).toBeInTheDocument();
+  expect(screen.getByRole('slider', { name: 'Page width' })).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText('Close reading settings'));
   fireEvent.click(screen.getByLabelText('Immersive'));
   expect(document.body.style.overflow).toBe('hidden');

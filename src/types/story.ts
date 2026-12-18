@@ -109,7 +109,7 @@ export interface StoryBridge {
 export interface StoryRelation {
   id: string;
   title: string;
-  relationType: 'PREQUEL' | 'SEQUEL' | 'SIDE_STORY' | 'PARENT' | 'SPIN_OFF' | 'OTHER';
+  relationType: 'PREQUEL' | 'SEQUEL' | 'SIDE_STORY' | 'PARENT' | 'SPIN_OFF' | 'ADAPTATION' | 'SOURCE' | 'OTHER';
   relationLabel: string;
   mediaType: MediaType;
   year: number | null;

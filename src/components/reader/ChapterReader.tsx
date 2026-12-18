@@ -7,13 +7,14 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  List,
   Maximize,
   Minimize,
   RefreshCw,
   SlidersHorizontal,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import type { ExternalLink as StoryExternalLink } from '@/types/story';
+import type { ExternalLink as StoryExternalLink, StoryReleaseStatus } from '@/types/story';
 import {
   OnlineChapters,
   type ChapterNavAction,
@@ -21,6 +22,7 @@ import {
 } from './OnlineChapters';
 import { ReaderSettingsDrawer } from './ReaderSettingsDrawer';
 import {
+  DEFAULT_READER_PREFS,
   loadReaderPrefs,
   resetReaderPrefs,
   resolveEffectiveDirection,
@@ -35,6 +37,13 @@ import {
   selectNextPagesToLoad,
   type PageLoadEntry,
 } from '@/lib/manga/imageQueue';
+import {
+  buildImageCacheKey,
+  getNetworkProfile,
+  recordPerfMetric,
+  setPerfTiming,
+  sharedReaderImageCache,
+} from '@/lib/manga/imageCache';
 
 type Chapter = {
   urls: string[];
@@ -44,12 +53,17 @@ type Chapter = {
   scanlationGroupUrl?: string | null;
   providerLabel?: string;
   attributionUrl?: string;
+  chapterNumber?: string | null;
+  chapterTitle?: string | null;
+  hasMoreChapters?: boolean;
+  resetToTop?: boolean;
   refreshPages?: () => Promise<{
     pages: string[];
     dataSaverPages?: string[];
     expiresAt?: number;
   } | null>;
   bookmark: string;
+  doneKey: string;
   label?: string;
   prevChapter?: ChapterNavAction | null;
   nextChapter?: ChapterNavAction | null;
@@ -57,12 +71,12 @@ type Chapter = {
   switchProvider?: ChapterNavAction | null;
 };
 
-const WIDTH_CLASSES: Record<ReaderWidth, string> = {
-  compact: 'max-w-[640px]',
-  standard: 'max-w-[760px]',
-  wide: 'max-w-[960px]',
-  full: 'max-w-none',
-};
+function getColumnWidthClass(width: ReaderWidth, mediaType?: 'manga' | 'manhwa'): string {
+  if (width === 'compact') return 'max-w-[580px]';
+  if (width === 'wide') return 'max-w-[900px]';
+  if (width === 'full') return 'max-w-none';
+  return mediaType === 'manga' ? 'max-w-[700px]' : 'max-w-[780px]';
+}
 
 const BG_CLASSES: Record<ReaderBackground, string> = {
   espresso: 'bg-[#171310]',
@@ -71,27 +85,31 @@ const BG_CLASSES: Record<ReaderBackground, string> = {
   paper: 'bg-[#ece4d8]',
 };
 
-const MAX_CONCURRENT_IMAGES = 4;
+const IMAGE_REQUEST_TIMEOUT_MS = 12_000;
 
 function ReadingCanvas({
   chapter,
   prefs,
   mediaType,
+  seriesStatus,
   immersive,
   detailsUrl,
   onChromeVisibilityChange,
   onToggleImmersive,
   onOpenSettings,
+  onOpenChapters,
   onUpdateUrls,
 }: {
   chapter: Chapter;
   prefs: ReaderPrefs;
   mediaType?: 'manga' | 'manhwa';
+  seriesStatus?: StoryReleaseStatus;
   immersive: boolean;
   detailsUrl?: string;
   onChromeVisibilityChange?: (visible: boolean) => void;
   onToggleImmersive: () => void;
   onOpenSettings: () => void;
+  onOpenChapters?: () => void;
   onUpdateUrls: (nextUrls: string[], dataSaverUrls?: string[], expiresAt?: number) => void;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -99,9 +117,13 @@ function ReadingCanvas({
   const requestedRef = useRef<Set<number>>(new Set());
   const retryTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   const lastScrollTopRef = useRef(0);
+  const scrollDirectionRef = useRef<1 | -1>(1);
+  const prefetchedNextRef = useRef(false);
+  const preloadAbortRef = useRef<AbortController | null>(null);
   const chapterRef = useRef(chapter);
   chapterRef.current = chapter;
 
+  const network = useMemo(() => getNetworkProfile(), []);
   const effectiveMode = resolveEffectiveMode(prefs, mediaType);
   const effectiveDirection = resolveEffectiveDirection(prefs, mediaType);
   const count = chapter.urls.length;
@@ -110,8 +132,10 @@ function ReadingCanvas({
   const [chromeVisible, setChromeVisible] = useState(true);
   const [chromeFocused, setChromeFocused] = useState(false);
   const [entries, setEntries] = useState<Record<number, PageLoadEntry>>({});
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const loadTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
 
-  // Resolve primary and fallback URLs for a given page index based on quality pref
   const getUrlsForPage = useCallback(
     (idx: number, source: Chapter = chapterRef.current) => {
       const original = source.urls[idx] ?? null;
@@ -124,22 +148,48 @@ function ReadingCanvas({
     [prefs.quality]
   );
 
-  // Reset entries when bookmark (chapter) or quality preference changes
+  // Reset per-chapter state ONLY on chapter or quality change (never on immersive/width/modal toggles)
   useEffect(() => {
     Object.values(retryTimersRef.current).forEach(clearTimeout);
     retryTimersRef.current = {};
+    Object.values(loadTimersRef.current).forEach(clearTimeout);
+    loadTimersRef.current = {};
+    preloadAbortRef.current?.abort();
+    preloadAbortRef.current = new AbortController();
+    prefetchedNextRef.current = false;
+    scrollDirectionRef.current = 1;
+    // Prioritize page 0 immediately alongside initial lookahead without waiting for observers
     requestedRef.current = new Set([0, 1, 2, 3]);
     setEntries({});
     setPage(1);
     setChromeVisible(true);
+    lastScrollTopRef.current = 0;
+
     return () => {
       Object.values(retryTimersRef.current).forEach(clearTimeout);
       retryTimersRef.current = {};
+      Object.values(loadTimersRef.current).forEach(clearTimeout);
+      loadTimersRef.current = {};
+      preloadAbortRef.current?.abort();
     };
   }, [chapter.bookmark, prefs.quality]);
 
-  // Restore saved page bookmark when opening chapter
+  // Reset scroll to top on explicit chapter navigation without clearing loaded page state
   useEffect(() => {
+    if (!chapter.resetToTop) return;
+    try {
+      localStorage.setItem(chapter.bookmark, '1');
+    } catch {}
+    if (immersive && viewportRef.current) {
+      viewportRef.current.scrollTop = 0;
+    } else if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [chapter.bookmark, chapter.resetToTop, immersive]);
+
+  // Restore saved reading position ONLY when reopening a saved session (not explicit chapter navigation)
+  useEffect(() => {
+    if (chapter.resetToTop) return;
     try {
       const saved = Number(localStorage.getItem(chapter.bookmark));
       if (saved > 1 && saved <= count) {
@@ -147,11 +197,14 @@ function ReadingCanvas({
         requestedRef.current.add(saved - 1);
         if (effectiveMode === 'vertical') {
           requestAnimationFrame(() => {
-            const box = viewportRef.current;
             const target = pageRefs.current[saved - 1];
-            if (box && target) {
+            if (!target) return;
+            if (immersive && viewportRef.current) {
+              const box = viewportRef.current;
               box.scrollTop =
                 target.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+            } else {
+              target.scrollIntoView({ block: 'start' });
             }
           });
         }
@@ -159,18 +212,22 @@ function ReadingCanvas({
     } catch {
       /* Storage may be disabled */
     }
-  }, [chapter.bookmark, count, effectiveMode]);
+  }, [chapter.bookmark, chapter.resetToTop, count, effectiveMode, immersive]);
 
-  // Bounded-concurrency scheduler: promote idle/queued pages up to MAX_CONCURRENT_IMAGES
+  // Bounded-concurrency scheduler: promote idle/queued pages up to adaptive maxConcurrent
   useEffect(() => {
     if (count === 0) return;
+    const lookahead = effectiveMode === 'vertical' ? network.manhwaAhead : network.mangaAhead;
+    const lookbehind = effectiveMode === 'vertical' ? network.manhwaBehind : network.mangaBehind;
     const toStart = selectNextPagesToLoad({
       totalPages: count,
       currentPageIndex: page - 1,
       entries,
       requestedIndices: requestedRef.current,
-      maxConcurrent: MAX_CONCURRENT_IMAGES,
-      lookahead: effectiveMode === 'vertical' ? 4 : 3,
+      maxConcurrent: network.maxConcurrent,
+      lookahead,
+      lookbehind,
+      scrollDirection: scrollDirectionRef.current,
     });
     if (toStart.length === 0) return;
 
@@ -193,13 +250,64 @@ function ReadingCanvas({
       }
       return changed ? next : prev;
     });
-  }, [count, page, entries, effectiveMode, getUrlsForPage]);
+  }, [count, page, entries, effectiveMode, getUrlsForPage, network]);
 
-  // Observe pages approaching viewport in vertical mode to feed the priority queue
+  // Sliding-window background preloading & decoding for Single & Double page modes
+  // (Vertical mode already mounts prioritized <img> elements directly, avoiding duplicate requests)
+  useEffect(() => {
+    if (count === 0 || effectiveMode === 'vertical') return;
+    const signal = preloadAbortRef.current?.signal;
+    const currentIdx = page - 1;
+    const windowStart = Math.max(0, currentIdx - network.mangaBehind);
+    const windowEnd = Math.min(count - 1, currentIdx + network.mangaAhead);
+
+    const targets: number[] = [];
+    for (let i = currentIdx; i <= windowEnd; i++) targets.push(i);
+    for (let i = currentIdx - 1; i >= windowStart; i--) targets.push(i);
+
+    let cancelled = false;
+    const runWindow = async () => {
+      const queue = [...targets];
+      const workers = Array.from({ length: Math.min(network.maxConcurrent, queue.length) }, async () => {
+        while (queue.length > 0 && !cancelled && !signal?.aborted) {
+          const idx = queue.shift();
+          if (idx === undefined) break;
+          if (entriesRef.current[idx]?.status === 'loaded') continue;
+          const { primary } = getUrlsForPage(idx);
+          if (!primary) continue;
+          const cacheKey = buildImageCacheKey({
+            provider: chapterRef.current.providerLabel || 'local',
+            series: chapterRef.current.bookmark,
+            chapter: chapterRef.current.doneKey,
+            edition: chapterRef.current.scanlationGroup || 'default',
+            page: idx,
+            quality: prefs.quality,
+          });
+          await sharedReaderImageCache.preload({
+            key: cacheKey,
+            url: primary,
+            expiresAt: chapterRef.current.expiresAt,
+            decode: true,
+            priority: idx === currentIdx || idx === currentIdx + 1 ? 'high' : 'low',
+            signal,
+            onFirstDecodeMs: idx === 0 ? (ms) => setPerfTiming('firstImageDecodeMs', ms) : undefined,
+          });
+        }
+      });
+      await Promise.all(workers);
+    };
+
+    void runWindow();
+    return () => {
+      cancelled = true;
+    };
+  }, [count, page, effectiveMode, getUrlsForPage, network, prefs.quality, chapter.bookmark]);
+
+  // Observe pages approaching viewport in vertical mode (1–2 viewport heights ahead)
   useEffect(() => {
     if (effectiveMode !== 'vertical' || typeof IntersectionObserver === 'undefined') return;
-    const root = viewportRef.current;
-    if (!root) return;
+    const root = immersive ? viewportRef.current : null;
+    if (immersive && !root) return;
 
     const observer = new IntersectionObserver(
       (obsEntries) => {
@@ -213,11 +321,10 @@ function ReadingCanvas({
           }
         }
         if (added) {
-          // Trigger scheduler evaluation
           setEntries((prev) => ({ ...prev }));
         }
       },
-      { root, rootMargin: '900px 0px', threshold: 0.01 }
+      { root, rootMargin: `${network.preloadMarginPx}px 0px`, threshold: 0.01 }
     );
 
     for (let i = 0; i < count; i++) {
@@ -225,9 +332,8 @@ function ReadingCanvas({
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [count, effectiveMode, chapter.bookmark]);
+  }, [count, effectiveMode, chapter.bookmark, immersive, network.preloadMarginPx]);
 
-  // Save reading position bookmark
   const persistPage = useCallback(
     (nextPage: number) => {
       setPage(nextPage);
@@ -240,14 +346,12 @@ function ReadingCanvas({
     [chapter.bookmark]
   );
 
-  // Double-page spread calculation: wide landscape pages render solo
   const visiblePageIndices = useMemo(() => {
     if (effectiveMode === 'vertical') {
       return Array.from({ length: count }, (_, i) => i);
     }
     const idx = Math.max(0, Math.min(count - 1, page - 1));
     if (effectiveMode === 'single') return [idx];
-    // Double page: show 1 page if it's cover (page 1), last page, or detected landscape spread
     if (idx === 0 || idx + 1 >= count || entries[idx]?.isLandscape || entries[idx + 1]?.isLandscape) {
       return [idx];
     }
@@ -259,11 +363,15 @@ function ReadingCanvas({
       if (effectiveMode === 'vertical') {
         const target = Math.max(1, Math.min(count, page + delta));
         persistPage(target);
-        const box = viewportRef.current;
         const el = pageRefs.current[target - 1];
-        if (box && el) {
-          box.scrollTop =
-            el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+        if (el) {
+          if (immersive && viewportRef.current) {
+            const box = viewportRef.current;
+            box.scrollTop =
+              el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+          } else {
+            el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          }
         }
         return;
       }
@@ -275,9 +383,13 @@ function ReadingCanvas({
             : 1;
       const target = Math.max(1, Math.min(count, page + (delta > 0 ? stride : -stride)));
       persistPage(target);
-      if (viewportRef.current) viewportRef.current.scrollTop = 0;
+      if (immersive && viewportRef.current) {
+        viewportRef.current.scrollTop = 0;
+      } else if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
     },
-    [effectiveMode, count, page, visiblePageIndices.length, persistPage]
+    [effectiveMode, count, page, visiblePageIndices.length, persistPage, immersive]
   );
 
   // Keyboard navigation in single/double mode (respecting RTL vs LTR)
@@ -298,6 +410,44 @@ function ReadingCanvas({
     return () => window.removeEventListener('keydown', onKey);
   }, [effectiveMode, effectiveDirection, stepPage]);
 
+  // Window scroll tracking for natural vertical portrait flow (RAF-throttled)
+  useEffect(() => {
+    if (immersive || effectiveMode !== 'vertical') return;
+    let rafId = 0;
+    const updateOnScroll = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      const delta = y - lastScrollTopRef.current;
+      lastScrollTopRef.current = y;
+      if (delta > 2) scrollDirectionRef.current = 1;
+      else if (delta < -2) scrollDirectionRef.current = -1;
+
+      if (prefs.autoHideChrome) {
+        if (delta > 16 && y > 140) setChromeVisible(false);
+        else if (delta < -12 || y <= 40) setChromeVisible(true);
+      }
+      const line = 120;
+      let visibleIdx = 0;
+      for (let i = 0; i < count; i++) {
+        const el = pageRefs.current[i];
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= line) visibleIdx = i;
+        else break;
+      }
+      if (visibleIdx + 1 !== page) persistPage(visibleIdx + 1);
+    };
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(updateOnScroll);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [immersive, effectiveMode, prefs.autoHideChrome, count, page, persistPage]);
+
   // Smooth auto-scroll in vertical mode
   useEffect(() => {
     if (effectiveMode !== 'vertical' || prefs.autoScroll === 0) return;
@@ -310,33 +460,46 @@ function ReadingCanvas({
     const pxPerFrame = prefs.autoScroll === 1 ? 0.75 : prefs.autoScroll === 2 ? 1.5 : 2.6;
     let rafId = 0;
     const tick = () => {
-      const box = viewportRef.current;
-      if (!box) return;
-      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return;
-      box.scrollTop += pxPerFrame;
+      if (immersive && viewportRef.current) {
+        const box = viewportRef.current;
+        if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return;
+        box.scrollTop += pxPerFrame;
+      } else {
+        if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) return;
+        window.scrollBy(0, pxPerFrame);
+      }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [effectiveMode, prefs.autoScroll]);
+  }, [effectiveMode, prefs.autoScroll, immersive]);
 
-  // Handle successful page load + MangaDex@Home telemetry + landscape detection
-  const handleImageLoad = useCallback(
-    (idx: number, imgEl: HTMLImageElement) => {
-      const cur = entries[idx];
-      if (cur?.src) {
-        reportAtHomeDelivery({
-          url: cur.src,
-          success: true,
-          durationMs: Date.now() - cur.startedAt,
-        });
+  const handleImageLoad = useCallback((idx: number, imgEl: HTMLImageElement) => {
+    clearTimeout(loadTimersRef.current[idx]);
+    delete loadTimersRef.current[idx];
+    const cur = entriesRef.current[idx];
+    if (cur?.status === 'loaded' && cur.aspectRatio) return;
+    if (cur?.src) {
+      const durationMs = Date.now() - cur.startedAt;
+      if (idx === 0) {
+        setPerfTiming('firstImageLoadMs', durationMs);
       }
-      const isLandscape =
-        imgEl.naturalWidth > 0 &&
-        imgEl.naturalHeight > 0 &&
-        imgEl.naturalWidth > imgEl.naturalHeight * 1.15;
+      setPerfTiming('networkResponseMs', durationMs);
+      reportAtHomeDelivery({
+        url: cur.src,
+        success: true,
+        durationMs,
+      });
+    }
+    const hasDims = imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0;
+    const isLandscape = hasDims && imgEl.naturalWidth > imgEl.naturalHeight * 1.15;
+    const aspectRatio = hasDims ? imgEl.naturalWidth / imgEl.naturalHeight : undefined;
 
-      setEntries((prev) => ({
+    setEntries((prev) => {
+      if (prev[idx]?.status === 'loaded' && prev[idx]?.aspectRatio === aspectRatio) {
+        return prev;
+      }
+      return {
         ...prev,
         [idx]: {
           status: 'loaded',
@@ -345,16 +508,18 @@ function ReadingCanvas({
           errorReason: null,
           startedAt: prev[idx]?.startedAt ?? Date.now(),
           isLandscape,
+          aspectRatio,
         },
-      }));
-    },
-    [entries]
-  );
+      };
+    });
+  }, []);
 
-  // Automatic 3-step recovery on individual page failure (never reloads whole chapter)
   const handleImageError = useCallback(
-    (idx: number) => {
-      const cur = entries[idx];
+    (idx: number, reasonOverride?: string) => {
+      clearTimeout(loadTimersRef.current[idx]);
+      delete loadTimersRef.current[idx];
+      const cur = entriesRef.current[idx];
+      if (cur?.status === 'loaded') return;
       const attempt = cur?.attempt ?? 1;
       if (cur?.src) {
         reportAtHomeDelivery({
@@ -366,15 +531,15 @@ function ReadingCanvas({
 
       const { primary, fallback } = getUrlsForPage(idx);
 
-      // Step 2: Retry with alternate quality (e.g., data-saver) after 600ms backoff
       if (attempt === 1 && fallback && fallback !== cur?.src) {
+        recordPerfMetric('retryCount', 1);
         setEntries((prev) => ({
           ...prev,
           [idx]: {
             status: 'retrying',
             attempt: 2,
             src: null,
-            errorReason: 'Switching to backup image quality…',
+            errorReason: reasonOverride || 'Switching image quality…',
             startedAt: Date.now(),
           },
         }));
@@ -390,19 +555,19 @@ function ReadingCanvas({
               startedAt: Date.now(),
             },
           }));
-        }, 600);
+        }, 800);
         return;
       }
 
-      // Step 3: Deduplicated At-Home manifest refresh (strictly follows MangaDex@Home routing)
       if (attempt <= 2 && chapterRef.current.refreshPages) {
+        recordPerfMetric('retryCount', 1);
         setEntries((prev) => ({
           ...prev,
           [idx]: {
             status: 'retrying',
             attempt: 3,
             src: null,
-            errorReason: 'Refreshing chapter source…',
+            errorReason: reasonOverride || 'Refreshing chapter source…',
             startedAt: Date.now(),
           },
         }));
@@ -429,37 +594,55 @@ function ReadingCanvas({
                 return;
               }
             }
+            recordPerfMetric('failedCount', 1);
             setEntries((prev) => ({
               ...prev,
               [idx]: {
                 status: 'failed',
                 attempt: 3,
                 src: primary,
-                errorReason: 'Image server did not respond',
+                errorReason: reasonOverride || 'Image server did not respond',
                 startedAt: Date.now(),
               },
             }));
           });
-        }, 1200);
+        }, 1600);
         return;
       }
 
-      // Terminal failure after bounded retries
+      recordPerfMetric('failedCount', 1);
       setEntries((prev) => ({
         ...prev,
         [idx]: {
           status: 'failed',
           attempt,
           src: primary,
-          errorReason: 'Image unavailable from source node',
+          errorReason: reasonOverride || 'Image unavailable from source node',
           startedAt: Date.now(),
         },
       }));
     },
-    [entries, getUrlsForPage, onUpdateUrls, prefs.quality]
+    [getUrlsForPage, onUpdateUrls, prefs.quality]
   );
 
-  // Manual single-page retry (freshens manifest if available)
+  // Bounded per-image request timeout so a single stalled image never blocks subsequent pages
+  useEffect(() => {
+    for (let i = 0; i < count; i++) {
+      const entry = entries[i];
+      const isLoadingWithSrc =
+        (entry?.status === 'loading' || entry?.status === 'retrying') && Boolean(entry.src);
+      if (isLoadingWithSrc && !loadTimersRef.current[i]) {
+        loadTimersRef.current[i] = setTimeout(() => {
+          delete loadTimersRef.current[i];
+          handleImageError(i, 'Image request timed out');
+        }, IMAGE_REQUEST_TIMEOUT_MS);
+      } else if (!isLoadingWithSrc && loadTimersRef.current[i]) {
+        clearTimeout(loadTimersRef.current[i]);
+        delete loadTimersRef.current[i];
+      }
+    }
+  }, [count, entries, handleImageError]);
+
   const retrySinglePage = useCallback(
     async (idx: number) => {
       setEntries((prev) => ({
@@ -512,23 +695,83 @@ function ReadingCanvas({
     [getUrlsForPage, onUpdateUrls, prefs.quality]
   );
 
+  const failedIndices = useMemo(() => {
+    const out: number[] = [];
+    for (let i = 0; i < count; i++) {
+      if (entries[i]?.status === 'failed') out.push(i);
+    }
+    return out;
+  }, [count, entries]);
+
+  const finalPageStatus = count > 0 ? entries[count - 1]?.status ?? 'idle' : 'idle';
+  const isChapterComplete =
+    count > 0 && finalPageStatus === 'loaded' && failedIndices.length === 0;
+  const isOnFinalPage =
+    count > 0 &&
+    (effectiveMode === 'vertical'
+      ? page >= count
+      : visiblePageIndices[visiblePageIndices.length - 1] === count - 1);
+
+  // Persist chapter completion ONLY when final page loaded cleanly and no failed pages remain
+  useEffect(() => {
+    if (!isChapterComplete || !isOnFinalPage) return;
+    try {
+      localStorage.setItem(chapter.doneKey, '1');
+    } catch {}
+  }, [isChapterComplete, isOnFinalPage, chapter.doneKey]);
+
   const progressPct = count > 0 ? Math.min(100, Math.round((page / count) * 100)) : 0;
+
+  // Next chapter prefetching at ~85% when visible images are loaded & network/prefs permit
+  useEffect(() => {
+    if (
+      prefetchedNextRef.current ||
+      progressPct < 85 ||
+      !chapter.nextChapter?.prefetch ||
+      !network.allowNextChapterPrefetch ||
+      prefs.quality === 'data-saver'
+    ) {
+      return;
+    }
+    const currentIdx = Math.max(0, Math.min(count - 1, page - 1));
+    if (entries[currentIdx]?.status !== 'loaded') return;
+    prefetchedNextRef.current = true;
+    chapter.nextChapter.prefetch();
+  }, [progressPct, chapter.nextChapter, network.allowNextChapterPrefetch, prefs.quality, count, page, entries]);
   const showChrome = !prefs.autoHideChrome || chromeVisible || chromeFocused;
   useEffect(() => {
     onChromeVisibilityChange?.(showChrome);
   }, [showChrome, onChromeVisibilityChange]);
-  const isAtFinalPage = effectiveMode !== 'vertical' && visiblePageIndices[visiblePageIndices.length - 1] === count - 1;
 
-  // Order pages for double-page spread according to reading direction
   const orderedSpreadIndices =
     effectiveMode === 'double' && visiblePageIndices.length === 2 && effectiveDirection === 'rtl'
       ? [visiblePageIndices[1], visiblePageIndices[0]]
       : visiblePageIndices;
 
+  const progressLabel = useMemo(() => {
+    if (count === 0) return '0 of 0';
+    if (effectiveMode === 'double' && visiblePageIndices.length === 2) {
+      const a = visiblePageIndices[0] + 1;
+      const b = visiblePageIndices[1] + 1;
+      if (b === count) {
+        return finalPageStatus === 'loaded'
+          ? `Pages ${a}–${b} of ${count} · Final page`
+          : `Pages ${a}–${b} of ${count}`;
+      }
+      return `Pages ${a}–${b} of ${count}`;
+    }
+    if (isOnFinalPage) {
+      if (finalPageStatus === 'loaded') return `Page ${count} of ${count} · Final page`;
+      if (finalPageStatus === 'failed') return `Page ${count} of ${count} · Final page unavailable`;
+      return `Page ${count} of ${count} · Loading final page…`;
+    }
+    return `Page ${page} of ${count}`;
+  }, [count, effectiveMode, visiblePageIndices, isOnFinalPage, finalPageStatus, page]);
+
   const renderPageSlot = (idx: number) => {
     const entry = entries[idx];
     const status = entry?.status ?? 'idle';
-    const isVertical = effectiveMode === 'vertical';
+    const isFinal = idx === count - 1;
 
     if (status === 'failed') {
       return (
@@ -538,10 +781,12 @@ function ReadingCanvas({
             pageRefs.current[idx] = el;
           }}
           data-page-index={idx}
-          className="flex items-center justify-between gap-4 border-y border-border bg-surface px-4 py-3 text-xs text-ink"
+          className="flex flex-wrap items-center justify-between gap-3 border-y border-border bg-surface px-4 py-3 text-xs text-ink"
         >
           <div className="min-w-0 space-y-0.5">
-            <p className="font-medium text-ink">Page {idx + 1} unavailable</p>
+            <p className="font-medium text-ink">
+              {isFinal ? `Final page (${idx + 1}) unavailable` : `Page ${idx + 1} unavailable`}
+            </p>
             <p className="text-[11px] text-muted">
               {entry?.errorReason || 'Could not load image from source.'}
             </p>
@@ -579,38 +824,42 @@ function ReadingCanvas({
     }
 
     const activeSrc = entry?.src;
+    const isHighPriority = idx === 0 || visiblePageIndices.includes(idx);
+    const slotKey = `${chapter.doneKey}::${prefs.quality}::${idx}`;
+    const showSpinner =
+      status === 'loading' || status === 'retrying' || Math.abs(idx - (page - 1)) <= 2;
 
     return (
       <div
-        key={idx}
+        key={slotKey}
         ref={(el) => {
           pageRefs.current[idx] = el;
         }}
         data-page-index={idx}
-        className={
-          isVertical
-            ? 'relative w-full'
-            : 'relative flex min-h-[55dvh] w-full items-center justify-center'
-        }
+        style={entry?.aspectRatio ? { aspectRatio: String(entry.aspectRatio) } : undefined}
+        className="relative w-full"
       >
         {activeSrc ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              ref={(imgEl) => {
+                if (imgEl && imgEl.complete && imgEl.naturalWidth > 0 && status !== 'loaded') {
+                  handleImageLoad(idx, imgEl);
+                }
+              }}
               src={activeSrc}
               alt={'Page ' + (idx + 1)}
               referrerPolicy="no-referrer"
+              loading="eager"
               decoding="async"
+              fetchPriority={isHighPriority ? 'high' : 'auto'}
               onLoad={(e) => handleImageLoad(idx, e.currentTarget)}
               onError={() => handleImageError(idx)}
-              className={
-                isVertical
-                  ? 'block h-auto w-full select-none'
-                  : 'block max-h-[82dvh] w-auto max-w-full select-none object-contain'
-              }
+              className="block h-auto w-full select-none"
             />
             {status === 'retrying' && (
-              <div className="flex items-center justify-center gap-2 bg-surface px-4 py-2.5 text-[11px] text-muted">
+              <div className="flex items-center justify-center gap-2 bg-surface px-4 py-2 text-[11px] text-muted">
                 <RefreshCw size={12} className="animate-spin text-accent" aria-hidden="true" />
                 <span>
                   Page {idx + 1}: {entry?.errorReason || 'Retrying…'}
@@ -620,18 +869,159 @@ function ReadingCanvas({
           </>
         ) : (
           <div
-            aria-label={status === 'retrying' ? `Retrying page ${idx + 1}` : `Loading page ${idx + 1}`}
-            className="flex min-h-[14rem] w-full flex-col items-center justify-center gap-2 bg-surface/40 px-4 py-8 text-[11px] text-muted"
+            aria-label={
+              status === 'retrying'
+                ? `Retrying page ${idx + 1}`
+                : isFinal
+                  ? `Loading final page`
+                  : `Loading page ${idx + 1}`
+            }
+            className="flex min-h-[12rem] w-full flex-col items-center justify-center gap-2 bg-surface/40 px-4 py-8 text-[11px] text-muted"
           >
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-accent" />
+            {showSpinner && (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-accent" />
+            )}
             <span>
               {status === 'retrying'
                 ? `Page ${idx + 1} · ${entry?.errorReason || 'Retrying…'}`
-                : `Page ${idx + 1}`}
+                : isFinal
+                  ? `Loading final page (${idx + 1} of ${count})…`
+                  : `Page ${idx + 1}`}
             </span>
           </div>
         )}
       </div>
+    );
+  };
+
+  const renderChapterEnding = () => {
+    // 1. Final page still loading: never show "End of Chapter" prematurely
+    if (finalPageStatus !== 'loaded' && finalPageStatus !== 'failed') {
+      return (
+        <div
+          role="status"
+          className="mx-auto my-6 max-w-md py-4 text-center text-xs text-muted"
+        >
+          Loading final page ({count} of {count})…
+        </div>
+      );
+    }
+
+    // 2. Incomplete due to failed pages: show clear recovery state
+    if (failedIndices.length > 0) {
+      return (
+        <div
+          role="alert"
+          className="mx-auto my-6 max-w-md space-y-3 border-t border-border px-4 py-6 text-center"
+        >
+          <p className="text-xs font-medium text-ink">
+            Chapter incomplete — {failedIndices.length}{' '}
+            {failedIndices.length === 1 ? 'page' : 'pages'} failed to load
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              failedIndices.forEach((idx) => void retrySinglePage(idx));
+            }}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+          >
+            <RefreshCw size={12} aria-hidden="true" />
+            <span>Retry failed pages</span>
+          </button>
+        </div>
+      );
+    }
+
+    // 3. Complete Chapter Conclusion
+    const endHeading = chapter.chapterNumber
+      ? `End of Chapter ${chapter.chapterNumber}`
+      : 'End of Chapter';
+    const nextHeading = chapter.nextChapter
+      ? chapter.nextChapter.chapterNumber
+        ? `Next Chapter ${chapter.nextChapter.chapterNumber}`
+        : chapter.nextChapter.label
+      : null;
+
+    return (
+      <footer
+        aria-label="Chapter complete"
+        onClick={(e) => e.stopPropagation()}
+        className="mx-auto mt-6 mb-0 max-w-lg border-t border-border px-5 pt-6 pb-2 text-center sm:pb-4"
+      >
+        <p className="text-[11px] tabular-nums text-muted">
+          {count} / {count} pages
+        </p>
+        <h3 className="mt-1 font-display text-lg font-semibold tracking-tight text-ink">
+          {endHeading}
+        </h3>
+        {chapter.chapterTitle && (
+          <p className="mt-0.5 text-xs text-muted">{chapter.chapterTitle}</p>
+        )}
+
+        <div className="mx-auto mt-5 flex w-full max-w-xs flex-col items-center gap-3">
+          {chapter.nextChapter ? (
+            <button
+              type="button"
+              onClick={() => chapter.nextChapter?.load()}
+              className="inline-flex min-h-11 w-full flex-col items-center justify-center rounded-lg bg-accent px-5 py-2 text-accent-ink transition-colors duration-150 hover:bg-accent-hover"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                <span>{nextHeading}</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </span>
+              {chapter.nextChapter.title && (
+                <span className="mt-0.5 max-w-full truncate text-[11px] opacity-85">
+                  {chapter.nextChapter.title}
+                </span>
+              )}
+            </button>
+          ) : seriesStatus === 'completed' && !chapter.hasMoreChapters ? (
+            <div className="space-y-0.5 py-1">
+              <p className="font-display text-sm font-medium text-ink">End of series.</p>
+              <p className="text-[11px] text-muted">You have reached the final chapter.</p>
+            </div>
+          ) : (
+            <div className="space-y-0.5 py-1">
+              <p className="font-display text-sm font-medium text-ink">You&apos;re caught up.</p>
+              <p className="text-[11px] text-muted">This is the latest available chapter.</p>
+            </div>
+          )}
+
+          {(chapter.prevChapter || onOpenChapters) && (
+            <div className="flex w-full items-center gap-3 text-xs">
+              {chapter.prevChapter && (
+                <button
+                  type="button"
+                  onClick={() => chapter.prevChapter?.load()}
+                  className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-muted transition-colors hover:border-accent hover:text-ink"
+                >
+                  <ArrowLeft size={12} aria-hidden="true" />
+                  <span className="truncate">Previous chapter</span>
+                </button>
+              )}
+              {onOpenChapters && (
+                <button
+                  type="button"
+                  onClick={onOpenChapters}
+                  className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 font-medium text-muted transition-colors hover:border-accent hover:text-ink"
+                >
+                  <List size={12} aria-hidden="true" />
+                  <span className="truncate">All chapters</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {detailsUrl && (
+            <Link
+              href={detailsUrl}
+              className="inline-flex min-h-8 items-center text-xs font-medium text-muted transition-colors hover:text-accent"
+            >
+              Back to story
+            </Link>
+          )}
+        </div>
+      </footer>
     );
   };
 
@@ -662,7 +1052,6 @@ function ReadingCanvas({
             if (prefs.autoHideChrome) setChromeVisible((v) => !v);
             return;
           }
-          // Tap/click left or right third in single/double mode to turn pages
           const rect = e.currentTarget.getBoundingClientRect();
           const relX = (e.clientX - rect.left) / rect.width;
           if (relX < 0.3) {
@@ -674,18 +1063,15 @@ function ReadingCanvas({
           }
         }}
         onScroll={(event) => {
-          if (effectiveMode !== 'vertical') return;
+          if (!immersive || effectiveMode !== 'vertical') return;
           const box = event.currentTarget;
           const currentScrollTop = box.scrollTop;
           const delta = currentScrollTop - lastScrollTopRef.current;
           lastScrollTopRef.current = currentScrollTop;
 
           if (prefs.autoHideChrome) {
-            if (delta > 16 && currentScrollTop > 120) {
-              setChromeVisible(false);
-            } else if (delta < -12 || currentScrollTop <= 40) {
-              setChromeVisible(true);
-            }
+            if (delta > 16 && currentScrollTop > 120) setChromeVisible(false);
+            else if (delta < -12 || currentScrollTop <= 40) setChromeVisible(true);
           }
 
           const line = box.getBoundingClientRect().top + 80;
@@ -693,33 +1079,28 @@ function ReadingCanvas({
           for (let i = 0; i < count; i++) {
             const el = pageRefs.current[i];
             if (!el) continue;
-            if (el.getBoundingClientRect().top <= line) {
-              visibleIdx = i;
-            } else {
-              break;
-            }
+            if (el.getBoundingClientRect().top <= line) visibleIdx = i;
+            else break;
           }
-          if (visibleIdx + 1 !== page) {
-            persistPage(visibleIdx + 1);
-          }
+          if (visibleIdx + 1 !== page) persistPage(visibleIdx + 1);
         }}
         className={`${
-          immersive ? 'min-h-0 flex-1' : 'h-[78dvh]'
-        } overflow-y-auto ${BG_CLASSES[prefs.background]} focus:outline-none`}
+          immersive ? `min-h-0 flex-1 overflow-y-auto ${BG_CLASSES[prefs.background]}` : ''
+        } focus:outline-none`}
       >
         {effectiveMode === 'vertical' ? (
-          /* Manhwa / Continuous Vertical Canvas: Zero gaps, zero borders, zero rounded corners */
-          <div className={`mx-auto w-full ${WIDTH_CLASSES[prefs.width]}`}>
+          <div
+            className={`-mx-4 sm:mx-auto sm:w-full ${getColumnWidthClass(prefs.width, mediaType)} ${BG_CLASSES[prefs.background]}`}
+          >
             {visiblePageIndices.map((idx) => renderPageSlot(idx))}
           </div>
         ) : (
-          /* Manga Single / Double Page Canvas */
           <div
-            className={`mx-auto flex min-h-full w-full items-center justify-center px-2 py-4 ${
+            className={`-mx-4 sm:mx-auto sm:w-full ${
               effectiveMode === 'double' && orderedSpreadIndices.length === 2
-                ? 'max-w-[1280px]'
-                : WIDTH_CLASSES[prefs.width]
-            }`}
+                ? 'max-w-[1200px]'
+                : getColumnWidthClass(prefs.width, mediaType)
+            } ${BG_CLASSES[prefs.background]}`}
           >
             <div
               className={
@@ -733,59 +1114,11 @@ function ReadingCanvas({
           </div>
         )}
 
-        {/* Clean End-of-Chapter Transition */}
-        {(effectiveMode === 'vertical' || isAtFinalPage) && (
-          <footer
-            aria-label="Chapter complete"
-            onClick={(e) => e.stopPropagation()}
-            className="mx-auto my-8 max-w-xl border-t border-border px-5 pt-6 pb-16 text-center"
-          >
-            <p className="text-[11px] font-medium text-muted">Finished reading</p>
-            <h3 className="mt-1 font-display text-base font-semibold text-ink">
-              {chapter.label || 'Chapter complete'}
-            </h3>
-
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              {chapter.prevChapter && (
-                <button
-                  type="button"
-                  onClick={() => chapter.prevChapter?.load()}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-ink"
-                >
-                  <ArrowLeft size={13} aria-hidden="true" />
-                  <span>Previous chapter</span>
-                </button>
-              )}
-
-              {chapter.nextChapter ? (
-                <button
-                  type="button"
-                  onClick={() => chapter.nextChapter?.load()}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-5 py-2 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
-                >
-                  <span className="max-w-[16rem] truncate">Next: {chapter.nextChapter.label}</span>
-                  <ArrowRight size={14} aria-hidden="true" />
-                </button>
-              ) : (
-                <span className="inline-flex min-h-10 items-center rounded-lg border border-border bg-surface px-4 py-2 text-xs text-muted">
-                  You&apos;re caught up
-                </span>
-              )}
-
-              {detailsUrl && (
-                <Link
-                  href={detailsUrl}
-                  className="inline-flex min-h-10 items-center px-3 py-2 text-xs font-medium text-muted transition-colors hover:text-accent"
-                >
-                  Back to details
-                </Link>
-              )}
-            </div>
-          </footer>
-        )}
+        {/* Chapter Conclusion (strictly guarded on final page load) */}
+        {(effectiveMode === 'vertical' || isOnFinalPage) && renderChapterEnding()}
       </div>
 
-      {/* Unified Discreet Bottom Reading Progress Pill (auto-hides smoothly on downward scroll) */}
+      {/* Discreet Floating Progress Pill */}
       <div
         onFocus={() => setChromeFocused(true)}
         onBlur={(e) => {
@@ -793,11 +1126,11 @@ function ReadingCanvas({
             setChromeFocused(false);
           }
         }}
-        className={`pointer-events-none sticky bottom-3 z-20 -mt-12 flex justify-center px-3 pb-[env(safe-area-inset-bottom)] transition-opacity duration-200 ${
+        className={`pointer-events-none sticky bottom-3 z-20 mt-2 flex justify-center px-3 pb-[env(safe-area-inset-bottom)] transition-opacity duration-200 ${
           showChrome ? 'opacity-100' : 'opacity-0'
         }`}
       >
-        <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-border bg-surface/95 px-2 py-1 text-xs text-ink shadow-cozy">
+        <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-border bg-surface/95 px-2.5 py-1 text-xs text-ink shadow-cozy">
           <button
             type="button"
             aria-label="Previous page"
@@ -808,8 +1141,8 @@ function ReadingCanvas({
             <ChevronLeft size={15} aria-hidden="true" />
           </button>
 
-          <span className="min-w-[4.25rem] text-center text-xs font-medium tabular-nums text-ink">
-            {page} / {count}
+          <span className="px-1.5 text-center text-xs font-medium tabular-nums text-ink">
+            {progressLabel}
           </span>
 
           <button
@@ -855,6 +1188,7 @@ export function ChapterReader({
   alternative,
   alternativeTitles,
   mediaType,
+  seriesStatus,
   originalLanguage,
   year,
   author,
@@ -869,6 +1203,7 @@ export function ChapterReader({
   alternative?: string;
   alternativeTitles?: string[];
   mediaType?: 'manga' | 'manhwa';
+  seriesStatus?: StoryReleaseStatus;
   originalLanguage?: string | null;
   year?: number | null;
   author?: string | null;
@@ -879,8 +1214,12 @@ export function ChapterReader({
   onlineOnly?: boolean;
 }) {
   const [chapter, setChapter] = useState<Chapter>();
-  const [prefs, setPrefs] = useState<ReaderPrefs>(() => loadReaderPrefs());
+  const [prefs, setPrefs] = useState<ReaderPrefs>(DEFAULT_READER_PREFS);
+  useEffect(() => {
+    setPrefs(loadReaderPrefs());
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [openChaptersTick, setOpenChaptersTick] = useState(0);
   const [immersive, setImmersive] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [error, setError] = useState('');
@@ -896,6 +1235,18 @@ export function ChapterReader({
   const handleResetPrefs = useCallback(() => {
     setPrefs(resetReaderPrefs());
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (chapter) {
+      document.body.dataset.pokayoriReading = 'true';
+    } else {
+      delete document.body.dataset.pokayoriReading;
+    }
+    return () => {
+      delete document.body.dataset.pokayoriReading;
+    };
+  }, [chapter]);
 
   useEffect(() => {
     if (!immersive) return;
@@ -939,11 +1290,16 @@ export function ChapterReader({
         scanlationGroupUrl: meta?.scanlationGroupUrl,
         providerLabel: meta?.providerLabel,
         attributionUrl: meta?.attributionUrl,
+        chapterNumber: meta?.chapterNumber ?? null,
+        chapterTitle: meta?.chapterTitle ?? null,
+        hasMoreChapters: meta?.hasMoreChapters,
+        resetToTop: meta?.resetToTop ?? false,
         prevChapter: meta?.prevChapter ?? null,
         alternateEdition: meta?.alternateEdition ?? null,
         switchProvider: meta?.switchProvider ?? null,
         refreshPages: meta?.refreshPages,
         bookmark: 'pokayori:reader:' + storyId + ':' + hash,
+        doneKey: 'pokayori:reader:done:' + storyId + ':' + hash,
         label,
         nextChapter,
       });
@@ -956,7 +1312,9 @@ export function ChapterReader({
       open(
         files.map((file) => URL.createObjectURL(file)),
         JSON.stringify(files.map((f) => [f.name, f.size, f.lastModified])),
-        'Local chapter'
+        'Local chapter',
+        null,
+        { resetToTop: true }
       );
     },
     [open]
@@ -964,7 +1322,7 @@ export function ChapterReader({
 
   const handleDirectLinks = useCallback(
     (urls: string[]) => {
-      open(urls, urls.join('\n'), 'Direct image chapter');
+      open(urls, urls.join('\n'), 'Direct image chapter', null, { resetToTop: true });
     },
     [open]
   );
@@ -976,7 +1334,7 @@ export function ChapterReader({
         aria-label="Reading settings"
         aria-expanded={settingsOpen}
         onClick={() => setSettingsOpen(true)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-accent hover:text-ink"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-ink"
       >
         <SlidersHorizontal size={15} aria-hidden="true" />
       </button>
@@ -985,7 +1343,7 @@ export function ChapterReader({
         aria-label={immersive ? 'Exit fullscreen' : 'Immersive'}
         aria-pressed={immersive}
         onClick={() => setImmersive((v) => !v)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-accent hover:text-ink"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-ink"
       >
         {immersive ? <Minimize size={15} aria-hidden="true" /> : <Maximize size={15} aria-hidden="true" />}
       </button>
@@ -993,8 +1351,9 @@ export function ChapterReader({
   );
 
   return (
-    <section className="min-w-0 space-y-3 text-ink">
-      {/* Primary Online Manga/Manhwa Toolbar */}
+    <section
+      className={`mx-auto min-w-0 w-full space-y-3 text-ink ${getColumnWidthClass(prefs.width, mediaType)}`}
+    >
       {title ? (
         <OnlineChapters
           title={title}
@@ -1010,12 +1369,12 @@ export function ChapterReader({
           externalLinks={externalLinks}
           detailsUrl={detailsUrl}
           onOpenLocalOptions={() => setSettingsOpen(true)}
+          openChaptersTick={openChaptersTick}
           chromeHidden={Boolean(chapter) && !chromeVisible && !settingsOpen}
           toolbarRightSlot={toolbarRightSlot}
           open={open}
         />
       ) : (
-        /* Standalone Local Reader Mode (when no online title is supplied) */
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-xl font-semibold">Chapter reader</h2>
@@ -1077,25 +1436,30 @@ export function ChapterReader({
                 >
                   Load pages
                 </Button>
-                {error && <p role="alert" className="text-xs text-accent">{error}</p>}
+                {error && (
+                  <p role="alert" className="text-xs text-accent">
+                    {error}
+                  </p>
+                )}
               </div>
             </div>
           )}
         </div>
       )}
 
-      {/* Active Reading Canvas */}
       {chapter && (
         <ReadingCanvas
           key={chapter.bookmark}
           chapter={chapter}
           prefs={prefs}
           mediaType={mediaType}
+          seriesStatus={seriesStatus}
           immersive={immersive}
           detailsUrl={detailsUrl}
           onChromeVisibilityChange={setChromeVisible}
           onToggleImmersive={() => setImmersive((v) => !v)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenChapters={title ? () => setOpenChaptersTick((t) => t + 1) : undefined}
           onUpdateUrls={(nextUrls, dataSaverUrls, expiresAt) =>
             setChapter((prev) =>
               prev ? { ...prev, urls: nextUrls, dataSaverUrls, expiresAt } : prev
@@ -1104,7 +1468,6 @@ export function ChapterReader({
         />
       )}
 
-      {/* Organized Reading Preferences Drawer (includes secondary local file options) */}
       <ReaderSettingsDrawer
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

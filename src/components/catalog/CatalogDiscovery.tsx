@@ -2,12 +2,13 @@
 
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
-import {ArrowRight,ChevronLeft,ChevronRight,Star} from 'lucide-react';
+import {ChevronLeft,ChevronRight,Star} from 'lucide-react';
 import { CatalogTabs } from './CatalogTabs';
 import {StoryCard} from './StoryCard';
 import {SafeCoverImage} from '../ui/SafeCoverImage';
 import {formatUnitText} from '@/lib/utils/sanitize';
 import {useScrollEdges} from '@/lib/hooks/useScrollEdges';
+import {useDragScroll} from '@/lib/hooks/useDragScroll';
 import type {StoryItem} from '@/types/story';
 
 const FORMAT_DISPLAY: Record<StoryItem['mediaType'], string> = {
@@ -17,116 +18,6 @@ const FORMAT_DISPLAY: Record<StoryItem['mediaType'], string> = {
   manga: 'Manga',
   manhwa: 'Manhwa',
 };
-
-function useDragScroll<T extends HTMLElement = HTMLDivElement>() {
-  const rail = useRef<T>(null);
-  const drag = useRef({
-    active: false,
-    moved: false,
-    startX: 0,
-    scrollLeft: 0,
-    lastX: 0,
-    lastTime: 0,
-    velocity: 0,
-    rafId: 0,
-  });
-  const [dragging, setDragging] = useState(false);
-
-  const stopInertia = () => {
-    if (drag.current.rafId) {
-      cancelAnimationFrame(drag.current.rafId);
-      drag.current.rafId = 0;
-    }
-  };
-
-  useEffect(() => stopInertia, []);
-
-  const onMouseDown = (e: React.MouseEvent<T>) => {
-    if (e.button !== 0 || !rail.current) return;
-    if ((e.target as HTMLElement).closest('button')) return;
-    stopInertia();
-    drag.current = {
-      active: true,
-      moved: false,
-      startX: e.pageX,
-      scrollLeft: rail.current.scrollLeft,
-      lastX: e.pageX,
-      lastTime: performance.now(),
-      velocity: 0,
-      rafId: 0,
-    };
-  };
-
-  const onMouseMove = (e: React.MouseEvent<T>) => {
-    if (!drag.current.active || !rail.current) return;
-    const dx = e.pageX - drag.current.startX;
-    if (!drag.current.moved && Math.abs(dx) > 6) {
-      drag.current.moved = true;
-      setDragging(true);
-    }
-    if (drag.current.moved) {
-      e.preventDefault();
-      const now = performance.now();
-      const dt = Math.max(8, now - drag.current.lastTime);
-      const stepDx = e.pageX - drag.current.lastX;
-      drag.current.velocity = (stepDx / dt) * 16;
-      drag.current.lastX = e.pageX;
-      drag.current.lastTime = now;
-      rail.current.scrollLeft = drag.current.scrollLeft - dx;
-    }
-  };
-
-  const stopDrag = () => {
-    if (!drag.current.active) return;
-    drag.current.active = false;
-    if (drag.current.moved) {
-      let velocity = drag.current.velocity;
-      const glide = () => {
-        if (!rail.current || Math.abs(velocity) < 0.35) {
-          drag.current.rafId = 0;
-          setDragging(false);
-          return;
-        }
-        rail.current.scrollLeft -= velocity;
-        velocity *= 0.92;
-        drag.current.rafId = requestAnimationFrame(glide);
-      };
-      if (Math.abs(velocity) >= 0.8) {
-        drag.current.rafId = requestAnimationFrame(glide);
-      } else {
-        setDragging(false);
-      }
-      setTimeout(() => {
-        drag.current.moved = false;
-      }, 0);
-    }
-  };
-
-  const onClickCapture = (e: React.MouseEvent<T>) => {
-    if (drag.current.moved) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
-  const scroll = (direction: number) => {
-    stopInertia();
-    rail.current?.scrollBy({ left: direction * (rail.current.clientWidth * 0.8), behavior: 'smooth' });
-  };
-
-  return {
-    rail,
-    dragging,
-    scroll,
-    dragProps: {
-      onMouseDown,
-      onMouseMove,
-      onMouseUp: stopDrag,
-      onMouseLeave: stopDrag,
-      onClickCapture,
-    },
-  };
-}
 
 const formats = [
   { label: 'Movies', id: 'movie', tab: 'watch' },
@@ -175,11 +66,12 @@ export function Rail({title,items,href,tabs,panelLabel}:{
   return <section aria-label={title} className={tabs ? 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4' : 'space-y-5'}>
     <div className={tabs ? 'contents' : 'flex flex-wrap items-center justify-between gap-1 sm:gap-3'}>
       {tabs ?? <h2 className="font-display text-xl font-semibold text-ink sm:text-2xl">{title}</h2>}
-      <div className={tabs ? 'row-start-3 flex items-center justify-end gap-2 sm:col-start-2 sm:row-start-1' : 'flex items-center gap-2'}>
-        <button aria-label={'Scroll '+title+' left'} className="hidden sm:block rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90" onClick={()=>scroll(-1)}><ChevronLeft size={15}/></button>
-        <button aria-label={'Scroll '+title+' right'} className="hidden sm:block rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90" onClick={()=>scroll(1)}><ChevronRight size={15}/></button>
-        {href && <Link href={href} className="group ml-1 flex items-center gap-1 whitespace-nowrap text-xs font-medium text-accent transition-opacity hover:opacity-85">View all <ArrowRight size={13} className="transition-transform duration-150 group-hover:translate-x-0.5"/></Link>}
-      </div>
+      {(canScrollLeft || canScrollRight) && (
+        <div className={tabs ? 'row-start-3 flex items-center justify-end gap-2 sm:col-start-2 sm:row-start-1' : 'flex items-center gap-2'}>
+          <button type="button" aria-label={'Scroll '+title+' left'} disabled={!canScrollLeft} className="hidden sm:block rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90 disabled:opacity-35" onClick={()=>scroll(-1)}><ChevronLeft size={15}/></button>
+          <button type="button" aria-label={'Scroll '+title+' right'} disabled={!canScrollRight} className="hidden sm:block rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90 disabled:opacity-35" onClick={()=>scroll(1)}><ChevronRight size={15}/></button>
+        </div>
+      )}
     </div>
     <div className="relative col-span-full min-w-0">
       <div
@@ -189,8 +81,8 @@ export function Rail({title,items,href,tabs,panelLabel}:{
         aria-labelledby={panelLabel}
         ref={rail}
         {...dragProps}
-        className={`no-scrollbar flex gap-4 overflow-x-auto pt-1 select-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] ${tabs ? 'pb-1' : 'pb-4'} ${
-          dragging ? 'snap-none cursor-grabbing' : 'snap-x cursor-grab'
+        className={`no-scrollbar flex gap-4 overflow-x-auto pt-1 select-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${tabs ? 'pb-1' : 'pb-4'} ${
+          dragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
       >
         {!uniqueItems.length && <p className="text-sm text-muted">No titles available yet.</p>}
@@ -244,18 +136,19 @@ export function TopStories({ stories }: { stories: StoryItem[] }) {
       <section aria-label="Highest rated" className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-xl font-semibold text-ink sm:text-2xl">Top 10 in Pokayori</h2>
-          <div className="flex items-center gap-2">
-            <button aria-label="Scroll Top 10 left" className="hidden sm:block rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90" onClick={()=>scrollTop(-1)}><ChevronLeft size={15}/></button>
-            <button aria-label="Scroll Top 10 right" className="hidden sm:block rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90" onClick={()=>scrollTop(1)}><ChevronRight size={15}/></button>
-            <Link href="/explore?sort=rating" className="group ml-1 inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-accent transition-opacity hover:opacity-85">View all <ArrowRight size={13} className="transition-transform duration-150 group-hover:translate-x-0.5"/></Link>
-          </div>
+          {(canScrollLeft || canScrollRight) && (
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Scroll Top 10 left" disabled={!canScrollLeft} className="hidden sm:block rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90 disabled:opacity-35" onClick={()=>scrollTop(-1)}><ChevronLeft size={15}/></button>
+              <button type="button" aria-label="Scroll Top 10 right" disabled={!canScrollRight} className="hidden sm:block rounded-full border border-border bg-surface p-2 text-muted transition-all duration-150 hover:border-accent hover:text-accent active:scale-90 disabled:opacity-35" onClick={()=>scrollTop(1)}><ChevronRight size={15}/></button>
+            </div>
+          )}
         </div>
         <div className="relative min-w-0">
         <ol
           ref={topRail}
           {...topDragProps}
-          className={`animate-pk-fade no-scrollbar flex gap-4 overflow-x-auto pb-4 pt-1 select-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] ${
-            topDragging ? 'snap-none cursor-grabbing' : 'snap-x cursor-grab'
+          className={`animate-pk-fade no-scrollbar flex gap-4 overflow-x-auto pb-4 pt-1 select-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
+            topDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
           {ranked.map((story,index)=><li key={story.id} className="w-[86%] max-w-[18.5rem] shrink-0 snap-start sm:w-[46%] md:w-[34%] lg:w-[calc(25%-15px)]">

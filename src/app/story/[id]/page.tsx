@@ -7,6 +7,7 @@ import { extractTmdbId, fetchTmdbMovieCollectionRelations, fetchTmdbStoryById } 
 import { getEnrichedCuratedStories } from '@/lib/catalog/coverEnricher';
 import { StoryHubClient } from '@/components/story/StoryHubClient';
 import { CURATED_STORIES } from '@/data/curatedCatalog';
+import { rankRecommendations } from '@/lib/catalog/recommendations';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,15 +108,32 @@ export default async function StoryHubPage({
 
   const byId = new Map(enriched.map((s) => [s.id, s]));
 
+  const resolvedStory =
+    aniData.media?.id === detail.story.id
+      ? aniData.media
+      : byId.get(detail.story.id) ?? detail.story;
+  const resolvedRelations = aniData.relations.length ? aniData.relations : tmdbCol.relations;
+  const excludeFromRecs = new Set<string>([
+    ...resolvedRelations.map((r) => r.id),
+    ...detail.siblings.map((s) => s.id),
+    ...detail.bridges.map((b) => b.targetStory.id),
+  ]);
+
   const hydratedDetail = {
-    story: aniData.media?.id === detail.story.id ? aniData.media : byId.get(detail.story.id) ?? detail.story,
+    story: resolvedStory,
     siblings: detail.siblings.map((s) => byId.get(s.id) ?? s),
     bridges: detail.bridges.map((b) => ({
       ...b,
       targetStory: byId.get(b.targetStory.id) ?? b.targetStory,
     })),
-    recommendations: detail.recommendations.map((r) => byId.get(r.id) ?? r),
-    relations: aniData.relations.length ? aniData.relations : tmdbCol.relations,
+    recommendations: rankRecommendations({
+      story: resolvedStory,
+      providerRecs: detail.recommendations.map((r) => byId.get(r.id) ?? r),
+      candidates: [...enriched, ...CURATED_STORIES],
+      excludeIds: excludeFromRecs,
+      limit: 12,
+    }),
+    relations: resolvedRelations,
   };
 
   return <StoryHubClient key={id} mediaOpen={mediaOpen} detail={hydratedDetail} trailerId={null} onlineEnabled={Boolean(process.env.ONLINE_ANIME_API_URL)} />;

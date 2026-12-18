@@ -44,6 +44,9 @@ const SPINOFF_TERMS = [
   'anthology',
   'spinoff',
   'spin off',
+  'another story',
+  'side story',
+  'gaiden',
   'doujinshi',
   'fan colored',
   'official colored',
@@ -80,6 +83,7 @@ export function scoreSeriesCandidate(
 
   let score = 0;
   let exactTitleMatch = false;
+  let substringMatch = false;
   let bestDice = 0;
 
   for (const qt of queryTitles) {
@@ -100,12 +104,11 @@ export function scoreSeriesCandidate(
   if (exactTitleMatch) {
     score += 130;
   } else {
-    // Substring match for longer titles
-    let substringMatch = false;
+    // Substring match for longer titles (e.g. "Frieren" matching "Frieren: Beyond Journey's End")
     for (const cc of candidateCompacts) {
-      if (cc.length < 4) continue;
+      if (cc.length < 5) continue;
       for (const qc of queryCompacts) {
-        if (qc.length >= 4 && (cc.includes(qc) || qc.includes(cc))) {
+        if (qc.length >= 5 && (cc.includes(qc) || qc.includes(cc))) {
           substringMatch = true;
           break;
         }
@@ -113,11 +116,11 @@ export function scoreSeriesCandidate(
       if (substringMatch) break;
     }
     score += Math.round(bestDice * 85);
-    if (substringMatch) score += 20;
+    if (substringMatch) score += 35;
   }
 
-  // Must have meaningful title similarity to be considered
-  if (!exactTitleMatch && bestDice < 0.45) {
+  // Must have meaningful title similarity or clear prefix/substring overlap
+  if (!exactTitleMatch && !substringMatch && bestDice < 0.45) {
     return -100;
   }
 
@@ -171,7 +174,7 @@ export function scoreSeriesCandidate(
     hasAnyTerm(normalizedCandPrimary, SPINOFF_TERMS) &&
     !hasAnyTerm(normalizedQueryAll, SPINOFF_TERMS)
   ) {
-    score -= 40;
+    score -= 65;
   }
 
   return score;

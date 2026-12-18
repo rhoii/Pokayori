@@ -23,11 +23,17 @@ import dynamic from 'next/dynamic';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { MediaTypeBadge } from '@/components/ui/MediaTypeBadge';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
-import { Rail } from '@/components/catalog/CatalogDiscovery';
+import { StoryRecommendations } from '@/components/story/StoryRecommendations';
+import {
+  CrossMediaContinuation,
+  buildCrossMediaEntries,
+} from '@/components/story/CrossMediaContinuation';
+import { getContextualRecommendationHeading } from '@/lib/catalog/recommendations';
 import { MOOD_META, type ShelfStatus, type StoryDetailPayload } from '@/types/story';
 import { formatUnitText, sanitizeExternalUrl } from '@/lib/utils/sanitize';
 import { useShelf } from '@/lib/store/shelfStore';
 import { getFavoriteIds, recordStoryView, toggleFavoriteStory } from '@/lib/store/personalization';
+import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
 
 const STATUS_DISPLAY: Record<string, string> = {
@@ -115,8 +121,36 @@ export function StoryHubClient({
 
   const [expandedSynopsis, setExpandedSynopsis] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
-  const castStripRef = useRef<HTMLDivElement>(null);
+  const [relationFilter, setRelationFilter] = useState<string>('ALL');
+  const {
+    rail: castStripRef,
+    dragging: castDragging,
+    scroll: scrollCast,
+    dragProps: castDragProps,
+  } = useDragScroll();
   const castEdges = useScrollEdges(castStripRef, [story.id, story.castMembers?.length, story.cast?.length]);
+  const {
+    rail: relRailRef,
+    dragging: relDragging,
+    scroll: scrollRel,
+    resetScroll: resetRelScroll,
+    dragProps: relDragProps,
+  } = useDragScroll();
+  const allRelations = detail.relations ?? [];
+  const crossMediaEntries = buildCrossMediaEntries({
+    story,
+    bridges,
+    siblings,
+    relations: allRelations,
+  });
+  const crossMediaTargetIds = new Set(crossMediaEntries.map((e) => e.targetId));
+  const related = allRelations.filter((r) => !crossMediaTargetIds.has(r.id));
+  const relationTypes = Array.from(new Set(related.map((r) => r.relationLabel)));
+  const filteredRelated =
+    relationFilter === 'ALL'
+      ? related
+      : related.filter((r) => r.relationLabel === relationFilter);
+  const relEdges = useScrollEdges(relRailRef, [story.id, filteredRelated.length, relationFilter]);
   useEffect(() => {
     recordStoryView(story);
     setIsFavorite(getFavoriteIds().has(story.id));
@@ -142,18 +176,89 @@ export function StoryHubClient({
 
   const isLongSynopsis = story.synopsis.length > 260;
 
-
-  const otherFormats = siblings.filter(item => !bridges.some(b => b.targetStory.id === item.id));
   const metadata = [
     story.totalUnits ? formatUnitText(story.totalUnits, story.unitLabel) : null,
     story.status === 'unknown' || (story.mediaType === 'movie' && story.status === 'completed')
       ? null
       : STATUS_DISPLAY[story.status] ?? story.status,
   ].filter(Boolean).join(' \u00b7 ');
-  const related = detail.relations ?? [];
   const detailsUrl = '/story/' + story.id;
   const ActionIcon = isWatchable ? Play : BookOpen;
-  const action = isWatchable ? 'Watch' : 'Read';
+  const primaryActionLabel =
+    entry && entry.progress > 0 && entry.status !== 'completed'
+      ? story.mediaType === 'movie'
+        ? 'Resume movie'
+        : isWatchable
+          ? `Continue episode ${entry.progress}`
+          : `Continue chapter ${entry.progress}`
+      : isWatchable
+        ? 'Start watching'
+        : 'Start reading';
+  const heroRuntime =
+    story.mediaType === 'movie' && (story.runtimeMinutes || story.totalUnits)
+      ? (() => {
+          const mins = story.runtimeMinutes ?? story.totalUnits ?? 0;
+          if (mins >= 60) {
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return m > 0 ? `${h}h ${m}m` : `${h}h`;
+          }
+          return `${mins} min`;
+        })()
+      : null;
+
+  const detailFields: { label: string; value: string; accent?: boolean }[] = [];
+  if (story.nativeTitle && story.nativeTitle !== story.title) {
+    detailFields.push({ label: 'Original title', value: story.nativeTitle });
+  }
+  if (story.mediaType === 'movie') {
+    if (story.director) detailFields.push({ label: 'Director', value: story.director });
+    if (story.releaseDate || story.year) {
+      detailFields.push({ label: 'Release date', value: String(story.releaseDate || story.year) });
+    }
+    if (heroRuntime) detailFields.push({ label: 'Runtime', value: heroRuntime });
+  } else if (story.mediaType === 'tv') {
+    if (story.director) detailFields.push({ label: 'Creator', value: story.director });
+    if (story.releaseDate || story.year) {
+      detailFields.push({ label: 'First aired', value: String(story.releaseDate || story.year) });
+    }
+    if (story.totalUnits) detailFields.push({ label: 'Episodes', value: `${story.totalUnits} eps` });
+  } else if (story.mediaType === 'anime') {
+    detailFields.push({ label: 'Format', value: 'Anime' });
+    if (story.releaseDate || story.year) {
+      detailFields.push({ label: 'Released', value: String(story.releaseDate || story.year) });
+    }
+    if (story.totalUnits) detailFields.push({ label: 'Episodes', value: `${story.totalUnits} eps` });
+  } else {
+    if (story.author) detailFields.push({ label: 'Author', value: story.author });
+    if (story.artist && story.artist !== story.author) {
+      detailFields.push({ label: 'Artist', value: story.artist });
+    }
+    if (story.year) detailFields.push({ label: 'Published', value: String(story.year) });
+    if (story.totalUnits) {
+      detailFields.push({ label: 'Published chapters', value: `${story.totalUnits} ch` });
+    }
+    if (story.latestChapter) {
+      detailFields.push({ label: 'Available chapters', value: story.latestChapter, accent: true });
+    }
+    detailFields.push({
+      label: 'Format',
+      value: story.mediaType === 'manhwa' ? 'Manhwa' : 'Manga',
+    });
+  }
+  if (story.originalLanguage) {
+    detailFields.push({
+      label: story.mediaType === 'movie' || story.mediaType === 'tv' ? 'Language' : 'Origin',
+      value: formatLanguageName(story.originalLanguage),
+    });
+  }
+  if (story.status !== 'unknown' && !(story.mediaType === 'movie' && story.status === 'completed')) {
+    detailFields.push({
+      label: 'Status',
+      value: STATUS_DISPLAY[story.status] ?? story.status,
+    });
+  }
+  const visibleDetailFields = detailFields.slice(0, 9);
 
   if (mediaOpen) {
     const chainPrequels = related.filter((r) => r.relationType === 'PREQUEL' || r.relationType === 'PARENT');
@@ -193,7 +298,16 @@ export function StoryHubClient({
             .join(' · ');
 
     return (
-      <section aria-label={isWatchable ? 'Cozy Theater Player' : 'Chapter reader'} className="mx-auto max-w-[82rem] min-w-0 space-y-5">
+      <section
+        aria-label={isWatchable ? 'Cozy Theater Player' : 'Chapter reader'}
+        className={`mx-auto min-w-0 space-y-5 ${
+          isWatchable
+            ? 'max-w-[82rem]'
+            : story.mediaType === 'manga'
+              ? 'max-w-[700px]'
+              : 'max-w-[780px]'
+        }`}
+      >
         <header className="flex min-w-0 items-center justify-between gap-4 border-b border-border pb-3.5">
           <div className="flex min-w-0 items-center gap-3.5">
             {!isWatchable && story.coverImage && (
@@ -380,6 +494,7 @@ export function StoryHubClient({
               ...(story.nativeTitle ? [story.nativeTitle] : []),
             ]}
             mediaType={story.mediaType === 'manhwa' ? 'manhwa' : 'manga'}
+            seriesStatus={story.status}
             originalLanguage={story.originalLanguage}
             year={story.year}
             author={story.author}
@@ -400,67 +515,142 @@ export function StoryHubClient({
   }
 
   return (
-    <div className="space-y-7 sm:space-y-10">
-      <div className="space-y-4 sm:space-y-6">
-        <Link href="/explore" className="inline-flex min-h-9 items-center gap-2 text-sm text-muted hover:text-accent">
+    <div className="space-y-8 sm:space-y-10">
+      <div className="space-y-4 sm:space-y-5">
+        <Link href="/explore" className="inline-flex min-h-9 items-center gap-2 text-sm text-muted transition-colors duration-150 hover:text-accent">
           <ArrowLeft size={16} aria-hidden="true" /> Explore
         </Link>
 
-        <section aria-labelledby="story-title" className="relative isolate">
-          {story.bannerImage && (
-            <div aria-hidden="true" className="pointer-events-none absolute -top-16 right-0 -z-10 hidden h-96 w-2/3 overflow-hidden opacity-25 [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)] md:block">
+        <section
+          aria-labelledby="story-title"
+          className="relative isolate overflow-hidden rounded-2xl py-2 sm:py-4"
+        >
+          {(story.bannerImage || story.coverImage) && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-[74%] overflow-hidden md:block"
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={story.bannerImage} alt="" className="h-full w-full object-cover" />
+              <img
+                src={story.bannerImage || story.coverImage || ''}
+                alt=""
+                className={`h-full w-full object-cover object-center ${
+                  story.bannerImage ? 'opacity-45' : 'opacity-20 blur-[2px] scale-105'
+                }`}
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 42%, transparent 100%)',
+                }}
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(180deg, color-mix(in srgb, var(--bg) 40%, transparent) 0%, transparent 25%, transparent 65%, var(--bg) 100%)',
+                }}
+              />
             </div>
           )}
-          <div className="grid grid-cols-[30%_minmax(0,1fr)] items-center gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-x-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <div className="aspect-[2/3] self-start overflow-hidden rounded-xl bg-surface shadow-cozy sm:row-span-3">
+
+          <div className="grid grid-cols-[32%_minmax(0,1fr)] items-start gap-4 sm:grid-cols-[12.5rem_minmax(0,1fr)] sm:gap-x-8 lg:grid-cols-[14.5rem_minmax(0,1fr)]">
+            <div className="aspect-[2/3] overflow-hidden rounded-xl bg-surface shadow-cozy transition-transform duration-200 sm:row-span-3">
               <SafeCoverImage src={story.coverImage} alt="" mediaType={story.mediaType} className="h-full w-full" />
             </div>
-            <div className="min-w-0 space-y-2 sm:pt-3">
+
+            <div className="min-w-0 space-y-2 sm:pt-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:text-sm">
                 <MediaTypeBadge mediaType={story.mediaType} />
-                {story.year && <span>{story.year}</span>}
-                {story.rating !== null && <span className="inline-flex items-center gap-1 font-medium text-accent">
-                  <Star size={13} fill="currentColor" aria-hidden="true" />{story.rating.toFixed(1)}
-                </span>}
+                {story.year && <span className="tabular-nums">{story.year}</span>}
+                {story.rating !== null && (
+                  <span className="inline-flex items-center gap-1 font-medium tabular-nums text-accent">
+                    <Star size={13} fill="currentColor" aria-hidden="true" />
+                    {story.rating.toFixed(1)}
+                  </span>
+                )}
+                {metadata && <span className="hidden sm:inline">· {metadata}</span>}
               </div>
-              <h1 id="story-title" className="max-w-3xl break-words font-display text-xl font-semibold leading-tight tracking-tight text-ink min-[375px]:text-2xl sm:text-4xl lg:text-5xl">
+
+              <h1
+                id="story-title"
+                className="max-w-3xl break-words font-display text-xl font-semibold leading-tight tracking-tight text-ink min-[375px]:text-2xl sm:text-4xl lg:text-[2.75rem]"
+              >
                 {story.title}
               </h1>
-              {metadata && <p className="text-xs text-muted first-letter:uppercase sm:text-sm">{metadata}</p>}
+
+              {story.nativeTitle && story.nativeTitle !== story.title && (
+                <p className="truncate text-xs text-muted sm:text-sm">{story.nativeTitle}</p>
+              )}
+              {metadata && (
+                <p className="text-xs text-muted sm:hidden">{metadata}</p>
+              )}
             </div>
+
             <div className="col-span-2 max-w-2xl sm:col-span-1">
-              <p className={'whitespace-pre-line break-words text-sm leading-relaxed text-ink sm:text-base sm:leading-relaxed ' +
-                (!expandedSynopsis && isLongSynopsis ? 'line-clamp-3' : '')}>{story.synopsis}</p>
-              {isLongSynopsis && <button aria-expanded={expandedSynopsis} onClick={() => setExpandedSynopsis(!expandedSynopsis)}
-                className="mt-1 py-1 text-sm text-accent hover:underline">{expandedSynopsis ? 'Show less' : 'Read more'}</button>}
+              <p
+                className={
+                  'whitespace-pre-line break-words text-sm leading-relaxed text-ink/90 sm:text-[15px] sm:leading-relaxed ' +
+                  (!expandedSynopsis && isLongSynopsis ? 'line-clamp-3' : '')
+                }
+              >
+                {story.synopsis}
+              </p>
+              {isLongSynopsis && (
+                <button
+                  type="button"
+                  aria-expanded={expandedSynopsis}
+                  onClick={() => setExpandedSynopsis(!expandedSynopsis)}
+                  className="mt-1 py-1 text-xs font-medium text-accent transition-colors duration-150 hover:underline sm:text-sm"
+                >
+                  {expandedSynopsis ? 'Show less' : 'Read more'}
+                </button>
+              )}
             </div>
-            <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:gap-3">
+
+            <div className="col-span-2 flex flex-wrap items-center gap-2.5 pt-1 sm:col-span-1 sm:gap-3">
               {story.status !== 'upcoming' && (
-                <Link href={detailsUrl + '?open=1'} className={buttonClasses({ className: 'min-h-11 max-sm:flex-1' })}>
-                  <ActionIcon size={16} aria-hidden="true" />{action}
+                <Link
+                  href={detailsUrl + '?open=1'}
+                  className={buttonClasses({ className: 'min-h-11 px-5 max-sm:flex-1' })}
+                >
+                  <ActionIcon size={16} aria-hidden="true" />
+                  <span>{primaryActionLabel}</span>
                 </Link>
               )}
               {entry ? (
-                <Link href="/shelf" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent">
-                  <Check size={16} aria-hidden="true" />On Your Shelf
+                <Link
+                  href="/shelf"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface px-4 text-sm font-medium text-accent transition-colors duration-150 hover:border-accent"
+                >
+                  <Check size={15} aria-hidden="true" />
+                  <span>On Your Shelf</span>
                 </Link>
               ) : (
-                <Button variant="secondary" aria-label="Add to My Shelf" className="min-h-11 max-sm:flex-1"
-                  onClick={() => upsertFromStory(story, 'plan_to')}>
-                  <Bookmark size={16} aria-hidden="true" />Save
+                <Button
+                  variant="secondary"
+                  aria-label="Add to My Shelf"
+                  className="min-h-11 max-sm:flex-1"
+                  onClick={() => upsertFromStory(story, 'plan_to')}
+                >
+                  <Bookmark size={16} aria-hidden="true" />
+                  <span>Save</span>
                 </Button>
               )}
-              <button aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'} aria-pressed={isFavorite}
+              <button
+                type="button"
+                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                aria-pressed={isFavorite}
                 onClick={() => setIsFavorite(toggleFavoriteStory(story.id).isFavorite)}
-                className="flex h-11 w-11 items-center justify-center text-muted hover:text-rose aria-pressed:text-rose">
-                <Heart size={19} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
+                className="flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-muted transition-colors duration-150 hover:border-border hover:bg-surface hover:text-rose aria-pressed:text-rose"
+              >
+                <Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
               </button>
             </div>
           </div>
           {entry && (
-            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-56 lg:ml-[17rem]">
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-[14.5rem] lg:ml-[16.5rem]">
               <select
                 aria-label="Shelf status"
                 value={entry.status}
@@ -501,62 +691,109 @@ export function StoryHubClient({
         </section>
       </div>
 
-      <section aria-labelledby="story-details-heading" className="space-y-6 border-y border-border py-6">
-        <div className="space-y-3">
-          <h2 id="story-details-heading" className="font-display text-xl font-semibold text-ink">
-            Story details
-          </h2>
-          <div className="space-y-2 break-words text-sm text-muted">
-            {story.nativeTitle && <p>{story.nativeTitle}</p>}
-            {story.genres.length > 0 && <p>{story.genres.join(' / ')}</p>}
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              {story.moods.map(mood => (
-                <Link key={mood} href={'/explore?mood=' + mood} className="text-accent hover:underline">
-                  {MOOD_META[mood].shortLabel}
-                </Link>
-              ))}
-            </div>
-            {(story.director ||
-              story.author ||
-              story.artist ||
-              story.latestChapter ||
-              story.originalLanguage) && (
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 pt-2 text-sm sm:grid-cols-4">
-                {story.director && (
-                  <div>
-                    <dt className="text-xs text-muted">Director / Creator</dt>
-                    <dd className="mt-0.5 font-medium text-ink">{story.director}</dd>
-                  </div>
-                )}
-                {story.author && (
-                  <div>
-                    <dt className="text-xs text-muted">Author</dt>
-                    <dd className="mt-0.5 font-medium text-ink">{story.author}</dd>
-                  </div>
-                )}
-                {story.artist && story.artist !== story.author && (
-                  <div>
-                    <dt className="text-xs text-muted">Artist</dt>
-                    <dd className="mt-0.5 font-medium text-ink">{story.artist}</dd>
-                  </div>
-                )}
-                {story.latestChapter && (
-                  <div>
-                    <dt className="text-xs text-muted">Latest Chapter</dt>
-                    <dd className="mt-0.5 font-medium text-accent">{story.latestChapter}</dd>
-                  </div>
-                )}
-                {story.originalLanguage && (
-                  <div>
-                    <dt className="text-xs text-muted">Original Language</dt>
-                    <dd className="mt-0.5 font-medium text-ink">
-                      {formatLanguageName(story.originalLanguage)}
+      <section aria-labelledby="story-details-heading" className="space-y-6 border-t border-border pt-6">
+        <div
+          className={
+            safeLinks.length > 0
+              ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start'
+              : 'space-y-4'
+          }
+        >
+          <div className="min-w-0 space-y-5">
+            <h2 id="story-details-heading" className="font-display text-xl font-semibold tracking-tight text-ink">
+              Story details
+            </h2>
+
+            {visibleDetailFields.length > 0 && (
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
+                {visibleDetailFields.map((field) => (
+                  <div key={field.label} className="min-w-0">
+                    <dt className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                      {field.label}
+                    </dt>
+                    <dd
+                      className={`mt-1 break-words font-medium ${
+                        field.accent ? 'text-accent' : 'text-ink'
+                      }`}
+                    >
+                      {field.value}
                     </dd>
                   </div>
-                )}
+                ))}
               </dl>
             )}
+
+            {(story.genres.length > 0 || story.moods.length > 0) && (
+              <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-8">
+                {story.genres.length > 0 && (
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-xs">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                      Genres
+                    </span>
+                    {story.genres.map((genre) => (
+                      <Link
+                        key={genre}
+                        href={`/explore?q=${encodeURIComponent(genre)}`}
+                        className="text-ink/90 transition-colors duration-150 hover:text-accent hover:underline"
+                      >
+                        {genre}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {story.moods.length > 0 && (
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-xs">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                      Collections
+                    </span>
+                    {story.moods.map((mood) => (
+                      <Link
+                        key={mood}
+                        href={`/explore?mood=${mood}`}
+                        className="font-medium text-accent transition-colors duration-150 hover:underline"
+                      >
+                        {MOOD_META[mood].shortLabel}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
+
+          {safeLinks.length > 0 && (
+            <aside aria-labelledby="links-heading" className="min-w-0 space-y-2.5 lg:border-l lg:border-border lg:pl-6">
+              <h3 id="links-heading" className="text-[11px] font-medium uppercase tracking-wider text-muted">
+                Official links
+              </h3>
+              <div className="divide-y divide-border rounded-xl border border-border bg-surface/60">
+                {safeLinks.map((link) => {
+                  const linkVerb =
+                    link.kind === 'read'
+                      ? 'Read officially'
+                      : link.kind === 'watch'
+                        ? 'Watch officially'
+                        : 'Open';
+                  return (
+                    <a
+                      key={`${link.label}-${link.url}`}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-11 items-center justify-between gap-3 px-3.5 py-2 text-xs transition-colors duration-150 hover:bg-elevated hover:text-accent"
+                    >
+                      <span className="font-medium text-ink">{link.label}</span>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-accent">
+                        <span>{linkVerb}</span>
+                        <ExternalLinkIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            </aside>
+          )}
         </div>
 
         {/* Cast with portraits + smooth scroll controls */}
@@ -570,7 +807,7 @@ export function StoryHubClient({
                     type="button"
                     aria-label="Scroll cast left"
                     disabled={!castEdges.canScrollLeft}
-                    onClick={() => castStripRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
+                    onClick={() => scrollCast(-1)}
                     className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-muted transition-all hover:border-accent hover:text-accent active:scale-90 disabled:opacity-35"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -579,7 +816,7 @@ export function StoryHubClient({
                     type="button"
                     aria-label="Scroll cast right"
                     disabled={!castEdges.canScrollRight}
-                    onClick={() => castStripRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
+                    onClick={() => scrollCast(1)}
                     className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-muted transition-all hover:border-accent hover:text-accent active:scale-90 disabled:opacity-35"
                   >
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -590,7 +827,10 @@ export function StoryHubClient({
             <div className="relative min-w-0">
               <div
                 ref={castStripRef}
-                className="no-scrollbar flex gap-3.5 overflow-x-auto pb-1 pr-4"
+                {...castDragProps}
+                className={`no-scrollbar flex gap-3.5 overflow-x-auto pb-1 pr-4 select-none [&_img]:[-webkit-user-drag:none] ${
+                  castDragging ? 'cursor-grabbing' : 'cursor-grab'
+                }`}
               >
                 {(story.castMembers && story.castMembers.length > 0
                   ? story.castMembers
@@ -647,82 +887,122 @@ export function StoryHubClient({
         )}
       </section>
 
+      <CrossMediaContinuation story={story} entries={crossMediaEntries} />
+
       {!!related.length && (
-        <section aria-labelledby="related-titles-heading" className="space-y-3">
-          <h2 id="related-titles-heading" className="font-display text-xl font-semibold text-ink">
-            {`Seasons and related titles (${related.length})`}
-          </h2>
-          <div className="grid gap-x-6 divide-y divide-border sm:grid-cols-2 sm:divide-y-0">
-            {related.map(rel => (
-              <Link key={rel.id} href={'/story/' + rel.id} className="flex min-w-0 items-center gap-3 py-2.5 text-sm transition-colors hover:text-accent">
-                <span className="shrink-0 text-xs text-muted">{rel.relationLabel}</span>
-                <span className="min-w-0 flex-1 break-words font-medium text-ink">{rel.title}</span>
-                <span className="shrink-0 text-xs text-muted">{[rel.year, rel.totalUnits ? rel.totalUnits + ' ' + rel.unitLabel : null].filter(Boolean).join(' / ')}</span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {bridges.map(bridge => (
-        <section key={bridge.id} className="space-y-2">
-          <h2 className="font-display text-xl font-semibold text-ink">Continue the story</h2>
-          <Link href={'/story/' + bridge.targetStory.id} className="flex items-center gap-4 py-1">
-            <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg">
-              <SafeCoverImage src={bridge.targetStory.coverImage} alt="" mediaType={bridge.targetStory.mediaType} className="h-full w-full" />
-            </div>
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-xs text-muted">{bridge.fromCheckpoint}</p>
-              <p className="font-medium text-accent">{bridge.toCheckpoint}</p>
-              <p className="text-sm text-muted">{bridge.note}</p>
-            </div>
-            <ArrowRight size={17} className="shrink-0 text-accent" />
-          </Link>
-        </section>
-      ))}
-      {!!otherFormats.length && (
-        <section className="space-y-3">
-          <h2 className="font-display text-xl font-semibold text-ink">Other formats</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {otherFormats.map(item => (
-              <Link key={item.id} href={'/story/' + item.id} className="flex items-center gap-3 hover:text-accent">
-                <div className="h-20 w-14 shrink-0 overflow-hidden rounded-lg">
-                  <SafeCoverImage src={item.coverImage} alt="" mediaType={item.mediaType} className="h-full w-full" />
+        <section aria-labelledby="related-titles-heading" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="related-titles-heading" className="font-display text-xl font-semibold tracking-tight text-ink">
+              {`Seasons & related titles (${filteredRelated.length})`}
+            </h2>
+            <div className="flex items-center gap-2">
+              {relationTypes.length > 1 && (
+                <select
+                  aria-label="Filter related titles"
+                  value={relationFilter}
+                  onChange={(e) => {
+                    setRelationFilter(e.target.value);
+                    resetRelScroll();
+                  }}
+                  className="min-h-8 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value="ALL">All ({related.length})</option>
+                  {relationTypes.map((label) => (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {(relEdges.canScrollLeft || relEdges.canScrollRight) && (
+                <div className="hidden items-center gap-1.5 sm:flex">
+                  <button
+                    type="button"
+                    aria-label="Scroll related titles left"
+                    disabled={!relEdges.canScrollLeft}
+                    onClick={() => scrollRel(-1)}
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Scroll related titles right"
+                    disabled={!relEdges.canScrollRight}
+                    onClick={() => scrollRel(1)}
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 font-display font-semibold">{item.title}</p>
-                  <p className="mt-1 text-xs capitalize text-muted">{item.mediaType}{item.year && ' / ' + item.year}</p>
-                </div>
-                <ArrowRight size={16} className="text-accent" />
-              </Link>
-            ))}
+              )}
+            </div>
           </div>
-        </section>
-      )}
-      {safeLinks.length > 0 && (
-        <section aria-labelledby="links-heading" className="space-y-3">
-          <h2 id="links-heading" className="font-display text-xl font-semibold text-ink">
-            Official links
-          </h2>
-          <div className="flex flex-wrap gap-x-5">
-            {safeLinks.map((link) => (
-              <a
-                key={`${link.label}-${link.url}`}
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 min-h-11 py-2 text-sm text-accent hover:underline"
-              >
-                {link.label}
-                <ExternalLinkIcon className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-              </a>
-            ))}
+
+          <div className="relative min-w-0">
+            <div
+              ref={relRailRef}
+              tabIndex={0}
+              aria-label="Seasons and related titles"
+              {...relDragProps}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  scrollRel(1);
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  scrollRel(-1);
+                }
+              }}
+              className={`no-scrollbar flex gap-4 overflow-x-auto pb-2 pt-1 select-none focus:outline-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
+                relDragging ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+            >
+              {filteredRelated.map((rel) => {
+                const subMeta = [
+                  rel.year,
+                  rel.totalUnits ? `${rel.totalUnits} ${rel.unitLabel}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+
+                return (
+                  <Link
+                    key={rel.id}
+                    href={`/story/${rel.id}`}
+                    className="group w-[40%] max-w-[10.5rem] shrink-0 snap-start sm:w-[25%] md:w-[19%] lg:w-[15.5%]"
+                  >
+                    <div
+                      className={`aspect-[2/3] overflow-hidden rounded-xl bg-surface shadow-cozy transition-transform duration-200 ease-out ${
+                        relDragging ? '' : 'group-hover:-translate-y-0.5'
+                      }`}
+                    >
+                      <SafeCoverImage
+                        src={rel.coverImage}
+                        alt={rel.title}
+                        mediaType={rel.mediaType}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <p className="mt-2 text-[11px] font-medium text-accent">{rel.relationLabel}</p>
+                    <p className="mt-0.5 line-clamp-2 text-sm font-medium leading-snug text-ink transition-colors duration-150 group-hover:text-accent">
+                      {rel.title}
+                    </p>
+                    {subMeta && <p className="mt-0.5 text-[11px] text-muted">{subMeta}</p>}
+                  </Link>
+                );
+              })}
+            </div>
           </div>
         </section>
       )}
 
-
-      {!!recommendations.length && <Rail title="You might also like" items={recommendations} />}
+      {!!recommendations.length && (
+        <StoryRecommendations
+          title={getContextualRecommendationHeading(story)}
+          items={recommendations}
+        />
+      )}
     </div>
   );
 }
