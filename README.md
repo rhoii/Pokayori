@@ -1,56 +1,141 @@
 # Pokayori
 
-A personal Next.js app for discovering, tracking, watching, and reading **Movies, TV Series, Anime, Manga, and Manhwa** under one warm roof.
+> *A little warmth through stories.*
+
+Pokayori is a warm, editorial Next.js application for discovering, tracking, watching, and reading **Movies, TV Series, Anime, Manga, and Manhwa** under one roof.
+
+---
 
 ## Features
 
-- **Editorial Discovery**: Home showcase, **Top 10** charts (`Today` / `Week` / `Month` across formats), drag-to-scroll shelves, and mood-based curation.
-- **Unified Explore**: Live search and filtering across AniList (Anime, Manga, Manhwa) and TMDB (Movies, TV Series) with format, mood, status, and sort controls.
-- **Story Hub & Seasons**: Dedicated hub for each title with prequel/sequel navigation, collapsed side-story/special drawers, cross-media bridges (anime ↔ manga/manhwa), and personal shelf tracking.
-- **Custom Player & Reader**: HLS/video playback with quality, playback speed, customizable subtitles, **Skip Opening / Skip Outro** controls and timeline highlights, local media playback, and a chapter reader.
-- **Themes**: Switchable Dark, Sepia, and Light themes.
+### Editorial Discovery & Explore
+- **Curated Home & Charts**: Editorial hero showcase, **Top 10** charts (`Today` / `Week` / `Month`), mood collections (*Rainy Comfort*, *2 AM Thrillers*, *Slice-of-Life*, *Slow-Burn*, *Bittersweet*, *Adventure*), and smooth drag-to-scroll carousels (`useDragScroll`).
+- **Unified Explore (`/explore`)**: Live search and filtering across **AniList** (Anime, Manga, Manhwa) and **TMDB** (Movies, TV Series) with format, mood, release status, and sort controls.
+- **Quick Search (`/` or `Ctrl+K` / `Cmd+K`)**: Instant command-style search modal accessible from anywhere.
+
+### Story Details & Cross-Media Continuation
+- **Atmospheric Hero**: Theme-aware backdrop fades, portrait cover, synopsis with *Read more*, and context-aware primary actions (*Start reading*, *Continue chapter N*, *Start watching*, *Continue episode N*, *Resume movie*).
+- **Media-Specific Metadata & Official Links**: Structured description-list metadata tailored to Anime, Movies, TV Shows, Manga, and Manhwa, plus integrated official platform links (*Read officially* / *Watch officially*) and cast portrait strips.
+- **Cross-Media Continuation**: Bidirectional **From Screen to Page** and **From Page to Screen** cards powered by verified `CURATED_BRIDGES`, franchise siblings, and AniList `ADAPTATION`/`SOURCE` relationships.
+- **Seasons & Recommendations**: Draggable **Seasons & related titles** carousel with relationship filter, plus **More like [Title]** ranked by format, provider recommendations, genres, tags, moods, and creator.
+
+### Screening Room Video Player (Anime, Movies & TV)
+- **Native Anime HLS Player**: Powered by **ArtPlayer** and **HLS.js** with Sub/Dub switching, adaptive quality selection, customizable WebVTT subtitles, **Skip Intro / Outro** controls, Theater/Cinema modes, and local file playback.
+- **Movie & TV Player**: **Sadaharu (BingeBang)** themed to match Pokayori's Midnight Lamp, Warm Sepia, and Sunlit Paper accents via BingeAPI's official URL parameters, with `postMessage` progress synchronization and **TMDB** episode thumbnails/titles.
+
+### Portrait Manga & Manhwa Reading Room
+- **Reading Modes**: Centered portrait **Single page** (LTR/RTL), **Double page** spread, and continuous **Vertical scroll** for Manhwa/Webtoons.
+- **Centered Modals**: Accessible **Chapters** modal (search, `Newest`/`Oldest` sort, `Current` jump, independent pagination without interrupting the active chapter) and **Reading preferences** modal (layout, width slider, reading direction, surface swatches, image quality, auto-scroll, auto-hide controls, local files).
+- **Performance & Recovery**: Sliding-window preloading and `image.decode()`, bounded LRU image cache (`ReaderImageCache`), adaptive concurrency based on `navigator.connection`, 85% next-chapter manifest prefetching, 12-second per-image timeout, and bounded single-page retry/refresh.
+
+### Personal Shelf, Settings & Themes
+- **My Shelf (`/shelf`)**: Persistent reading/watching library (`localStorage` key `pokayori_shelf_v1`) with statuses, episode/chapter progress counters, ratings, notes, custom lists, undo, and JSON export/import.
+- **Three Warm Themes**: **Midnight Lamp** (deep espresso dark), **Warm Sepia** (amber reading dark), and **Sunlit Paper** (warm ivory light), switchable from the bottom dock or Settings modal.
+
+---
 
 ## Tech Stack
 
-- **Framework**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS
-- **Data & Persistence**: AniList GraphQL API, TMDB API, SQLite (`node:sqlite`), `localStorage` shelf state
-- **Testing & Tooling**: Vitest, Testing Library, ESLint
+- **Framework**: Next.js 15 (App Router), React 19, TypeScript 5.8, Tailwind CSS 3.4
+- **Video & Parsing**: ArtPlayer 5, HLS.js, Cheerio, `aniwatch`
+- **Metadata & Persistence**: AniList GraphQL API, TMDB API, ARM (`arm.haglund.dev`), AniZip (`api.ani.zip`), SQLite (`node:sqlite`), `localStorage`
+- **Testing & Tooling**: Vitest 3, Testing Library, ESLint 9, `tsx`
+
+---
+
+## Streaming & Reading Providers
+
+### Anime (Direct HLS-only, zero iframes)
+- **Yorozuya (`anime-hls`, priority `5`)**: Primary native HLS provider (AniKoto) with Sub/Dub, WebVTT subtitles, and skip-intro/outro timestamps.
+- **Shinpachi (`miruro-hls`, priority `15`)**: Secondary native HLS provider via Miruro API v2.0 (`MIRURO_API_URL`, defaults to `https://api.hiyori.tv`) with independent upstreams and strict Sub/Dub matching.
+- **Metadata Cross-Mapping**: Public **ARM** and **AniZip** cross-mapping for AniList/MAL/TMDB IDs, split-cour detection, and prequel episode offsets.
+- **Reliability**: Bounded failover (**10s** per-provider timeout, **30s** overall startup deadline), rolling EWMA latency tracking, provider cooldowns, and SSRF-hardened `/api/hls` proxying.
+
+### Movies & TV Series
+- **Sadaharu (`bingebang`, priority `5`)**: Default Movie/TV player via `bingeapi.st`, customized with Pokayori's theme colors and isolated from CinePro failures.
+- **Pokayori HLS (`cinepro`, priority `20`)**: Optional self-hosted OMSS HLS backend via `CINEPRO_API_URL`.
+
+### Manga & Manhwa
+- **Kagura (`mangakatana`)**: Default public English manga and manhwa chapter provider.
+- **Tsukuyo (`mangadex`)**: Secondary provider using the official MangaDex v5 API and At-Home CDN delivery reporting.
+- **Otose (`komga`)**: Optional self-hosted Komga server integration.
+- **Local / Direct**: Open local image files (`JPEG`, `PNG`, `WebP`, `AVIF`) or direct `https://` image URLs directly in the reader.
+
+---
+
+## Project Structure
+
+```text
+src/
+├── app/
+│   ├── api/                 # Chapters, HLS proxy, streaming, TMDB, local media routes
+│   ├── explore/             # Unified search & filter page
+│   ├── shelf/               # Personal library page
+│   └── story/[id]/          # Story Details + Watch / Reader hub
+├── components/
+│   ├── catalog/             # Discovery rails, Top 10, StoryCard, ExploreClient
+│   ├── layout/              # AppShell, ThemeProvider, QuickSearchModal, SettingsModal
+│   ├── player/              # StoryPlayer, ArtPlayer wrapper, ServerSelector
+│   ├── reader/              # ChapterReader, OnlineChapters, ReaderModal, ReaderSettingsDrawer
+│   └── story/               # StoryHubClient, CrossMediaContinuation, StoryRecommendations
+├── data/                    # Curated catalog & verified cross-media bridges
+└── lib/
+    ├── api/                 # AniList, TMDB, ARM, AniZip clients
+    ├── catalog/             # Catalog lookup, cover enricher, recommendation ranker
+    ├── hooks/               # useDragScroll, useScrollEdges
+    ├── manga/               # Reader provider registry, matcher, imageCache, imageQueue
+    ├── media/               # Embed/player URL builders, playerPrefs, watch progress
+    ├── store/               # shelfStore, personalization
+    └── streaming/           # Provider manager, health monitor, anime/movie/TV adapters
+```
+
+---
 
 ## Getting Started
 
+### Prerequisites
+- **Node.js `>=22.5.0`** (required for built-in `node:sqlite`)
+
+### Setup
 1. Install dependencies:
    ```bash
    npm install
    ```
-2. *(Optional)* Create `.env.local` in the project root to enable live TMDB Movies & TV Series search:
+2. Copy `.env.example` to `.env.local` and configure any optional keys:
    ```env
-   TMDB_API_KEY=your_tmdb_api_key
+   # Required for live Movies & TV Series metadata from TMDB
+   TMDB_API_KEY=your_tmdb_api_key_here
    ```
+   See [.env.example](.env.example) for all server-side provider toggles (`BINGEBANG_ENABLED`, `ANIME_HLS_ENABLED`, `MIRURO_HLS_ENABLED`, `CINEPRO_ENABLED`), timeout tuning, and proxy allowlists. Never commit `.env.local`.
 3. Start the development server:
    ```bash
    npm run dev
    ```
-   Open [http://localhost:3000](http://localhost:3000) in your browser.
+   Open [http://localhost:3000](http://localhost:3000).
 
-## Streaming Providers & Reliability
+---
 
-Pokayori uses separate, independently configurable streaming registries with bounded failover (**10s** per-provider timeout, **30s** overall startup deadline), rolling EWMA latency monitoring, provider cooldowns, and hardened `/api/hls` proxying (SSRF protection, byte-range forwarding, and `text/vtt` subtitle normalization):
+## Keyboard Shortcuts
 
-- **Anime (Direct HLS-only, zero iframes)**:
-  - **Yorozuya (AniKoto — `anime-hls`, priority `5`)**: Primary native HLS provider with Sub/Dub audio, WebVTT subtitles, and skip-intro/outro ranges.
-  - **Miruro (`miruro-hls`, priority `15`)**: Secondary native HLS provider via Miruro API v2.0 (`MIRURO_API_URL`, defaults to `https://api.hiyori.tv`), prioritizing independent non-AniKoto upstreams (`hop` / `sun`) with WebVTT subtitles and strict Sub/Dub matching.
-  - **Metadata Cross-Mapping**: Public **ARM** (`arm.haglund.dev`) and **AniZip** (`api.ani.zip`) cross-mapping for AniList/MAL/TMDB IDs, split-cour detection, and prequel episode offsets.
-- **Movies & TV Series**:
-  - **Sadaharu (BingeBang — `bingebang`, priority `5`)**: Default Movie/TV player, isolated from CinePro failures.
-  - **Pokayori HLS (CinePro Core — `cinepro`, priority `20`)**: Optional self-hosted OMSS HLS backend configured via `CINEPRO_API_URL`.
+- `/` or `Ctrl+K` / `Cmd+K` — Open Quick Search
+- `ArrowLeft` / `ArrowRight` — Previous / next page in Single & Double page reader modes (respects LTR/RTL)
+- `Escape` — Close active modal or exit Immersive reading mode
 
-See [.env.example](.env.example) for all server-side provider toggles and timeout settings. Never commit `.env.local` or API keys.
+---
 
 ## Scripts
 
-- `npm run dev` — Start development server
+- `npm run dev` — Start Next.js development server
 - `npm run build` — Build for production
 - `npm run start` — Start production server
 - `npm run typecheck` — Run TypeScript type checking (`tsc --noEmit`)
 - `npm run lint` — Run ESLint
-- `npm test` — Run Vitest test suite
+- `npm test` — Run Vitest test suite (`vitest run`)
+- `npm run test:watch` — Run Vitest in watch mode
+
+---
+
+## License & DMCA
+
+- **License**: Licensed under the [MIT License](LICENSE).
+- **Copyright / DMCA**: Pokayori does not host or distribute media files. See [DMCA.md](DMCA.md) for our content disclaimer and takedown notice procedure.
