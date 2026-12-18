@@ -72,10 +72,10 @@ Pokayori uses separate, modular registries for video and reading sources, with b
 
 ### Video Providers
 - **Anime (Direct HLS-only, zero iframes)**: Pluggable primary and secondary native HLS adapters supporting Sub/Dub audio, WebVTT subtitles, skip-intro/outro timestamps, and **ARM** / **AniZip** metadata cross-mapping for split-cour detection and prequel episode offsets (**10s** per-provider timeout, **30s** overall startup deadline).
-- **Movies & TV Series**: Configurable default embed adapter and optional self-hosted **CinePro Core (OMSS)** HLS backend (`CINEPRO_API_URL`), with automatic health-based isolation.
+- **Movies & TV Series**: Configurable default embed adapter and optional self-hosted HLS backend, with automatic health-based isolation.
 
 ### Reading Providers
-- **Modular Chapter Registry**: Supports configurable public chapter adapters, **MangaDex** (with At-Home delivery reporting), self-hosted **Komga** libraries, and local `JPEG`/`PNG`/`WebP`/`AVIF` files or direct `https://` image URLs.
+- **Modular Chapter Registry**: Supports configurable public chapter APIs/adapters, self-hosted **Komga** libraries, and local `JPEG`/`PNG`/`WebP`/`AVIF` files or direct `https://` image URLs.
 
 ---
 
