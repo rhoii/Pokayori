@@ -44,7 +44,7 @@ Centered portrait volume layout with searchable chapter modal, reading preferenc
 
 ### Screening Room Video Player (Anime, Movies & TV)
 - **Native Anime HLS Player**: Powered by **ArtPlayer** and **HLS.js** with Sub/Dub switching, adaptive quality selection, customizable WebVTT subtitles, **Skip Intro / Outro** controls, Theater/Cinema modes, and local file playback.
-- **Movie & TV Player**: **Sadaharu (BingeBang)** themed to match Pokayori's Midnight Lamp, Warm Sepia, and Sunlit Paper accents via BingeAPI's official URL parameters, with `postMessage` progress synchronization and **TMDB** episode thumbnails/titles.
+- **Movie & TV Player**: Configurable embed & self-hosted HLS player adapters themed to match Pokayori's Midnight Lamp, Warm Sepia, and Sunlit Paper accents, with `postMessage` progress synchronization and **TMDB** episode thumbnails/titles.
 
 ### Portrait Manga & Manhwa Reading Room
 - **Reading Modes**: Centered portrait **Single page** (LTR/RTL), **Double page** spread, and continuous **Vertical scroll** for Manhwa/Webtoons.
@@ -60,29 +60,22 @@ Centered portrait volume layout with searchable chapter modal, reading preferenc
 ## Tech Stack
 
 - **Framework**: Next.js 15 (App Router), React 19, TypeScript 5.8, Tailwind CSS 3.4
-- **Video & Parsing**: ArtPlayer 5, HLS.js, Cheerio, `aniwatch`
+- **Video & Parsing**: ArtPlayer 5, HLS.js, Cheerio
 - **Metadata & Persistence**: AniList GraphQL API, TMDB API, ARM (`arm.haglund.dev`), AniZip (`api.ani.zip`), SQLite (`node:sqlite`), `localStorage`
 - **Testing & Tooling**: Vitest 3, Testing Library, ESLint 9, `tsx`
 
 ---
 
-## Streaming & Reading Providers
+## Provider Architecture
 
-### Anime (Direct HLS-only, zero iframes)
-- **Yorozuya (`anime-hls`, priority `5`)**: Primary native HLS provider (AniKoto) with Sub/Dub, WebVTT subtitles, and skip-intro/outro timestamps.
-- **Shinpachi (`miruro-hls`, priority `15`)**: Secondary native HLS provider via Miruro API v2.0 (`MIRURO_API_URL`, defaults to `https://api.hiyori.tv`) with independent upstreams and strict Sub/Dub matching.
-- **Metadata Cross-Mapping**: Public **ARM** and **AniZip** cross-mapping for AniList/MAL/TMDB IDs, split-cour detection, and prequel episode offsets.
-- **Reliability**: Bounded failover (**10s** per-provider timeout, **30s** overall startup deadline), rolling EWMA latency tracking, provider cooldowns, and SSRF-hardened `/api/hls` proxying.
+Pokayori uses separate, modular registries for video and reading sources, with bounded failover, rolling EWMA latency tracking, provider cooldowns, and SSRF-hardened proxying:
 
-### Movies & TV Series
-- **Sadaharu (`bingebang`, priority `5`)**: Default Movie/TV player via `bingeapi.st`, customized with Pokayori's theme colors and isolated from CinePro failures.
-- **Pokayori HLS (`cinepro`, priority `20`)**: Optional self-hosted OMSS HLS backend via `CINEPRO_API_URL`.
+### Video Providers
+- **Anime (Direct HLS-only, zero iframes)**: Pluggable primary and secondary native HLS adapters supporting Sub/Dub audio, WebVTT subtitles, skip-intro/outro timestamps, and **ARM** / **AniZip** metadata cross-mapping for split-cour detection and prequel episode offsets (**10s** per-provider timeout, **30s** overall startup deadline).
+- **Movies & TV Series**: Configurable default embed adapter and optional self-hosted **CinePro Core (OMSS)** HLS backend (`CINEPRO_API_URL`), with automatic health-based isolation.
 
-### Manga & Manhwa
-- **Kagura (`mangakatana`)**: Default public English manga and manhwa chapter provider.
-- **Tsukuyo (`mangadex`)**: Secondary provider using the official MangaDex v5 API and At-Home CDN delivery reporting.
-- **Otose (`komga`)**: Optional self-hosted Komga server integration.
-- **Local / Direct**: Open local image files (`JPEG`, `PNG`, `WebP`, `AVIF`) or direct `https://` image URLs directly in the reader.
+### Reading Providers
+- **Modular Chapter Registry**: Supports configurable public chapter adapters, **MangaDex** (with At-Home delivery reporting), self-hosted **Komga** libraries, and local `JPEG`/`PNG`/`WebP`/`AVIF` files or direct `https://` image URLs.
 
 ---
 
@@ -129,7 +122,7 @@ src/
    # Required for live Movies & TV Series metadata from TMDB
    TMDB_API_KEY=your_tmdb_api_key_here
    ```
-   See [.env.example](.env.example) for all server-side provider toggles (`BINGEBANG_ENABLED`, `ANIME_HLS_ENABLED`, `MIRURO_HLS_ENABLED`, `CINEPRO_ENABLED`), timeout tuning, and proxy allowlists. Never commit `.env.local`.
+   See [.env.example](.env.example) for server-side provider toggles, timeout tuning, and proxy allowlists. Never commit `.env.local`.
 3. Start the development server:
    ```bash
    npm run dev
