@@ -37,7 +37,8 @@ export function getStreamingConfig(): StreamingConfig {
     failureThreshold: readPositiveInt(process.env.STREAMING_FAILURE_THRESHOLD, 3, 1, 10),
     rateLimitPerMinute: readPositiveInt(process.env.STREAMING_RATE_LIMIT_PER_MIN, 60, 10, 600),
     bingebangEnabled: readBoolean(process.env.BINGEBANG_ENABLED, true),
-    cineproEnabled: readBoolean(process.env.CINEPRO_ENABLED, true),
+    // CinePro Core upstream scrapers currently return 0 live sources; opt-in via CINEPRO_ENABLED=true when recovered
+    cineproEnabled: readBoolean(process.env.CINEPRO_ENABLED, false),
     animeHlsEnabled: readBoolean(process.env.ANIME_HLS_ENABLED, true),
     miruroHlsEnabled: readBoolean(process.env.MIRURO_HLS_ENABLED, true),
   };

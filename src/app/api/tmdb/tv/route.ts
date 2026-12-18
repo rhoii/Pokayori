@@ -81,7 +81,7 @@ export async function GET(req: Request) {
       number: ep.episode_number,
       name: ep.name || `Episode ${ep.episode_number}`,
       runtime: typeof ep.runtime === 'number' && ep.runtime > 0 ? ep.runtime : null,
-      still: ep.still_path ? `https://image.tmdb.org/t/p/w300${ep.still_path}` : null,
+      still: ep.still_path ? `https://image.tmdb.org/t/p/w500${ep.still_path}` : null,
       airDate: ep.air_date || null,
     }));
 

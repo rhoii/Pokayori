@@ -81,6 +81,13 @@ export const cineproProvider: StreamingProvider = {
   },
 
   async checkHealth(): Promise<ProviderHealth> {
+    if (!this.enabled) {
+      return {
+        status: 'unavailable',
+        checkedAt: Date.now(),
+        reason: 'Temporarily unavailable (upstream scrapers returned 0 sources; set CINEPRO_ENABLED=true to re-enable)',
+      };
+    }
     const started = Date.now();
     if (!getCineProBaseUrl()) {
       return {

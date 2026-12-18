@@ -124,10 +124,10 @@ export function CineProPlayer({
           if (requestIdRef.current !== reqId) return;
           if (onSwitchServerRef.current) {
             onSwitchServerRef.current();
-          } else {
-            setState('failed');
           }
-        }, 900);
+          // Guarantee we never remain stuck in 'switching-provider' if parent does not unmount
+          setState('failed');
+        }, 350);
       } else {
         setState('failed');
       }

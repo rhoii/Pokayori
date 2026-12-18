@@ -247,6 +247,45 @@ input[type='search']::-webkit-search-results-decoration {
   }
 }
 
+@keyframes pk-bookmark-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes pk-lantern-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+.animate-pk-bookmark-sweep {
+  animation: pk-bookmark-sweep 1.8s var(--ease-in-out) infinite;
+}
+
+.animate-pk-lantern {
+  animation: pk-lantern-breathe 2.6s var(--ease-in-out) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pk-bookmark-sweep,
+  .animate-pk-lantern {
+    animation: none;
+  }
+}
+
 .animate-pk-hero-progress {
   transform-origin: left center;
   animation: pk-hero-progress 8s linear forwards;

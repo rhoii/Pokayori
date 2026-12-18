@@ -1,6 +1,6 @@
 import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {fireEvent,render,screen} from '@testing-library/react';
+import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {CURATED_STORIES} from '@/data/curatedCatalog';
 import {StoryPlayer} from './StoryPlayer';
 import {ChapterReader} from '../reader/ChapterReader';
@@ -35,7 +35,6 @@ it('opens the selected online chapter and remembers its ID',async()=>{
   vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json({list:[{id:'abc',label:'Ch. 1'}]}))
     .mockResolvedValueOnce(Response.json({pages:['https://example.org/1.jpg']})));
   render(<ChapterReader storyId="book" title="Book"/>);
-  fireEvent.click(await screen.findByText('Read chapter'));
   expect(await screen.findByAltText('Page 1')).toHaveAttribute('src','https://example.org/1.jpg');
   expect(localStorage.getItem('pokayori:chapter:book')).toBe('abc');
 });
@@ -148,43 +147,92 @@ it('plays a Sadaharu response without an external page and filters episodes in l
   await screen.findByText('Sadaharu',{selector:'strong'});
 });
 
-it('defaults to Sadaharu for TV and switches to Pokayori HLS (CinePro) cleanly',async()=>{
-  const fetchMock = vi.fn().mockResolvedValue(
-    Response.json({ sources: [], subtitles: [], backendConfigured: true, error: 'No sources' }, { status: 404 })
-  );
+it('defaults to Sadaharu for TV, loads TMDB episode metadata, and preserves iframe on Dim lights/Cinema',async()=>{
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.includes('/api/tmdb/tv')) {
+      return Response.json({
+        seasons: [
+          { number: 1, name: 'Season 1', episodeCount: 7 },
+          { number: 2, name: 'Season 2', episodeCount: 13 },
+        ],
+        episodes: [
+          { number: 1, name: 'Pilot', runtime: 58, still: 'https://image.tmdb.org/t/p/w500/ep1.jpg', airDate: '2008-01-20' },
+          { number: 2, name: "Cat's in the Bag...", runtime: 48, still: 'https://image.tmdb.org/t/p/w500/ep2.jpg', airDate: '2008-01-27' },
+        ],
+      });
+    }
+    return Response.json({ ok: true, providers: [] });
+  });
   vi.stubGlobal('fetch', fetchMock);
   const story={...CURATED_STORIES[0],id:'tmdb-tv-1396',mediaType:'tv' as const,title:'Breaking Bad',malId:null,totalUnits:62,genres:['Drama']};
   render(<StoryPlayer story={story}/>);
-  expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0');
-  fireEvent.click(screen.getByRole('button',{name:/Player: .*Change/}));
-  fireEvent.click(screen.getByRole('button',{name:/Pokayori HLS \(CinePro\)/}));
-  expect(fetchMock).toHaveBeenCalledWith(
-    '/api/cinepro?type=tv&id=1396&season=1&episode=1',
-    expect.objectContaining({ cache: 'no-store' })
-  );
-  fireEvent.click(screen.getByRole('button',{name:'Next'}));
-  expect(screen.getByText(/Season 1 · Episode 2/)).toBeTruthy();
-  expect(await screen.findByText(/Switching streaming server/i)).toBeTruthy();
+  const initialFrame = screen.getByTitle(story.title) as HTMLIFrameElement;
+  expect(initialFrame.src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0');
+  // Real TMDB episode title & runtime appear in the current episode bar
+  expect(await screen.findByRole('heading', { name: 'Pilot' })).toBeTruthy();
+  expect(screen.getByText(/Season 1 · Episode 01 · 58 min/)).toBeTruthy();
+  // Toggling Dim lights and Cinema mode must NOT remount the iframe
+  fireEvent.click(screen.getByRole('button',{name:/Dim lights/i}));
+  expect(screen.getByTitle(story.title)).toBe(initialFrame);
+  fireEvent.click(screen.getByRole('button',{name:/Cinema/i}));
+  expect(screen.getByTitle(story.title)).toBe(initialFrame);
+  // Next episode updates current episode title and iframe URL
+  fireEvent.click(screen.getByRole('button',{name:/Next episode/i}));
+  expect(await screen.findByRole('heading', { name: "Cat's in the Bag..." })).toBeTruthy();
+  expect(screen.getByText(/Season 1 · Episode 02 · 48 min/)).toBeTruthy();
+  expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/2?autoplay=0');
+});
+
+it('renders a quiet Movie screening room without episode controls and preserves iframe on Dim lights/Cinema',()=>{
+  const story={
+    ...CURATED_STORIES[0],
+    id:'tmdb-movie-157336',
+    mediaType:'movie' as const,
+    title:'Interstellar',
+    malId:null,
+    totalUnits:169,
+    unitLabel:'min' as const,
+    genres:['Sci-Fi','Drama'],
+  };
+  render(<StoryPlayer story={story}/>);
+  const frame = screen.getByTitle('Interstellar') as HTMLIFrameElement;
+  expect(frame.src).toBe('https://bingeapi.st/embed/movie/157336?autoplay=0');
+  expect(screen.queryByRole('button',{name:/Next episode/i})).toBeNull();
+  expect(screen.queryByLabelText('Season')).toBeNull();
+  expect(screen.queryByRole('switch',{name:/Auto next/i})).toBeNull();
+  // Toggling Dim lights & Cinema keeps the same iframe instance
+  fireEvent.click(screen.getByRole('button',{name:/Dim lights/i}));
+  expect(screen.getByTitle('Interstellar')).toBe(frame);
+  fireEvent.click(screen.getByRole('button',{name:/Cinema/i}));
+  expect(screen.getByTitle('Interstellar')).toBe(frame);
 });
 
 
 it('opens the visible chapter after filtering and supports immersive reading', async () => {
   const list = Array.from({ length: 12 }, (_, n) => ({ id: String(n), label: 'Chapter ' + (n + 1) }));
-  const request = vi.fn().mockResolvedValueOnce(Response.json({ list }))
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ list }))
+    .mockResolvedValueOnce(Response.json({ pages: ['https://example.org/first'] }))
     .mockResolvedValueOnce(Response.json({ pages: ['https://example.org/a', 'https://example.org/b'] }));
   vi.stubGlobal('fetch', request);
   render(<ChapterReader title="Book" storyId="filter-test" />);
-  fireEvent.click(await screen.findByText('Find chapter'));
+  // Auto-loads Chapter 1 on open
+  await screen.findByAltText('Page 1');
+  // Open searchable chapter drawer and filter for Chapter 12
+  fireEvent.click(screen.getByLabelText('Select chapter'));
   const search = screen.getByLabelText('Filter chapters');
   fireEvent.change(search, { target: { value: 'unavailable' } });
-  expect(screen.queryByText('Read chapter')).toBeNull();
+  expect(screen.getByText(/No chapters match/i)).toBeTruthy();
   fireEvent.change(search, { target: { value: '12' } });
-  fireEvent.click(screen.getByText('Read chapter'));
-  await screen.findByAltText('Page 1');
-  expect(request.mock.calls[1][0]).toBe('/api/chapters?chapter=11');
+  fireEvent.click(screen.getByRole('button', { name: 'Chapter 12' }));
+  expect(request.mock.calls[2][0]).toBe('/api/chapters?chapter=11');
+  await waitFor(() => {
+    expect(screen.getByAltText('Page 1')).toHaveAttribute('src', 'https://example.org/a');
+  });
   expect(screen.getByLabelText('Previous page')).toBeDisabled();
   fireEvent.click(screen.getByLabelText('Reading settings'));
-  expect(screen.getByLabelText('Page width')).toBeInTheDocument();
+  expect(screen.getByRole('group', { name: 'Page width' })).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Close reading settings'));
   fireEvent.click(screen.getByLabelText('Immersive'));
   expect(document.body.style.overflow).toBe('hidden');
   fireEvent.keyDown(document, { key: 'Escape' });

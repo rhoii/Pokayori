@@ -119,12 +119,12 @@ export class ProviderManager {
 }
 
 const g = globalThis as typeof globalThis & {
-  __pokayoriProviderManagerV4?: ProviderManager;
+  __pokayoriProviderManagerV5?: ProviderManager;
 };
 
 export function getProviderManager(): ProviderManager {
-  if (!g.__pokayoriProviderManagerV4) {
-    g.__pokayoriProviderManagerV4 = new ProviderManager();
+  if (!g.__pokayoriProviderManagerV5) {
+    g.__pokayoriProviderManagerV5 = new ProviderManager();
   }
-  return g.__pokayoriProviderManagerV4;
+  return g.__pokayoriProviderManagerV5;
 }

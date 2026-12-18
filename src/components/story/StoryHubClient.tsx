@@ -159,35 +159,77 @@ export function StoryHubClient({
     const chainPrequels = related.filter((r) => r.relationType === 'PREQUEL' || r.relationType === 'PARENT');
     const chainSequels = related.filter((r) => r.relationType === 'SEQUEL');
     const showTopChain = story.mediaType !== 'anime' && (chainPrequels.length > 0 || chainSequels.length > 0);
-    const screeningMeta = [
-      story.mediaType === 'tv' ? 'Series' : story.mediaType.charAt(0).toUpperCase() + story.mediaType.slice(1),
-      story.year ? String(story.year) : null,
-      story.totalUnits ? formatUnitText(story.totalUnits, story.unitLabel) : null,
-    ].filter(Boolean).join(' · ');
+    const runtimeText =
+      story.mediaType === 'movie' && (story.runtimeMinutes || story.totalUnits)
+        ? (() => {
+            const mins = story.runtimeMinutes ?? story.totalUnits ?? 0;
+            if (mins >= 60) {
+              const h = Math.floor(mins / 60);
+              const m = mins % 60;
+              return m > 0 ? `${h}h ${m}m` : `${h}h`;
+            }
+            return `${mins} min`;
+          })()
+        : null;
+    const screeningMeta =
+      story.mediaType === 'movie'
+        ? [
+            story.year ? String(story.year) : null,
+            (story.genres ?? []).slice(0, 3).join(', ') || null,
+            runtimeText,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : [
+            story.mediaType === 'tv' ? 'Series' : story.mediaType.charAt(0).toUpperCase() + story.mediaType.slice(1),
+            story.year ? String(story.year) : null,
+            story.mediaType === 'tv' && (story.genres ?? []).length > 0
+              ? story.genres.slice(0, 2).join(', ')
+              : story.totalUnits
+                ? formatUnitText(story.totalUnits, story.unitLabel)
+                : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
 
     return (
       <section aria-label={isWatchable ? 'Cozy Theater Player' : 'Chapter reader'} className="mx-auto max-w-[82rem] min-w-0 space-y-5">
-        <header className="flex min-w-0 flex-col gap-2 border-b border-border pb-3.5 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-3 text-xs text-muted">
+        <header className="flex min-w-0 items-center justify-between gap-4 border-b border-border pb-3.5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {!isWatchable && story.coverImage && (
               <Link
                 href={detailsUrl}
-                aria-label="Back to details"
-                className="inline-flex min-h-8 w-fit shrink-0 items-center gap-1.5 font-medium text-muted transition-colors duration-150 hover:text-accent"
+                className="aspect-[2/3] w-9 shrink-0 overflow-hidden rounded bg-surface"
               >
-                <ArrowLeft size={14} aria-hidden="true" />
-                <span>Details</span>
+                <SafeCoverImage
+                  src={story.coverImage}
+                  alt={story.title}
+                  mediaType={story.mediaType}
+                  className="h-full w-full object-cover"
+                />
               </Link>
-              {screeningMeta && (
-                <>
-                  <span aria-hidden="true" className="text-border">/</span>
-                  <span className="truncate">{screeningMeta}</span>
-                </>
-              )}
+            )}
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-3 text-xs text-muted">
+                <Link
+                  href={detailsUrl}
+                  aria-label="Back to details"
+                  className="inline-flex min-h-8 w-fit shrink-0 items-center gap-1.5 font-medium text-muted transition-colors duration-150 hover:text-accent"
+                >
+                  <ArrowLeft size={14} aria-hidden="true" />
+                  <span>Details</span>
+                </Link>
+                {screeningMeta && (
+                  <>
+                    <span aria-hidden="true" className="text-border">/</span>
+                    <span className="truncate">{screeningMeta}</span>
+                  </>
+                )}
+              </div>
+              <h1 className="line-clamp-2 min-w-0 break-words font-display text-xl font-semibold leading-snug tracking-tight text-ink sm:text-[1.65rem]">
+                {story.title}
+              </h1>
             </div>
-            <h1 className="line-clamp-2 min-w-0 break-words font-display text-xl font-semibold leading-snug tracking-tight text-ink sm:text-[1.65rem]">
-              {story.title}
-            </h1>
           </div>
         </header>
         {showTopChain && (
@@ -260,14 +302,15 @@ export function StoryHubClient({
                         {[
                           story.year ? String(story.year) : null,
                           ...(story.genres ?? []).slice(0, 3),
-                          story.totalUnits ? formatUnitText(story.totalUnits, story.unitLabel) : null,
+                          runtimeText ?? (story.totalUnits ? formatUnitText(story.totalUnits, story.unitLabel) : null),
+                          story.mediaType === 'movie' && story.director ? `Directed by ${story.director}` : null,
                         ]
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
                     </div>
                     {story.synopsis && (
-                      <div className="space-y-1">
+                      <div className="max-w-[65ch] space-y-1">
                         <p className={`text-sm leading-relaxed text-muted ${expandedSynopsis ? '' : 'line-clamp-3'}`}>
                           {story.synopsis}
                         </p>
@@ -286,7 +329,7 @@ export function StoryHubClient({
                       href={detailsUrl}
                       className="inline-block pt-0.5 text-xs font-medium text-accent transition-colors hover:text-ink"
                     >
-                      View series details
+                      {story.mediaType === 'movie' ? 'View movie details' : 'View series details'}
                     </Link>
                   </div>
                 </div>
@@ -329,9 +372,28 @@ export function StoryHubClient({
             </div>
           </>
         ) : (
-          <ChapterReader title={story.title}
+          <ChapterReader
+            title={story.title}
             alternative={story.alternativeTitles?.[0] || story.nativeTitle || undefined}
-            key={story.id} storyId={story.id} />
+            alternativeTitles={[
+              ...(story.alternativeTitles ?? []),
+              ...(story.nativeTitle ? [story.nativeTitle] : []),
+            ]}
+            mediaType={story.mediaType === 'manhwa' ? 'manhwa' : 'manga'}
+            originalLanguage={story.originalLanguage}
+            year={story.year}
+            author={story.author}
+            anilistId={
+              /^anilist-(?:manga|manhwa)-(\d+)$/.test(story.id)
+                ? Number(story.id.match(/(\d+)$/)?.[1])
+                : undefined
+            }
+            malId={story.malId ?? undefined}
+            externalLinks={story.externalLinks}
+            detailsUrl={detailsUrl}
+            key={story.id}
+            storyId={story.id}
+          />
         )}
       </section>
     );
