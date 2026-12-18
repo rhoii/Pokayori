@@ -4,6 +4,29 @@
 
 Pokayori is a warm, editorial Next.js application for discovering, tracking, watching, and reading **Movies, TV Series, Anime, Manga, and Manhwa** under one roof.
 
+![Pokayori Home](docs/screenshots/home.png)
+
+---
+
+## Visual Tour
+
+### Unified Explore
+Search and filter across AniList and TMDB by format, mood, status, and popularity.
+
+![Pokayori Explore](docs/screenshots/explore.png)
+
+### Story Details & Cross-Media Continuation
+Atmospheric hero, media-specific metadata, official links, **From Screen to Page** / **From Page to Screen**, and draggable **Seasons & related titles**.
+
+![Story Details](docs/screenshots/story-details.png)
+
+![Cross-Media Continuation and Related Titles](docs/screenshots/cross-media.png)
+
+### Portrait Manga & Manhwa Reading Room
+Centered portrait volume layout with searchable chapter modal, reading preferences, and sliding-window preloading.
+
+![Portrait Reader](docs/screenshots/reader.png)
+
 ---
 
 ## Features
