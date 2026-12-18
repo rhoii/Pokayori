@@ -55,6 +55,7 @@ interface ArtPatch {
 }
 
 const ENRICH_TTL_MS = 30 * 60 * 1000;
+const PARTIAL_ENRICH_TTL_MS = 60 * 1000;
 const gEnrich = globalThis as typeof globalThis & {
   __pokayoriEnrichedCatalog?: StoryItem[] | null;
   __pokayoriEnrichedExpiresAt?: number;
@@ -109,19 +110,25 @@ export async function fetchAniListArt(ids = Object.values(ANILIST_ID_MAP)): Prom
 
 async function fetchTmdbArt(): Promise<Map<number, ArtPatch>> {
   const result = new Map<number, ArtPatch>();
-  const apiKey = process.env.TMDB_API_KEY;
-  if (!apiKey) return result;
+  const token = process.env.TMDB_ACCESS_TOKEN?.trim() || process.env.TMDB_API_KEY?.trim();
+  if (!token) return result;
 
+  const isBearer = token.startsWith('eyJ') || Boolean(process.env.TMDB_ACCESS_TOKEN?.trim());
   const entries = Object.values(TMDB_ID_MAP);
   await Promise.all(
     entries.map(async (tmdbId) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4500);
       try {
-        const res = await fetch(
-          `https://api.themoviedb.org/3/movie/${tmdbId}?api_key=${encodeURIComponent(apiKey)}`,
-          { signal: controller.signal }
-        );
+        const url = isBearer
+          ? `https://api.themoviedb.org/3/movie/${tmdbId}`
+          : `https://api.themoviedb.org/3/movie/${tmdbId}?api_key=${encodeURIComponent(token)}`;
+        const res = await fetch(url, {
+          headers: isBearer
+            ? { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+            : { Accept: 'application/json' },
+          signal: controller.signal,
+        });
         if (!res.ok) return;
         const json = (await res.json()) as {
           poster_path?: string | null;
@@ -178,9 +185,16 @@ export async function getEnrichedCuratedStories(): Promise<StoryItem[]> {
       };
     });
 
-    if (aniListArt.size > 0 || tmdbArt.size > 0) {
+    const hasTmdbCreds = Boolean(
+      process.env.TMDB_ACCESS_TOKEN?.trim() || process.env.TMDB_API_KEY?.trim()
+    );
+    const tmdbHealthy = !hasTmdbCreds || tmdbArt.size > 0;
+    const aniHealthy = aniListArt.size > 0;
+
+    if (aniHealthy || tmdbArt.size > 0) {
       gEnrich.__pokayoriEnrichedCatalog = enriched;
-      gEnrich.__pokayoriEnrichedExpiresAt = Date.now() + ENRICH_TTL_MS;
+      gEnrich.__pokayoriEnrichedExpiresAt =
+        Date.now() + (aniHealthy && tmdbHealthy ? ENRICH_TTL_MS : PARTIAL_ENRICH_TTL_MS);
     }
 
     return enriched;
