@@ -44,9 +44,6 @@ export const metadata: Metadata = {
     description:
       'Discover, watch, read, and track Movies, TV Series, Anime, Manga, and Manhwa under one warm roof.',
   },
-  icons: {
-    icon: '/icon.svg',
-  },
 };
 
 const THEME_INIT_SCRIPT = `
