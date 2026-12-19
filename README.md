@@ -1,157 +1,83 @@
 # Pokayori
 
-> *A little warmth through stories.*
-
-Pokayori is a warm, editorial Next.js application for discovering, tracking, watching, and reading **Movies, TV Series, Anime, Manga, and Manhwa** under one roof.
-
-![Pokayori Home](docs/screenshots/home.png)
-
----
-
-## Visual Tour
-
-### Unified Explore
-Search and filter across AniList and TMDB by format, mood, status, and popularity.
-
-![Pokayori Explore](docs/screenshots/explore.png)
-
-### Story Details & Cross-Media Continuation
-Atmospheric hero, media-specific metadata, official links, **From Screen to Page** / **From Page to Screen**, and draggable **Seasons & related titles**.
-
-![Story Details](docs/screenshots/story-details.png)
-
-![Cross-Media Continuation and Related Titles](docs/screenshots/cross-media.png)
-
-### Portrait Manga & Manhwa Reading Room
-Centered portrait volume layout with searchable chapter modal, reading preferences, and sliding-window preloading.
-
-![Portrait Reader](docs/screenshots/reader.png)
-
----
+Pokayori is a local-first story discovery, watching, reading, and tracking app. Its Midnight Bookshop interface brings movies, TV, anime, donghua, manga, and manhwa into one library.
 
 ## Features
 
-### Editorial Discovery & Explore
-- **Curated Home & Charts**: Editorial hero showcase, **Top 10** charts (`Today` / `Week` / `Month`), mood collections (*Rainy Comfort*, *2 AM Thrillers*, *Slice-of-Life*, *Slow-Burn*, *Bittersweet*, *Adventure*), and smooth drag-to-scroll carousels (`useDragScroll`).
-- **Unified Explore (`/explore`)**: Live search and filtering across **AniList** (Anime, Manga, Manhwa) and **TMDB** (Movies, TV Series) with format, mood, release status, and sort controls.
-- **Quick Search (`/` or `Ctrl+K` / `Cmd+K`)**: Instant command-style search modal accessible from anywhere.
+- **Home and Explore** offer curated collections, search, and format filters using catalog metadata from AniList and TMDB.
+- **Story Details** brings together artwork, synopsis, metadata, related titles, recommendations, and verified cross-media links where available.
+- **Watch** supports episode navigation, season selection, playback preferences, progress, subtitles and quality options when supplied by the source. The episode list can sit beside or below the player.
+- **Reading Room** supports paginated and vertical reading, chapter search, source selection, reading preferences, and saved position. Availability depends on the configured source.
+- **My Shelf** stores stories, statuses, favorites, ratings and progress in the browser. The wooden bookcase groups stories by format. Select a book for a compact preview with resume and shelf actions. Continue cards link back to unfinished stories.
+- **Themes** include Midnight Lamp, Warm Sepia, and Sunlit Paper. Preferences are saved locally.
 
-### Story Details & Cross-Media Continuation
-- **Atmospheric Hero**: Theme-aware backdrop fades, portrait cover, synopsis with *Read more*, and context-aware primary actions (*Start reading*, *Continue chapter N*, *Start watching*, *Continue episode N*, *Resume movie*).
-- **Media-Specific Metadata & Official Links**: Structured description-list metadata tailored to Anime, Movies, TV Shows, Manga, and Manhwa, plus integrated official platform links (*Read officially* / *Watch officially*) and cast portrait strips.
-- **Cross-Media Continuation**: Bidirectional **From Screen to Page** and **From Page to Screen** cards powered by verified `CURATED_BRIDGES`, franchise siblings, and AniList `ADAPTATION`/`SOURCE` relationships.
-- **Seasons & Recommendations**: Draggable **Seasons & related titles** carousel with relationship filter, plus **More like [Title]** ranked by format, provider recommendations, genres, tags, moods, and creator.
+## Screenshots
 
-### Screening Room Video Player (Anime, Movies & TV)
-- **Native Anime HLS Player**: Powered by **ArtPlayer** and **HLS.js** with Sub/Dub switching, adaptive quality selection, customizable WebVTT subtitles, **Skip Intro / Outro** controls, Theater/Cinema modes, and local file playback.
-- **Movie & TV Player**: Configurable embed & self-hosted HLS player adapters themed to match Pokayori's Midnight Lamp, Warm Sepia, and Sunlit Paper accents, with `postMessage` progress synchronization and **TMDB** episode thumbnails/titles.
+These existing screenshots show earlier captures of Pokayori. The latest shelf preview changes are not pictured yet.
 
-### Portrait Manga & Manhwa Reading Room
-- **Reading Modes**: Centered portrait **Single page** (LTR/RTL), **Double page** spread, and continuous **Vertical scroll** for Manhwa/Webtoons.
-- **Centered Modals**: Accessible **Chapters** modal (search, `Newest`/`Oldest` sort, `Current` jump, independent pagination without interrupting the active chapter) and **Reading preferences** modal (layout, width slider, reading direction, surface swatches, image quality, auto-scroll, auto-hide controls, local files).
-- **Performance & Recovery**: Sliding-window preloading and `image.decode()`, bounded LRU image cache (`ReaderImageCache`), adaptive concurrency based on `navigator.connection`, 85% next-chapter manifest prefetching, 12-second per-image timeout, and bounded single-page retry/refresh.
+### Home
 
-### Personal Shelf, Settings & Themes
-- **My Shelf (`/shelf`)**: Persistent reading/watching library (`localStorage` key `pokayori_shelf_v1`) with statuses, episode/chapter progress counters, ratings, notes, custom lists, undo, and JSON export/import.
-- **Three Warm Themes**: **Midnight Lamp** (deep espresso dark), **Warm Sepia** (amber reading dark), and **Sunlit Paper** (warm ivory light), switchable from the bottom dock or Settings modal.
+![Pokayori Home](docs/screenshots/home.png)
 
----
+### Explore
 
-## Tech Stack
+![Pokayori Explore](docs/screenshots/explore.png)
 
-- **Framework**: Next.js 15 (App Router), React 19, TypeScript 5.8, Tailwind CSS 3.4
-- **Video & Parsing**: ArtPlayer 5, HLS.js, Cheerio
-- **Metadata & Persistence**: AniList GraphQL API, TMDB API, ARM (`arm.haglund.dev`), AniZip (`api.ani.zip`), SQLite (`node:sqlite`), `localStorage`
-- **Testing & Tooling**: Vitest 3, Testing Library, ESLint 9, `tsx`
+### Story Details
 
----
+![Story Details](docs/screenshots/story-details.png)
 
-## Provider Architecture
+### Cross-media continuation
 
-Pokayori uses separate, modular registries for video and reading sources, with bounded failover, rolling EWMA latency tracking, provider cooldowns, and SSRF-hardened proxying:
+![Cross-media continuation](docs/screenshots/cross-media.png)
 
-### Video Providers
-- **Anime (Direct HLS-only, zero iframes)**: Pluggable primary and secondary native HLS adapters supporting Sub/Dub audio, WebVTT subtitles, skip-intro/outro timestamps, and **ARM** / **AniZip** metadata cross-mapping for split-cour detection and prequel episode offsets (**10s** per-provider timeout, **30s** overall startup deadline).
-- **Movies & TV Series**: Configurable default embed adapter and optional self-hosted HLS backend, with automatic health-based isolation.
+### Reading Room
 
-### Reading Providers
-- **Modular Chapter Registry**: Supports configurable public chapter APIs/adapters, self-hosted **Komga** libraries, and local `JPEG`/`PNG`/`WebP`/`AVIF` files or direct `https://` image URLs.
+![Reading Room](docs/screenshots/reader.png)
 
----
+## Getting started
 
-## Project Structure
+Use Node.js 22.5 or newer and npm.
 
-```text
-src/
-├── app/
-│   ├── api/                 # Chapters, HLS proxy, streaming, TMDB, local media routes
-│   ├── explore/             # Unified search & filter page
-│   ├── shelf/               # Personal library page
-│   └── story/[id]/          # Story Details + Watch / Reader hub
-├── components/
-│   ├── catalog/             # Discovery rails, Top 10, StoryCard, ExploreClient
-│   ├── layout/              # AppShell, ThemeProvider, QuickSearchModal, SettingsModal
-│   ├── player/              # StoryPlayer, ArtPlayer wrapper, ServerSelector
-│   ├── reader/              # ChapterReader, OnlineChapters, ReaderModal, ReaderSettingsDrawer
-│   └── story/               # StoryHubClient, CrossMediaContinuation, StoryRecommendations
-├── data/                    # Curated catalog & verified cross-media bridges
-└── lib/
-    ├── api/                 # AniList, TMDB, ARM, AniZip clients
-    ├── catalog/             # Catalog lookup, cover enricher, recommendation ranker
-    ├── hooks/               # useDragScroll, useScrollEdges
-    ├── manga/               # Reader provider registry, matcher, imageCache, imageQueue
-    ├── media/               # Embed/player URL builders, playerPrefs, watch progress
-    ├── store/               # shelfStore, personalization
-    └── streaming/           # Provider manager, health monitor, anime/movie/TV adapters
+```bash
+npm install
 ```
 
----
+Copy `.env.example` to `.env.local`. Set `TMDB_API_KEY` or `TMDB_ACCESS_TOKEN` for live TMDB metadata. AniList metadata does not require a key for the existing public queries. Keep credentials server-side and never commit `.env.local`.
 
-## Getting Started
+```bash
+npm run dev
+```
 
-### Prerequisites
-- **Node.js `>=22.5.0`** (required for built-in `node:sqlite`)
+Open [localhost:3000](http://localhost:3000). Some external metadata and playback sources may be unavailable or require configuration.
 
-### Setup
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy `.env.example` to `.env.local` and configure any optional keys:
-   ```env
-   # Required for live Movies & TV Series metadata from TMDB
-   TMDB_API_KEY=your_tmdb_api_key_here
-   ```
-   See [.env.example](.env.example) for server-side provider toggles, timeout tuning, and proxy allowlists. Never commit `.env.local`.
-3. Start the development server:
-   ```bash
-   npm run dev
-   ```
-   Open [http://localhost:3000](http://localhost:3000).
+## Playback and reading sources
 
----
+Providers resolve content separately from the player and reader. Existing Watch choices include Yorozuya and Shinpachi. Movie and TV options vary by configuration and availability. The optional authorized HLS adapter appears when `AUTHORIZED_ANIME_HLS_FEED_URL` is configured. See [Authorized HLS configuration](AUTHORIZED_ANIME_HLS.md) for its request contract and limitations.
 
-## Keyboard Shortcuts
+Reading adapters are registered in `src/lib/manga/registry.ts`. Komga requires a configured server and credentials. Other adapters depend on external services and may change or fail. Use only sources you have permission to access and deliver to your audience. Metadata relationships do not establish streaming or reading rights.
 
-- `/` or `Ctrl+K` / `Cmd+K` — Open Quick Search
-- `ArrowLeft` / `ArrowRight` — Previous / next page in Single & Double page reader modes (respects LTR/RTL)
-- `Escape` — Close active modal or exit Immersive reading mode
+The app has an HLS proxy at `/api/hls`. For deployments using it, set `STREAM_PROXY_ALLOWED_HOSTS` to approved CDN hostnames and review deployment logging and network egress controls. See `.env.example` for configuration options. The proxy does not provide content rights or resolve missing streams.
 
----
+## Development
 
-## Scripts
+```bash
+npm run typecheck
+npx eslint src
+npm test
+```
 
-- `npm run dev` — Start Next.js development server
-- `npm run build` — Build for production
-- `npm run start` — Start production server
-- `npm run typecheck` — Run TypeScript type checking (`tsc --noEmit`)
-- `npm run lint` — Run ESLint
-- `npm test` — Run Vitest test suite (`vitest run`)
-- `npm run test:watch` — Run Vitest in watch mode
+Run focused tests with `npx vitest run <test-path>`. `npm run build` creates a production build and `npm run start` serves it. Use HTTPS for public deployments and configure environment variables in the host's server settings.
 
----
+## Project guide
 
-## License & DMCA
+- `src/app/` contains routes and API handlers.
+- `src/components/player/`, `reader/`, and `shelf/` contain the viewing, reading and library interfaces.
+- `src/lib/streaming/` and `src/lib/manga/` contain provider contracts and resolution logic.
+- `src/lib/store/` and `src/lib/media/` contain local state and playback helpers.
+- [DESIGN.md](DESIGN.md) describes the visual system.
+- [PRODUCT.md](PRODUCT.md) describes product scope and constraints.
 
-- **License**: Licensed under the [MIT License](LICENSE).
-- **Copyright / DMCA**: Pokayori does not host or distribute media files. See [DMCA.md](DMCA.md) for our content disclaimer and takedown notice procedure.
+## Data and licensing
+
+Shelf backups can be exported and imported from My Shelf. Browser storage can be cleared by the browser or user, so keep a backup if needed. The code license is [MIT](LICENSE). See [DMCA.md](DMCA.md) for the instance operator's takedown process. Third-party media remains subject to its owners' rights.

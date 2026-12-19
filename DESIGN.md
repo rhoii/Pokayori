@@ -107,113 +107,56 @@ components:
     padding: "2px 10px"
 ---
 
-# Design System: Pokayori
+# Pokayori design system
 
-## Overview
+## Midnight Bookshop
 
-**Creative North Star: "The Midnight Bookshop"** *(50% Midnight Cinema & Folio · 35% The Lantern Bookshop · 15% Quiet Studio)*
+The interface draws on a quiet bookstore and screening room. Story artwork leads, with warm materials used selectively around playback, reading and the personal library. Keep interface language short and useful.
 
-Pokayori feels like an independent Japanese bookstore with a private cinema upstairs—intimate, sophisticated, tactile, and unhurried. Story artwork and editorial serif typography lead every surface, supported by warm matte espresso, honeyed sepia, and sunlit-paper materials where chrome recedes.
+## Themes
 
-The system rejects generic SaaS dashboards, excessive cards and pills, decorative gradient blobs, ubiquitous glassmorphism, and repetitive rails. Wood and paper tactility are reserved selectively for reading and My Shelf experiences.
+The active theme is applied through the document's data-theme attribute and CSS variables in src/app/globals.css.
 
-**Key Characteristics:**
-- Three cohesive lighting themes (**Midnight Lamp**, **Warm Sepia**, **Sunlit Paper**) via CSS custom properties (`data-theme`).
-- Literary **Newsreader** serif display headings paired with crisp **Plus Jakarta Sans** UI and body copy.
-- Unified `1280px` (`max-w-7xl`) editorial container aligning navigation, content, and footer.
-- Accessible shared primitives (`Modal` with focus trap/restore, `ToastProvider`, `Select`, `EmptyState`) and `44×44px` coarse-pointer touch targets.
-- Soft, physically natural GPU motion (`--ease-out-expo`) with full `prefers-reduced-motion` support.
+- Midnight Lamp uses espresso surfaces, cream text and muted amber.
+- Warm Sepia uses warm brown surfaces and parchment text.
+- Sunlit Paper uses ivory surfaces, dark ink and lighter wood.
 
-## Colors
+Use semantic variables such as --bg, --surface, --elevated, --border, --text-primary, --text-muted, --accent and --focus-ring. Use the shelf wood tokens for theme-aware wood framing. Keep video controls readable over video in every theme. Artwork should retain its original colors.
 
-Pokayori uses a single warm amber primary accent paired with calm sage, ochre, and rose semantic accents over three theme-switched neutral ladders.
+## Typography and spacing
 
-### Primary
-- **Lantern Amber** (`#e59a52` / hover `#f0ab6a`): Primary CTAs, active navigation underlines, progress indicators, bookmark ribbons, and `--focus-ring` (`#e5a45b` in Warm Sepia, `#b85d19` in Sunlit Paper).
-- **Lantern Amber Ink** (`#110f0d`): High-contrast ink on Lantern Amber controls (`#14100c` in Warm Sepia, `#fffaf4` in Sunlit Paper).
+Use Newsreader for story titles and section headings. Use Plus Jakarta Sans for controls, metadata and body copy. Keep metadata readable and give controls room to wrap on small screens. Prefer the shared page container and consistent gutters.
 
-### Neutral (Three Themes)
-- **Midnight Lamp (Default)**: **Espresso Night** (`#110f0d`) canvas, **Espresso Surface** (`#1a1714`), **Espresso Elevated** (`#24201c`), **Espresso Border** (`#2e2823`), **Warm Cream** (`#f2ebe1`), and **Warm Taupe Muted** (`#a3978a`).
-- **Warm Sepia**: Medium roasted canvas (`#1d1712`), warm surface (`#271f18`), elevated (`#322820`), border (`#413429`), parchment ink (`#f4e8d6`), and muted (`#bca992`).
-- **Sunlit Paper**: Warm ivory canvas (`#f8f3ea`), paper surface (`#efe7da`), elevated (`#e5dac9`), border (`#d2c2ac`), dark espresso ink (`#1f1914`), and muted (`#594d41`).
+## Story Details
 
-### Semantic & Overlay Tokens
-- **Sage Leaf** (`#8da889` / Sepia `#96b08e` / Paper `#486444`): Completion, watched state, and success toasts.
-- **Terracotta Rose** (`#d97777` / Sepia `#dc827b` / Paper `#a83c3c`): Destructive actions, errors, and favorite emblems.
-- **Warm Ochre Warning** (`#e0a958` / Sepia `#e5b265` / Paper `#a96314`): Non-blocking warnings and fallback notices.
-- **Scrims & Overlays**: `--scrim` (`rgba(10, 8, 7, 0.68)` dark / `rgba(24, 18, 12, 0.48)` light), `--scrim-soft`, `--overlay-ink`, and `--overlay-muted` replace ad-hoc `#000`/`#fff` overlay values.
+The hero pairs a framed portrait cover with a backdrop when available, story metadata, synopsis and primary actions. Keep shelf and favorite controls accessible. Related titles, verified cross-media links and the wooden recommendation shelf follow the hero. Preserve cover proportions and use a graceful fallback for missing artwork.
 
-### Named Rules
-**The Semantic Surface Rule.** All application surfaces, inputs, scrims, and focus rings must consume theme CSS custom properties—never hardcoded `#000`, `#fff`, or `zinc-*` utilities.
+## Watch
 
-## Typography
+Keep the video unobstructed. Walnut framing and brass accents sit outside the playback area. Episode browsing supports beside-player and below-player layouts, with the list below the player on narrow screens. Show real thumbnails when available and use a themed placeholder otherwise.
 
-**Display / Body Fonts:** **Newsreader** (`--font-display`, optical serif with italic support) for story titles, shelf headings, and editorial display copy, paired with **Plus Jakarta Sans** (`--font-sans`) for UI controls, metadata, and body text.
+Keep source, audio, quality, subtitles and playback preferences available when supported. Cinema mode expands the viewing area. Dim lights darkens the surroundings. About and verified reading continuations use theme-aware surfaces. Do not guess chapter mappings.
 
-### Hierarchy
-- **Display** (`600`, `2rem`, `1.18` line-height, `-0.02em` tracking): Page titles (`My Shelf`, `Explore`) and hero story titles.
-- **Headline** (`600`, `1.5rem`, `1.25` line-height, `-0.015em` tracking): Modal headings, empty states, and major section titles.
-- **Title** (`600`, `1.0625rem`, `1.35` line-height, `-0.005em` tracking): Card titles, preview headings, and rail titles.
-- **Body** (`400`, `0.875rem`, `1.55` line-height): Synopses, button labels, and primary controls (`65–75ch` reading measure).
-- **Label** (`500`, `0.75rem` minimum, `1.35` line-height, `0.02em` tracking): Metadata captions, format tags, and progress counters (`tabular-nums`).
+## Reading Room
 
-**The 12px Floor Rule.** Standard UI copy and metadata never drop below `0.75rem` (`12px`); sub-12px sizing is reserved strictly for physical book-spine watermarks (`aria-hidden`).
+Center pages at the selected width and preserve image proportions. Support paginated reading and continuous vertical reading. Keep chapter navigation and settings accessible in the reader toolbar. Chapter changes are explicit. Place verified anime adaptations outside the reading canvas.
 
-## Layout
+## My Shelf
 
-All pages share a unified **`1280px` (`max-w-7xl`)** horizontal container across the sticky editorial header (`64px` height, `border-b border-border-subtle`, gentle scroll-down hide / scroll-up reveal, disabled under `prefers-reduced-motion`), `<main>`, and `<footer>`, with `20px` mobile gutters (`px-5`), `32px` tablet gutters (`sm:px-8`), and `40px` desktop gutters (`lg:px-10`). Mobile views use a fixed 5-item bottom bar (`Home`, `Explore`, `Search`, `Shelf`, `Settings`) with `44px+` touch targets and `6.5rem + env(safe-area-inset-bottom)` clearance.
+Group saved stories into content-sized walnut compartments by format. Use real covers, angled spines, restrained brass nameplates and subtle book movement. Keep empty categories hidden.
 
-## Elevation & Depth
+Continue cards show actual unfinished progress with stable material colors. Status tabs, search, sorting, format and favorites remain available above the bookcase.
 
-Pokayori relies on quiet tonal layering (`--bg` -> `--surface` -> `--elevated`) with `1px` `--border` hairlines, reserving shadows for floating overlays, interactive cards, and physical shelf depth.
+Selecting a book opens one compact preview beside it. Keep the cover visible, position the preview within the viewport and use a bottom sheet on mobile. Include the title, format, year when available, synopsis, progress and relevant actions. Close with Escape, the close button or outside interaction. Avoid a separate details panel below the bookcase.
 
-### Shadow Vocabulary
-- **`--shadow-sm` (`cozy-sm`)**: Resting surface elevation (`0 4px 16px -8px rgba(0, 0, 0, 0.32)`).
-- **`--shadow-md` (`cozy`)**: Card hover lift (`0 10px 30px -12px rgba(0, 0, 0, 0.44)`).
-- **`--shadow-lg`**: Floating dropdowns, popovers, and global toasts (`0 16px 44px rgba(0, 0, 0, 0.52)`).
-- **`--shadow-modal`**: Centered dialogs over `--scrim` (`0 28px 72px rgba(0, 0, 0, 0.66)`).
+## Interaction and accessibility
 
-## Shapes
+Use the shared buttons, selects and toast system where appropriate. Provide visible focus, keyboard access and touch alternatives for hover interactions. Respect reduced motion. Restore focus to the selected book when dismissing its preview with Escape or the close button.
 
-Restrained radii keep controls crisp without turning every element into a bubbly card:
-- **Inner edges & tags (`6px`)**: Subtle cover corners and tags.
-- **Compact controls (`8px`)**: `sm` buttons and menu options.
-- **Form controls (`10px`)**: `md`/`lg` buttons, `Select` triggers, and search inputs.
-- **Panels & cards (`12px`–`16px`)**: Story cards (`12px`), modals/popovers (`12px`), and feature containers (`16px`).
-- **Pills (`9999px`)**: Badges and circular icon buttons.
+## Implementation references
 
-## Components
-
-- **Modal (`Modal.tsx`)**: Shared accessible dialog with focus trapping (`Tab`/`Shift+Tab`), focus restoration on close, `Escape` dismissal, backdrop click, scroll lock, and `center` or `bottom-sm-center` mobile sheet placement. Used by `ReaderModal`, `QuickSearchModal`, `SettingsModal`, and `BookshelfPreviewModal`.
-- **Toast (`Toast.tsx`)**: Global `ToastProvider` + `useToast()` supporting `default`, `success`, and `error` tones with optional action buttons (such as `Undo`).
-- **EmptyState (`EmptyState.tsx`)**: Calm editorial empty/error presentation with optional icon, `Headline` title, muted body copy, and primary recovery action.
-- **Buttons (`Button.tsx`)**: `primary`, `secondary`, `ghost`, and `danger` variants (`sm`, `md`, `lg`) with `active:scale-[0.97]` tactile feedback and `10px` control radius.
-- **Select (`Select.tsx`)**: Portal-rendered accessible listbox with keyboard navigation, type-ahead, and collision repositioning.
-- **Global Navigation & Search (`AppShell.tsx`, `QuickSearchModal.tsx`, `ThemeSwitcher.tsx`)**: Sticky full-width editorial header with `Newsreader` wordmark, `Home` / `Explore` / `My Shelf` links, unified search trigger (`/`, `Ctrl+K`, `Cmd+K`) opening `QuickSearchModal` (with cached/deduplicated `/api/catalog` queries, recent-search removal, shelf progress badges, and keyboard navigation), `ThemeSwitcher`, and `Settings`.
-- **Settings (`SettingsClient.tsx`)**: Six-category preferences studio (`Appearance`, `Playback`, `Reading`, `Library & History`, `Accessibility`, `Data Management`) reading/writing `readerPrefs.ts` as the single source of truth for reading layout, direction, and all 4 column widths.
-- **Bookmark Toggle Convention**: Quick-bookmark actions (`StoryCard`, `StoryRecommendations`, `StoryHubClient`) toggle shelf membership cleanly and surface immediate `useToast()` feedback with `Undo`, using standardized labels (`Saved for later`, `On hold`, `Archived`).
-- **Homepage (`HomeClient.tsx`, `StoryCard.tsx`)**: Five curated editorial sections (`Featured Story` theme-aware framed stage with pointer/touch swiping, `Continue Your Story` with 16:9 watch / 2:3 read resume cards, `Discover Tonight` inline tabbed carousel with animated amber underline, `From Screen to Page` paired adaptation cards, and `Worth Getting Lost In` spotlight + 4-card grid). `StoryCard` keeps 2:3 artwork unobstructed (`12px` radius), minimal format badge, top-right bookmark toggle, and `Newsreader` title.
-- **Explore & Discovery (`ExploreClient.tsx`, `EditorialSpread.tsx`, `StoryCard.tsx`, `Select.tsx`)**: Editorial `Explore` header with `Newsreader` physical-bookmark category index (`All`, `Movies`, `TV`, `Anime`, `Donghua`, `Manga`, `Manhwa`) featuring a sliding notched amber bookmark marker (`300ms` ease-out); single recessed catalogue bar combining borderless search with lightweight `ghost` filters (`Status`, `Genre`, `Year`, `Mood`); quiet secondary row with result count + `Reset` on the left and `Sort by` + `Surprise me` on the right; alternating asymmetric 7-story editorial spreads (`Recommended`) and 6-column scan grid (search/explicit sorts), diversified adaptation placement, compact 500ms portal preview, `EmptyState`, scroll restoration, and floating Back-to-Top button.
-- **Story Details (`StoryHubClient.tsx`, `StoryRecommendations.tsx`)**: Cinematic panoramic backdrop spread (`bannerImage` with soft theme fade or warm-lantern fallback) with an overlapping `7.5–10.5rem` physical-depth portrait cover (`-mt-14`/`-mt-20`, amber bookmark ribbon when saved); consolidated `Newsreader` title, essential metadata, immediate `Watch`/`Start reading`/`Continue` + `Save` + `Favorite` actions, synopsis, non-redundant supporting metadata (creator/director/author/genres/collections), and understated external text links (`Crunchyroll`, `AniList`); cohesive `Continue the story` section pairing direct sequels and verified cross-media adaptations side by side; deduplicated `Related titles` (compact horizontal entries for 1–2 items, draggable portrait carousel for 3+); and thematically ranked `More like [Story title]` recommendations.
-- **Watch (`StoryPlayer.tsx`, `EpisodePicker.tsx`, `ScreeningControls.tsx`)**. The 16:9 player leads the page at every size, with a viewport-based width limit and a wider Cinema setting. Story title, season and episode, and direct episode navigation sit below it. One compact toolbar holds source selection, audio and automatic progression where supported, Dim lights, and Settings. The episode filmstrip shows five cards on desktop and a partial card on smaller screens. It uses episode stills or numbered placeholders, with selected and watched states visible alongside real progress. TV seasons restore their last selected episode. Anime sequels open their own Watch page. Other ways to watch, a short synopsis, and the original source follow the filmstrip. The stage and toolbar stay mounted when viewing preferences change.
-- **My Shelf**: A connected walnut wall divides the collection into content-sized format compartments. Centered brass nameplates and corner fittings frame recessed, warmly lit interiors. Books show their actual covers beside angled spines and page edges. Compartments balance across rows and add tiers as books accumulate. Hover and keyboard focus gently turn the individual book without a popup. Selecting a book reveals its progress and actions directly below the bookcase. Only one selection is shown at a time. Activity filters, search, sorting and favorites organize the collection. Continue links use the existing player and reader bookmarks and preferences. Reduced motion preserves the resting book angle without movement.
-- **Reading Room**: The reader centers proportionate pages at the chosen width. Manga defaults to paginated reading and manhwa to continuous scrolling. Theme, espresso, sepia, and paper surfaces keep controls legible. A compact navigation bar reveals on tap or keyboard and tucks away during vertical reading. Chapter selection includes search, source and supported language controls, and saved progress. Reading preferences include page fit, spacing and the progress bar. Chapter changes are explicit. Verified anime adaptations appear below the reading canvas.
-
-## Do's and Don'ts
-
-### Do:
-- **Do** use semantic CSS variables (`--bg`, `--surface`, `--elevated`, `--scrim`, `--focus-ring`, `--shadow-*`) so Midnight Lamp, Warm Sepia, and Sunlit Paper stay consistent.
-- **Do** build every modal on `Modal.tsx` and every notification on `useToast()`.
-- **Do** apply `.pk-touch-target` (`44×44px` minimum on `@media (pointer: coarse)`) to icon buttons and compact controls.
-- **Do** preserve `Newsreader` for display/story titles and `Plus Jakarta Sans` for UI copy at `>=12px`.
-
-### Don't:
-- **Don't** hardcode `#000`, `#fff`, `#110f0d`, or `zinc-*` classes in shared components or overlays.
-- **Don't** introduce sub-`12px` UI text, native `<select>` elements, or hover-only actions without touch/keyboard equivalents.
-- **Don't** add SaaS dashboard stat cards, decorative gradient blobs, or redundant section rails.
-
-### Watch page screening room
-
-The Watch page frames playback with walnut rails and restrained brass fittings. Desktop defaults to the beside-player episode list, with the below-player layout retained as a saved preference and used on smaller screens. Frames stay outside the video and disappear in cinema mode. The About panel uses theme-specific parchment tones. Verified reading continuations appear in a recessed walnut panel alongside About on wider screens and stack on smaller screens. Episode durations appear when provided by the metadata source.
-
-Watch surfaces use the active theme's wood, text, border, and accent tokens. Sunlit Paper uses lighter wood and ivory panels. Playback controls retain their dark video overlay for legibility.
+- src/app/globals.css holds theme and material styles.
+- src/components/player/ contains Watch and playback controls.
+- src/components/reader/ contains the Reading Room.
+- src/components/shelf/ contains the bookcase, Continue cards and selection preview.
+- src/components/story/ contains Story Details and recommendations.

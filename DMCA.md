@@ -4,7 +4,7 @@ Pokayori is an open-source media discovery, tracking, and playback interface for
 
 ## 1. No Hosted Media Content
 
-Pokayori **does not host, upload, store, or distribute** any copyrighted video files, audio streams, subtitles, or manga/manhwa chapter images on its own servers or repository.
+Pokayori does not include a hosted media catalog in its repository. A deployed instance can relay media through its proxy routes. Operators must have permission for that use.
 
 - Metadata, artwork, cast, and cross-media relationships are retrieved from public metadata APIs (**TMDB**, **AniList**, **ARM**, and **AniZip**).
 - Playback and reading sources are resolved dynamically through third-party public APIs, user-configured self-hosted servers (such as **Komga** or a custom HLS backend), or local user-supplied files that remain strictly on the user's device.
@@ -12,7 +12,7 @@ Pokayori **does not host, upload, store, or distribute** any copyrighted video f
 
 ## 2. Third-Party Responsibility
 
-All external streams, embeds, and chapter images are served directly by their respective third-party providers. Pokayori has no control over, and assumes no responsibility for, the content, availability, or licensing status of external third-party sources.
+External streams, embeds, and chapter images may be served by their providers or relayed through an instance's proxy. Operators should review the licensing and availability of each configured source.
 
 ## 3. Copyright Infringement / Takedown Requests
 
