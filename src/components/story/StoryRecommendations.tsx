@@ -1,13 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useId } from 'react';
 import Link from 'next/link';
 import { Bookmark, Check, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
 import { useShelf } from '@/lib/store/shelfStore';
-import { formatUnitText } from '@/lib/utils/sanitize';
 import type { StoryItem } from '@/types/story';
 
 const MEDIA_LABEL: Record<StoryItem['mediaType'], string> = {
@@ -28,28 +27,29 @@ export function StoryRecommendations({
   const { rail: railRef, dragging, scroll, dragProps } = useDragScroll();
   const { canScrollLeft, canScrollRight } = useScrollEdges(railRef, [items.length]);
   const { getEntry, upsertFromStory, removeEntry, mounted } = useShelf();
+  const headingId = useId();
 
   if (!items.length) return null;
 
   const hasOverflow = canScrollLeft || canScrollRight;
 
   return (
-    <section aria-labelledby="story-recs-heading" className="space-y-5 sm:space-y-6">
+    <section aria-labelledby={headingId} className="story-recommendations space-y-2">
       <div className="flex items-baseline justify-between gap-4">
         <h2
-          id="story-recs-heading"
+          id={headingId}
           className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl"
         >
           {title}
         </h2>
         {hasOverflow && (
-          <div className="hidden items-center gap-1.5 sm:flex">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               aria-label="Scroll recommendations left"
               disabled={!canScrollLeft}
               onClick={() => scroll(-1)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
+              className="pk-touch-target flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -58,7 +58,7 @@ export function StoryRecommendations({
               aria-label="Scroll recommendations right"
               disabled={!canScrollRight}
               onClick={() => scroll(1)}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
+              className="pk-touch-target flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -66,7 +66,7 @@ export function StoryRecommendations({
         )}
       </div>
 
-      <div className="relative min-w-0">
+      <div className="story-recs-viewport relative min-w-0">
         <div
           ref={railRef}
           tabIndex={0}
@@ -81,16 +81,16 @@ export function StoryRecommendations({
               scroll(-1);
             }
           }}
-          className={`no-scrollbar flex gap-4 overflow-x-auto px-0.5 pb-2 pt-1.5 select-none focus:outline-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
+          className={`no-scrollbar story-recs-scroll overflow-x-auto select-none [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
             dragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
+          <div className="story-recs-track">
           {items.map((item) => {
             const saved = mounted ? Boolean(getEntry(item.id)) : false;
             const metaLine = [
               MEDIA_LABEL[item.mediaType],
               item.year,
-              item.totalUnits ? formatUnitText(item.totalUnits, item.unitLabel) : null,
             ]
               .filter(Boolean)
               .join(' · ');
@@ -98,14 +98,12 @@ export function StoryRecommendations({
             return (
               <article
                 key={item.id}
-                className="group relative w-[44%] max-w-[11.5rem] shrink-0 snap-start sm:w-[29%] md:w-[21%] lg:w-[17.5%]"
+                className="story-recs-card group relative shrink-0 snap-start"
               >
                 <div
-                  className={`relative aspect-[2/3] overflow-hidden rounded-lg bg-surface shadow-[0_10px_24px_-12px_rgba(0,0,0,0.42)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 transition-transform duration-200 ease-out after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-[3px] after:bg-[linear-gradient(90deg,var(--scrim-soft),transparent)] ${
-                    dragging ? '' : 'group-hover:-translate-y-1'
-                  }`}
+                  className={`story-recs-cover relative aspect-[2/3] rounded-md bg-surface ${dragging ? 'is-dragging' : ''}`}
                 >
-                  <Link href={`/story/${item.id}`} className="block h-full w-full">
+                  <Link href={`/story/${item.id}`} className="block h-full w-full overflow-hidden rounded-md">
                     <SafeCoverImage
                       src={item.coverImage}
                       alt={item.title}
@@ -131,7 +129,7 @@ export function StoryRecommendations({
                     className={`pk-touch-target absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-150 ${
                       saved
                         ? 'border-accent bg-accent text-accent-ink opacity-100'
-                        : 'border-border bg-surface/90 text-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:border-accent hover:text-accent'
+                        : 'border-border bg-surface text-ink hover:border-accent hover:text-accent'
                     }`}
                   >
                     {saved ? (
@@ -142,12 +140,12 @@ export function StoryRecommendations({
                   </button>
                 </div>
 
-                <Link href={`/story/${item.id}`} className="mt-3 block space-y-1.5 px-0.5">
+                <Link href={`/story/${item.id}`} className="story-recs-caption block space-y-1">
                   <h3 className="line-clamp-2 font-display text-[15px] font-medium leading-[1.3] tracking-[-0.01em] text-ink transition-colors duration-150 group-hover:text-accent">
                     {item.title}
                   </h3>
-                  <div className="flex items-center justify-between gap-2 text-xs text-muted">
-                    <span className="truncate">{metaLine}</span>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+                    <span>{metaLine}</span>
                     {typeof item.rating === 'number' && (
                       <span className="inline-flex shrink-0 items-center gap-0.5 font-medium tabular-nums text-accent">
                         <Star className="h-3 w-3" fill="currentColor" aria-hidden="true" />
@@ -159,6 +157,7 @@ export function StoryRecommendations({
               </article>
             );
           })}
+          </div>
         </div>
       </div>
     </section>

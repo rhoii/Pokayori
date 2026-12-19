@@ -211,3 +211,9 @@ Restrained radii keep controls crisp without turning every element into a bubbly
 - **Don't** hardcode `#000`, `#fff`, `#110f0d`, or `zinc-*` classes in shared components or overlays.
 - **Don't** introduce sub-`12px` UI text, native `<select>` elements, or hover-only actions without touch/keyboard equivalents.
 - **Don't** add SaaS dashboard stat cards, decorative gradient blobs, or redundant section rails.
+
+### Watch page screening room
+
+The Watch page frames playback with walnut rails and restrained brass fittings. Desktop defaults to the beside-player episode list, with the below-player layout retained as a saved preference and used on smaller screens. Frames stay outside the video and disappear in cinema mode. The About panel uses theme-specific parchment tones. Verified reading continuations appear in a recessed walnut panel alongside About on wider screens and stack on smaller screens. Episode durations appear when provided by the metadata source.
+
+Watch surfaces use the active theme's wood, text, border, and accent tokens. Sunlit Paper uses lighter wood and ivory panels. Playback controls retain their dark video overlay for legibility.

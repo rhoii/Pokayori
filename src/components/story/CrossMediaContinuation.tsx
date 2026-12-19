@@ -145,7 +145,7 @@ export function WatchContinuation({ entries, season, episode }: {
   if (!source) return null;
   const href = `/story/${source.targetId}?open=1${chapter ? `&chapter=${chapter}` : ''}`;
   return (
-    <section aria-label="From Screen to Page" className="space-y-3">
+    <section aria-label="From Screen to Page" className="watch-continuation space-y-3">
       <h2 className="font-display text-xl font-semibold tracking-tight text-ink">From Screen to Page</h2>
       <div className="flex items-start gap-3.5">
         <Link href={href} className="aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-md bg-surface sm:w-16">

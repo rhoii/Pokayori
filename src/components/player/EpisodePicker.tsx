@@ -13,6 +13,7 @@ export interface EpisodeInfo {
   image: string | null;
   fallbackImage?: string | null;
   airDate: string | null;
+  runtime?: number | null;
 }
 
 export function isUpcomingEpisode(airDate: string | null | undefined) {
@@ -119,7 +120,7 @@ export function EpisodePicker({
                   aria-describedby={active || upcoming || watch ? `${statusId}-${entry.number}` : undefined}
                   aria-pressed={active} disabled={upcoming} onClick={() => onSelect(entry.number)}
                   onContextMenu={(event) => { event.preventDefault(); onToggleWatched(entry.number); }}
-                  className={sidebar ? "group grid w-full select-none grid-cols-[42%_minmax(0,1fr)] items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-surface disabled:cursor-not-allowed " + (active ? "bg-accent/10" : "") : "group flex w-full select-none flex-col gap-2 rounded-lg text-left disabled:cursor-not-allowed"}>
+                  className={sidebar ? "watch-episode-button group grid w-full select-none grid-cols-[42%_minmax(0,1fr)] items-center gap-2.5 rounded-lg p-1.5 text-left disabled:cursor-not-allowed" : "watch-episode-button group flex w-full select-none flex-col gap-2 rounded-lg text-left disabled:cursor-not-allowed"}>
                   <span className={`relative block aspect-video w-full overflow-hidden rounded-lg bg-surface ring-1 ring-inset ${active ? 'ring-accent' : 'ring-border group-hover:ring-muted'}`}>
                     <EpisodeStill key={JSON.stringify([entry.image, entry.fallbackImage])} episode={entry} />
                     {active && <span className={sidebar ? "absolute bottom-1 left-1 grid h-5 w-5 place-items-center rounded-full bg-bg text-accent" : "absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-bg text-accent"} aria-hidden="true"><Play size={14} fill="currentColor" /></span>}
@@ -134,6 +135,7 @@ export function EpisodePicker({
                     {title && <span className="line-clamp-2 text-sm font-medium leading-snug text-ink">{title}</span>}
                     <span id={`${statusId}-${entry.number}`} className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
                       {upcoming && <span>Upcoming</span>}
+                      {sidebar && !upcoming && typeof entry.runtime === 'number' && entry.runtime > 0 && <span>{entry.runtime}m</span>}
                       {watch?.status === 'watched' && <span className="inline-flex items-center gap-1 text-sage"><Check size={13} aria-hidden="true" /> Watched</span>}
                       {watch?.status === 'in_progress' && <span>{progress === null ? 'In progress' : `${progress}% watched`}</span>}
                     </span>

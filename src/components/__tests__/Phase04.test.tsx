@@ -20,20 +20,20 @@ describe('Phase 04 — Unified Story Hub & Continue Bridge', () => {
       </ShelfProvider>
     );
 
-    expect(screen.getByText(/Continue the story/i)).toBeInTheDocument();
+    expect(screen.getByText('From Screen to Page')).toBeInTheDocument();
     expect(screen.getByText(/Manga Chapter 61/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Manga Chapter 61/i })).toHaveAttribute('href', '/story/frieren-manga');
-    expect(screen.getByRole('link', { name: 'Watch' })).toHaveAttribute('href', '/story/frieren-anime?open=1');
+    expect(screen.getByRole('link', { name: /Read chapter 61/i })).toHaveAttribute('href', '/story/frieren-manga?open=1');
+    expect(screen.getByRole('link', { name: 'Start watching' })).toHaveAttribute('href', '/story/frieren-anime?open=1');
     expect(screen.queryByLabelText('Cozy Theater Player')).toBeNull();
-    expect(screen.getByText(/You might also like/i)).toBeInTheDocument();
+    expect(screen.getByText(/More like Frieren/i)).toBeInTheDocument();
   });
 
   it('shows manga details before opening the reader', () => {
     const detail = getStoryDetail('frieren-manga')!;
     render(<ShelfProvider><StoryHubClient detail={detail} /></ShelfProvider>);
-    expect(screen.getByRole('link', { name: 'Read' })).toHaveAttribute('href', '/story/frieren-manga?open=1');
+    expect(screen.getByRole('link', { name: 'Start reading' })).toHaveAttribute('href', '/story/frieren-manga?open=1');
     expect(screen.queryByLabelText('Chapter reader')).toBeNull();
-    expect(screen.getByText('Other formats')).toBeInTheDocument();
+    expect(screen.getByText('From Page to Screen')).toBeInTheDocument();
     expect(screen.queryByText(/Ongoing ch/)).toBeNull();
   });
 

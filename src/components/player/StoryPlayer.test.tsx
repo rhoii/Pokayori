@@ -5,6 +5,8 @@ import {CURATED_STORIES} from '@/data/curatedCatalog';
 import {StoryPlayer} from './StoryPlayer';
 import {EpisodePicker} from './EpisodePicker';
 import {ChapterReader} from '../reader/ChapterReader';
+import {ThemeProvider} from '../layout/ThemeProvider';
+import {ThemeSwitcher} from '../layout/ThemeSwitcher';
 import {anilistId,bingeApiUrl,providerId,embedUrl,vidNestUrl} from '@/lib/media/providers';
 
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -13,12 +15,24 @@ vi.mock('next/navigation', async (importOriginal) => ({
 }));
 
 beforeEach(()=>{vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{}))); vi.stubGlobal("scrollTo",vi.fn());});
-afterEach(()=>{vi.unstubAllGlobals();localStorage.clear();});
+afterEach(()=>{vi.unstubAllGlobals();localStorage.clear();document.documentElement.removeAttribute('data-theme');});
 
 function choose(label: string, option: string) {
   fireEvent.click(screen.getByLabelText(label));
   fireEvent.click(screen.getByRole('option', { name: option }));
 }
+
+it('switches Watch themes without replacing the playback frame', () => {
+  const story = CURATED_STORIES.find(s => s.id === 'frieren-anime')!;
+  const { container } = render(<ThemeProvider><ThemeSwitcher /><StoryPlayer story={story} /></ThemeProvider>);
+  const frame = container.querySelector('.watch-player-frame');
+  expect(frame).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(/Switch to Warm Sepia theme/i));
+  expect(document.documentElement.getAttribute('data-theme')).toBe('warm-sepia');
+  fireEvent.click(screen.getByLabelText(/Switch to Sunlit Paper theme/i));
+  expect(document.documentElement.getAttribute('data-theme')).toBe('sunlit-paper');
+  expect(container.querySelector('.watch-player-frame')).toBe(frame);
+});
 
 it('keeps AniList IDs separate from MAL and maps TMDB episodes',()=>{
   expect(providerId({id:'anilist-anime-88',mediaType:'anime'})).toBeNull();
@@ -345,6 +359,8 @@ it('remembers episode layout and exits cinema without replacing the player', () 
   const { container, unmount } = render(<StoryPlayer story={story} />);
   const player = screen.getByTitle(story.title);
   fireEvent.click(screen.getByLabelText('Playback preferences'));
+  choose('Episode layout', 'Below player');
+  expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"episodeLayout":"below"');
   choose('Episode layout', 'Beside player');
   expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"episodeLayout":"beside"');
   expect(container.querySelector('.watch-with-sidebar')).toBeInTheDocument();

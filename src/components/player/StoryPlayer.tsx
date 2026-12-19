@@ -415,7 +415,7 @@ export function StoryPlayer({
     : seasonSelectOptions(animeSeasons);
   const seasonValue = anime ? story.id : String(season);
   const seasonControl = seasonOptions.length > 1 ? (
-    <Select aria-label="Season" size="sm" variant="ghost" value={seasonValue}
+    <Select menuClassName="watch-select-menu" aria-label="Season" size="sm" variant="ghost" value={seasonValue}
       className="pk-touch-target" options={seasonOptions} menuWidth={340} searchable={false}
       triggerLabel={currentSeasonLabel}
       onValueChange={(value) => {
@@ -456,7 +456,7 @@ export function StoryPlayer({
         : 'max-w-[min(76rem,max(38rem,calc((100svh-10rem)*16/9)))]'}`}>
         <div data-cinema-stage={theaterMode ? "true" : undefined} className={theaterMode ? "watch-cinema-stage" : "watch-stage"}>
           {theaterMode && <button ref={exitCinema} type="button" onClick={toggleCinema} className="watch-exit-cinema pk-touch-target">Exit cinema</button>}
-          <div className={`relative w-full rounded-xl shadow-cozy ${dimLights ? "z-[70]" : ""}`}>
+          <div className={`watch-player-frame relative w-full ${dimLights ? "z-[70]" : ""}`}>
           {titleUnavailable || upcoming ? (
             <div role="status" className="grid aspect-video w-full place-content-center rounded-xl bg-surface p-5 text-center">
               <p className="font-display text-xl font-semibold">{titleUnavailable ? 'Coming soon' : `Episode ${episode} is upcoming`}</p>
@@ -521,14 +521,14 @@ export function StoryPlayer({
           <div ref={prefsMenu} className={`watch-toolbar relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1 ${dimLights ? 'z-[70]' : ''}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               {sourceOptions.length > 0 && (
-                <Select aria-label="Source" size="sm" variant="ghost" value={local ? 'local' : server}
+                <Select menuClassName="watch-select-menu" aria-label="Source" size="sm" variant="ghost" value={local ? 'local' : server}
                   className="pk-touch-target max-w-full"
                   triggerLabel={local ? 'Local file' : isNative && snapshot ? snapshot.providerLabel : SERVER_LABELS[server]}
                   options={local ? [{ value: 'local', label: 'Local file', disabled: true }, ...sourceOptions] : sourceOptions}
                   onValueChange={changeSource} />
               )}
               {(hasNativeAudio || hasEmbedAudio) && (
-                <Select aria-label="Audio" size="sm" variant="ghost" className="pk-touch-target"
+                <Select menuClassName="watch-select-menu" aria-label="Audio" size="sm" variant="ghost" className="pk-touch-target"
                   value={isNative ? snapshot?.audio ?? nativeAudio : dub ? 'dub' : 'sub'}
                   options={[{ value: 'sub', label: 'Sub' }, { value: 'dub', label: 'Dub' }]}
                   onValueChange={(value) => {
@@ -562,7 +562,7 @@ export function StoryPlayer({
                 className="absolute right-0 top-full z-40 mt-2 w-64 max-w-full space-y-2 rounded-xl border border-border bg-surface p-3 text-xs shadow-cozy-lg">
                 {episodic && <div className="space-y-1">
                   <p className="font-medium text-ink">Episode layout</p>
-                  <Select aria-label="Episode layout" size="sm" value={episodeLayout} onValueChange={changeEpisodeLayout}
+                  <Select menuClassName="watch-select-menu" aria-label="Episode layout" size="sm" value={episodeLayout} onValueChange={changeEpisodeLayout}
                     options={[{ value: "below", label: "Below player" }, { value: "beside", label: "Beside player" }]} />
                   <p className="text-muted lg:hidden">The sidebar is available on larger screens.</p>
                 </div>}
@@ -612,7 +612,7 @@ export function StoryPlayer({
                 <p className="text-xs text-muted">Episode information is unavailable. Availability varies by source.</p>
               )}
               {max > rangeSize && (
-                <Select aria-label="Episode range" size="sm" variant="ghost" value={String(Math.floor((rangeStart - 1) / rangeSize))}
+                <Select menuClassName="watch-select-menu" aria-label="Episode range" size="sm" variant="ghost" value={String(Math.floor((rangeStart - 1) / rangeSize))}
                   className="pk-touch-target" onValueChange={(value) => setRange(Number(value))}
                   options={Array.from({ length: Math.ceil(max / rangeSize) }, (_, i) => ({
                     value: String(i), label: `Episodes ${i * rangeSize + 1}–${Math.min(max, (i + 1) * rangeSize)}`,

@@ -281,13 +281,14 @@ export function StoryHubClient({
         <Link href={detailsUrl} className="pk-touch-target inline-flex min-h-9 items-center gap-2 text-xs font-medium text-muted hover:text-accent"><ArrowLeft size={15} /> Story details</Link>
         <StoryPlayer key={story.id} story={story} onlineEnabled={onlineEnabled} relations={related} animeSeasons={animeSeasons}
           renderContinuation={story.mediaType === 'anime' ? (season, episode) => <WatchContinuation entries={buildCrossMediaEntries({ story, bridges, siblings: [], relations: allRelations.filter(r => ['SOURCE', 'ADAPTATION', 'PARENT'].includes(r.relationType) && (r.mediaType === 'manga' || r.mediaType === 'manhwa')) })} season={season} episode={episode} /> : undefined}>
-          {story.synopsis && <section aria-label={"About " + story.title} className="space-y-3 pt-4">
-            <h2 className="font-display text-xl font-semibold text-ink">About {story.title}</h2>
+          {story.synopsis && <section aria-label={"About " + story.title} className="watch-about space-y-4">
+            <h2 className="font-display text-2xl font-semibold">About {story.title}</h2>
             <div className="flex items-start gap-4">
-              {story.coverImage && <SafeCoverImage src={story.coverImage} alt="" mediaType={story.mediaType} variant="thumbnail" className="aspect-[2/3] w-16 shrink-0 rounded-md object-cover" />}
+              {story.coverImage && <SafeCoverImage src={story.coverImage} alt="" mediaType={story.mediaType} variant="thumbnail" className="aspect-[2/3] w-20 shrink-0 rounded-md object-cover sm:w-24" />}
               <div className="max-w-[65ch] space-y-1">
-                <p className={"text-sm leading-relaxed text-muted " + (expandedSynopsis ? "" : "line-clamp-3")}>{story.synopsis}</p>
-                {isLongSynopsis && <button type="button" onClick={() => setExpandedSynopsis(!expandedSynopsis)} className="pk-touch-target min-h-8 text-xs text-accent">{expandedSynopsis ? "Show less" : "Read more"}</button>}
+                <p className={"text-sm leading-relaxed " + (expandedSynopsis ? "" : "line-clamp-4")}>{story.synopsis}</p>
+                {story.genres.length > 0 && <p className="watch-about-genres">{story.genres.join(' · ')}</p>}
+                {isLongSynopsis && <button type="button" onClick={() => setExpandedSynopsis(!expandedSynopsis)} className="pk-touch-target min-h-8 text-xs underline underline-offset-4">{expandedSynopsis ? "Show less" : "Read more"}</button>}
               </div>
             </div>
           </section>}
@@ -335,175 +336,161 @@ export function StoryHubClient({
 
         <section
           aria-labelledby="story-title"
-          className="relative isolate overflow-hidden rounded-2xl py-2 sm:py-4"
+          className="story-hero relative isolate overflow-hidden"
         >
-          {(story.bannerImage || story.coverImage) && (
+          {story.bannerImage && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-[74%] overflow-hidden md:block"
+              className="story-hero-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={story.bannerImage || story.coverImage || ''}
+                src={story.bannerImage}
                 alt=""
-                className={`h-full w-full object-cover object-center ${
-                  story.bannerImage ? 'opacity-45' : 'opacity-20 blur-[2px] scale-105'
-                }`}
-              />
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 42%, transparent 100%)',
-                }}
-              />
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(180deg, color-mix(in srgb, var(--bg) 40%, transparent) 0%, transparent 25%, transparent 65%, var(--bg) 100%)',
-                }}
+                onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                className="h-full w-full object-cover object-right"
               />
             </div>
           )}
 
-          <div className="grid grid-cols-[32%_minmax(0,1fr)] items-start gap-4 sm:grid-cols-[12.5rem_minmax(0,1fr)] sm:gap-x-8 lg:grid-cols-[14.5rem_minmax(0,1fr)]">
-            <div className="aspect-[2/3] overflow-hidden rounded-xl bg-surface shadow-cozy transition-transform duration-200 sm:row-span-3">
-              <SafeCoverImage src={story.coverImage} alt="" mediaType={story.mediaType} className="h-full w-full" />
+          <div className="story-hero-layout">
+            <div className="story-hero-cover">
+              <div className="story-hero-cover-art aspect-[2/3] overflow-hidden">
+                <SafeCoverImage src={story.coverImage} alt="" mediaType={story.mediaType} priority className="h-full w-full" />
+              </div>
             </div>
 
-            <div className="min-w-0 space-y-2 sm:pt-1">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:text-sm">
-                <MediaTypeBadge mediaType={story.mediaType} />
-                {story.year && <span className="tabular-nums">{story.year}</span>}
-                {story.rating !== null && (
-                  <span className="inline-flex items-center gap-1 font-medium tabular-nums text-accent">
-                    <Star size={13} fill="currentColor" aria-hidden="true" />
-                    {story.rating.toFixed(1)}
-                  </span>
+            <div className="story-hero-copy min-w-0 space-y-4">
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:text-sm">
+                  <MediaTypeBadge mediaType={story.mediaType} />
+                  {story.year && <span className="tabular-nums">{story.year}</span>}
+                  {story.rating !== null && (
+                    <span className="inline-flex items-center gap-1 font-medium tabular-nums text-accent">
+                      <Star size={13} fill="currentColor" aria-hidden="true" />
+                      {story.rating.toFixed(1)}
+                    </span>
+                  )}
+                  {metadata && <span>· {metadata}</span>}
+                </div>
+
+                <h1
+                  id="story-title"
+                  className="max-w-3xl break-words font-display text-[clamp(2rem,4vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-ink"
+                >
+                  {story.title}
+                </h1>
+
+                {story.nativeTitle && story.nativeTitle !== story.title && (
+                  <p className="break-words text-sm text-muted">{story.nativeTitle}</p>
                 )}
-                {metadata && <span className="hidden sm:inline">· {metadata}</span>}
               </div>
 
-              <h1
-                id="story-title"
-                className="max-w-3xl break-words font-display text-xl font-semibold leading-tight tracking-tight text-ink min-[375px]:text-2xl sm:text-4xl lg:text-[2.75rem]"
-              >
-                {story.title}
-              </h1>
+              <div className="max-w-2xl">
+                <p
+                  className={
+                    'whitespace-pre-line break-words text-sm leading-relaxed text-ink sm:text-[15px] sm:leading-relaxed ' +
+                    (!expandedSynopsis && isLongSynopsis ? 'line-clamp-3' : '')
+                  }
+                >
+                  {story.synopsis}
+                </p>
+                {isLongSynopsis && (
+                  <button
+                    type="button"
+                    aria-expanded={expandedSynopsis}
+                    onClick={() => setExpandedSynopsis(!expandedSynopsis)}
+                    className="mt-1 py-1 text-xs font-medium text-accent transition-colors duration-150 hover:underline sm:text-sm"
+                  >
+                    {expandedSynopsis ? 'Show less' : 'Read more'}
+                  </button>
+                )}
+              </div>
 
-              {story.nativeTitle && story.nativeTitle !== story.title && (
-                <p className="truncate text-xs text-muted sm:text-sm">{story.nativeTitle}</p>
-              )}
-              {metadata && (
-                <p className="text-xs text-muted sm:hidden">{metadata}</p>
-              )}
-            </div>
-
-            <div className="col-span-2 max-w-2xl sm:col-span-1">
-              <p
-                className={
-                  'whitespace-pre-line break-words text-sm leading-relaxed text-ink/90 sm:text-[15px] sm:leading-relaxed ' +
-                  (!expandedSynopsis && isLongSynopsis ? 'line-clamp-3' : '')
-                }
-              >
-                {story.synopsis}
-              </p>
-              {isLongSynopsis && (
+              <div className="flex flex-wrap items-center gap-2.5 pt-1 sm:gap-3">
+                {story.status !== 'upcoming' && (
+                  <Link
+                    href={detailsUrl + '?open=1'}
+                    className={buttonClasses({ className: 'min-h-11 px-5 max-sm:flex-1' })}
+                  >
+                    <ActionIcon size={16} aria-hidden="true" />
+                    <span>{primaryActionLabel}</span>
+                  </Link>
+                )}
+                {entry ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      removeEntry(story.id);
+                    }}
+                    aria-label="Remove from My Shelf"
+                    aria-pressed="true"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-accent/40 bg-surface px-4 text-sm font-medium text-accent transition-colors duration-150 hover:border-rose hover:text-rose"
+                  >
+                    <Check size={15} aria-hidden="true" />
+                    <span>On Your Shelf</span>
+                  </button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    aria-label="Add to My Shelf"
+                    className="min-h-11 max-sm:flex-1"
+                    onClick={() => {
+                      upsertFromStory(story, 'plan_to');
+                    }}
+                  >
+                    <Bookmark size={16} aria-hidden="true" />
+                    <span>Add to My Shelf</span>
+                  </Button>
+                )}
                 <button
                   type="button"
-                  aria-expanded={expandedSynopsis}
-                  onClick={() => setExpandedSynopsis(!expandedSynopsis)}
-                  className="mt-1 py-1 text-xs font-medium text-accent transition-colors duration-150 hover:underline sm:text-sm"
+                  aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                  aria-pressed={isFavorite}
+                  onClick={() => setIsFavorite(toggleFavoriteStory(story.id).isFavorite)}
+                  className="flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:bg-elevated hover:text-rose aria-pressed:text-rose"
                 >
-                  {expandedSynopsis ? 'Show less' : 'Read more'}
+                  <Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
                 </button>
-              )}
-            </div>
+              </div>
+            {entry && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Select
+                  aria-label="Shelf status"
+                  value={entry.status}
+                  onValueChange={(v) => updateStatus(story.id, v as ShelfStatus)}
+                  options={(Object.keys(getStatusLabels(isWatchable)) as ShelfStatus[]).map((st) => ({
+                    value: st,
+                    label: getStatusLabels(isWatchable)[st],
+                  }))}
+                />
 
-            <div className="col-span-2 flex flex-wrap items-center gap-2.5 pt-1 sm:col-span-1 sm:gap-3">
-              {story.status !== 'upcoming' && (
-                <Link
-                  href={detailsUrl + '?open=1'}
-                  className={buttonClasses({ className: 'min-h-11 px-5 max-sm:flex-1' })}
-                >
-                  <ActionIcon size={16} aria-hidden="true" />
-                  <span>{primaryActionLabel}</span>
-                </Link>
-              )}
-              {entry ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    removeEntry(story.id);
-                  }}
-                  aria-label="Remove from My Shelf"
-                  aria-pressed="true"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-accent/40 bg-surface px-4 text-sm font-medium text-accent transition-colors duration-150 hover:border-rose hover:text-rose"
-                >
-                  <Check size={15} aria-hidden="true" />
-                  <span>On Your Shelf</span>
-                </button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  aria-label="Add to My Shelf"
-                  className="min-h-11 max-sm:flex-1"
-                  onClick={() => {
-                    upsertFromStory(story, 'plan_to');
-                  }}
-                >
-                  <Bookmark size={16} aria-hidden="true" />
-                  <span>Save</span>
-                </Button>
-              )}
-              <button
-                type="button"
-                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                aria-pressed={isFavorite}
-                onClick={() => setIsFavorite(toggleFavoriteStory(story.id).isFavorite)}
-                className="flex h-11 w-11 items-center justify-center rounded-lg border border-transparent text-muted transition-colors duration-150 hover:border-border hover:bg-surface hover:text-rose aria-pressed:text-rose"
-              >
-                <Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
-              </button>
+                <div className="inline-flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => decrementProgress(story.id)}
+                    aria-label="Decrease progress"
+                    className="h-11 w-11 flex items-center justify-center rounded-lg text-muted transition-all duration-150 hover:bg-elevated hover:text-ink active:scale-90"
+                  >
+                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <span className="min-w-[4.5rem] text-center text-xs font-semibold tabular-nums text-ink">
+                    {entry.progress}
+                    {entry.totalUnits ? ` / ${entry.totalUnits}` : ''} {entry.unitLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => incrementProgress(story.id)}
+                    aria-label="Increase progress"
+                    className="h-11 w-11 flex items-center justify-center rounded-lg text-accent transition-all duration-150 hover:bg-elevated active:scale-90"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
             </div>
           </div>
-          {entry && (
-            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 sm:ml-[14.5rem] lg:ml-[16.5rem]">
-              <Select
-                aria-label="Shelf status"
-                value={entry.status}
-                onValueChange={(v) => updateStatus(story.id, v as ShelfStatus)}
-                options={(Object.keys(getStatusLabels(isWatchable)) as ShelfStatus[]).map((st) => ({
-                  value: st,
-                  label: getStatusLabels(isWatchable)[st],
-                }))}
-              />
-
-              <div className="inline-flex items-center">
-                <button
-                  type="button"
-                  onClick={() => decrementProgress(story.id)}
-                  aria-label="Decrease progress"
-                  className="h-11 w-11 flex items-center justify-center rounded-lg text-muted transition-all duration-150 hover:bg-elevated hover:text-ink active:scale-90"
-                >
-                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-                <span className="min-w-[4.5rem] text-center text-xs font-semibold tabular-nums text-ink">
-                  {entry.progress}
-                  {entry.totalUnits ? ` / ${entry.totalUnits}` : ''} {entry.unitLabel}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => incrementProgress(story.id)}
-                  aria-label="Increase progress"
-                  className="h-11 w-11 flex items-center justify-center rounded-lg text-accent transition-all duration-150 hover:bg-elevated active:scale-90"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          )}
         </section>
       </div>
 
