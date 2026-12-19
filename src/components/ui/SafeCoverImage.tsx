@@ -11,6 +11,7 @@ import type { MediaType } from './MediaTypeBadge';
 
 interface SafeCoverImageProps {
   src?: string | null;
+  fallbackSrc?: string | null;
   alt: string;
   mediaType?: MediaType;
   className?: string;
@@ -50,8 +51,14 @@ const POSTER_PALETTES: Record<
   },
 };
 
-export function SafeCoverImage({
+export function SafeCoverImage(props: SafeCoverImageProps) {
+  // Reset the attempt state when a recycled card receives a different image.
+  return <CoverImage key={JSON.stringify([props.src, props.fallbackSrc, props.variant])} {...props} />;
+}
+
+function CoverImage({
   src,
+  fallbackSrc,
   alt,
   mediaType = 'anime',
   className = '',
@@ -64,6 +71,8 @@ export function SafeCoverImage({
   const resolvedSizes = srcSet ? (sizes ?? defaultArtworkSizes(variant)) : undefined;
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [useOriginal, setUseOriginal] = useState(false);
+  const [useFallback, setUseFallback] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
@@ -73,9 +82,9 @@ export function SafeCoverImage({
     } else {
       setLoaded(false);
     }
-  }, [resolvedSrc]);
+  }, [resolvedSrc, useOriginal, useFallback]);
 
-  if (!resolvedSrc || failed) {
+  if ((!resolvedSrc && !fallbackSrc) || failed) {
     const palette = POSTER_PALETTES[mediaType];
     return (
       <div
@@ -122,15 +131,27 @@ export function SafeCoverImage({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         ref={imgRef}
-        src={resolvedSrc}
-        srcSet={srcSet}
-        sizes={resolvedSizes}
+        src={useFallback ? fallbackSrc! : useOriginal ? (src ?? resolvedSrc ?? undefined) : (resolvedSrc ?? fallbackSrc ?? undefined)}
+        srcSet={useOriginal || useFallback || !resolvedSrc ? undefined : srcSet}
+        sizes={useOriginal || useFallback || !resolvedSrc ? undefined : resolvedSizes}
         alt={alt}
         loading={priority ? 'eager' : 'lazy'}
         decoding="async"
         fetchPriority={priority ? 'high' : undefined}
         onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        onError={() => {
+          // A responsive or resized CDN variant can be unavailable even when
+          // the supplied original exists. Try it once without srcSet.
+          if (!useFallback && resolvedSrc && !useOriginal && src && (src !== resolvedSrc || srcSet)) {
+            setLoaded(false);
+            setUseOriginal(true);
+          } else if (!useFallback && resolvedSrc && fallbackSrc && fallbackSrc !== src) {
+            setLoaded(false);
+            setUseFallback(true);
+          } else {
+            setFailed(true);
+          }
+        }}
         className={`h-full w-full object-cover transition-[opacity,transform] duration-300 ease-out ${
           loaded ? 'scale-100 opacity-100' : 'scale-[1.02] opacity-0'
         }`}

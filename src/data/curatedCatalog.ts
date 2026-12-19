@@ -11,7 +11,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2023,
     status: 'completed',
     rating: 9.2,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-gHSraOSa0nBS.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-qQTzQnEJJ3oB.jpg',
     bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/154587-ivXNJ23SM1xB.jpg',
     synopsis:
       'After a ten-year quest to defeat the Demon King, the elven mage Frieren watches her mortal companions grow old and embarks on a quiet, heartfelt journey to understand human connection and memory.',
@@ -35,8 +35,8 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2020,
     status: 'ongoing',
     rating: 8.9,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx118586-F0Lp86X3N3oU.jpg',
-    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/banner/118586-5sK6x4J9vP3k.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx118586-CXKgWikBFQgS.jpg',
+    bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/banner/118586-R1c7mc72oPvS.jpg',
     synopsis:
       'The acclaimed original manga by Kanehito Yamada and Tsukasa Abe following Frieren, Fern, and Stark across tranquil northern towns and lingering memories of heroes past.',
     genres: ['Fantasy', 'Adventure', 'Slice of Life'],
@@ -61,7 +61,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2024,
     status: 'completed',
     rating: 8.5,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx151807-m1gX3iwfIsLu.png',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx151807-it355ZgzquUd.png',
     bannerImage: null,
     synopsis:
       'In a world of dungeon gates and hunters, Sung Jinwoo—known as the weakest hunter of all mankind—awakens a mysterious System that lets him level up without limits.',
@@ -85,7 +85,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2018,
     status: 'completed',
     rating: 8.8,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx105398-b673Vt5ZSag3.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx105398-b673Vt5ZSuz3.jpg',
     bannerImage: null,
     synopsis:
       'The iconic Korean webtoon illustrated by DUBU (REDICE Studio), famed for its kinetic vertical-scroll action and Sung Jinwoo’s rise as the Shadow Monarch.',
@@ -111,7 +111,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2024,
     status: 'completed',
     rating: 8.7,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx174788-uM1i3pI4j7K0.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx174788-9LsUnn0oEppv.jpg',
     bannerImage: null,
     synopsis:
       'Two young girls—confident Fujino and reclusive Kyomoto—bond over a shared passion for drawing manga in a luminous, deeply moving 58-minute animated film.',
@@ -135,7 +135,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2021,
     status: 'completed',
     rating: 8.7,
-    coverImage: null,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx136807-KNfQQTRD4HUK.jpg',
     bannerImage: null,
     synopsis:
       'Tatsuki Fujimoto’s tender, unforgettable one-shot manga celebrating the joy, obsession, and quiet heartbreak of creating art alongside someone you admire.',
@@ -160,7 +160,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2016,
     status: 'completed',
     rating: 8.9,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx20954-UMb6Kl7ZL8Ke.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx20954-sYRfE5jQRtSB.jpg',
     bannerImage: null,
     synopsis:
       'Haunted by his past as a childhood bully, Shoya Ishida seeks out Shoko Nishimiya—a deaf classmate he once hurt—hoping to make amends and learn to forgive himself.',
@@ -183,7 +183,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2013,
     status: 'completed',
     rating: 8.8,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx85135-09uD4z3iY3bF.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx85135-11OOnyaqV71k.png',
     bannerImage: null,
     synopsis:
       'Yoshitoki Oima’s complete 7-volume manga expands deeply on the supporting cast, the film-making arc, and Shoya and Shoko’s tender road toward healing.',
@@ -208,7 +208,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2020,
     status: 'completed',
     rating: 7.8,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx115230-uM2l9Y9wP3aC.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx115230-QHOdSN7yt8ab.jpg',
     bannerImage: null,
     synopsis:
       'Twenty-Fifth Bam enters a colossal, mysterious Tower in pursuit of his only friend Rachel, facing deadly tests and forging unexpected alliances on every floor.',
@@ -231,7 +231,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2010,
     status: 'ongoing',
     rating: 8.4,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx85143-lB74x5w7d6F0.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx85143-23oup3ETbFJk.jpg',
     bannerImage: null,
     synopsis:
       'SIU’s sprawling Korean webtoon epic filled with towering worldbuilding, political intrigue, and hundreds of richly illustrated chapters.',
@@ -279,7 +279,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 1996,
     status: 'completed',
     rating: 7.7,
-    coverImage: null,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx31929-uUQt7FMaLPwM.jpg',
     bannerImage: null,
     synopsis:
       'The atmospheric psychological thriller manga by Garon Tsuchiya and Nobuaki Minegishi that inspired Park Chan-wook’s celebrated Korean film—with a completely different ending.',
@@ -304,7 +304,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2001,
     status: 'completed',
     rating: 9.0,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx199-EGA3fW8A4g5I.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx199-sWefXJvXkDOb.jpg',
     bannerImage: null,
     synopsis:
       'Ten-year-old Chihiro wanders into a lantern-lit spirit bathhouse and must work with courage and kindness to rescue her parents and find her way home.',
@@ -375,7 +375,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2018,
     status: 'completed',
     rating: 8.4,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx98444-3g2f8W9zG1cH.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx98444-Vzysp1EsrzgD.jpg',
     bannerImage: null,
     synopsis:
       'Crisp winter air, steaming cup noodles by Mount Fuji, and the gentle friendship between solo camper Rin and cheerful newcomer Nadeshiko.',
@@ -398,7 +398,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2005,
     status: 'completed',
     rating: 8.7,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx457-2q2m6Z8xK2yR.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx457-l6cTtNgI9Bi6.png',
     bannerImage: null,
     synopsis:
       'Wandering researcher Ginko travels misty mountain villages helping people coexist with ethereal, ancient lifeforms called Mushi in quiet, meditative vignettes.',
@@ -421,7 +421,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2023,
     status: 'completed',
     rating: 8.8,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx161645-7Izc6H1fX9iA.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx161645-QLbzHXiYRgV2.jpg',
     bannerImage: null,
     synopsis:
       'Sharp-witted herbalist Maomao solves palace poisons, court mysteries, and quiet human dramas inside the imperial rear palace.',
@@ -446,7 +446,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2003,
     status: 'ongoing',
     rating: 8.9,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30104-8b2Y5z1qV0sR.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30104-sUVzNlTWZ5cu.jpg',
     bannerImage: null,
     synopsis:
       'Five-year-old Yotsuba moves into a quiet suburban town and discovers everyday wonders—from swings and cicadas to air conditioners—with infectious joy.',
@@ -469,7 +469,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2016,
     status: 'ongoing',
     rating: 8.8,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx98263-7t1a5P6kL9nB.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx98263-kIeaTXrAbGkj.jpg',
     bannerImage: null,
     synopsis:
       'Coco discovers that magic isn’t an innate gift—it is drawn with ink and intricate glyph circles—drawing her into a lush, storybook atelier full of wonder and secrets.',
@@ -494,7 +494,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2020,
     status: 'ongoing',
     rating: 8.9,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx119257-K4z8a5n2P6rT.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx119257-Pi21aq3ey9GG.jpg',
     bannerImage: null,
     synopsis:
       'Ordinary office worker Kim Dokja is the sole reader of a decade-long web novel—until the day its apocalyptic world suddenly becomes reality.',
@@ -517,7 +517,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2020,
     status: 'completed',
     rating: 8.7,
-    coverImage: null,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx121565-JaDVhpjegXvw.jpg',
     bannerImage: null,
     synopsis:
       'Told across four seasons—Spring, Summer, Autumn, and Winter—this deeply tender Korean webtoon weaves youth, first love, grief, and quiet healing.',
@@ -540,7 +540,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2014,
     status: 'completed',
     rating: 8.6,
-    coverImage: null,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/b86964-vTdn1Esqw3va.jpg',
     bannerImage: null,
     synopsis:
       'Quiet high schooler Jin Seon lives under the same roof as a polite, charismatic serial killer—his own father—until he decides to protect the next target.',
@@ -563,7 +563,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2016,
     status: 'completed',
     rating: 8.7,
-    coverImage: null,
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx100568-4BC0PsdwU4bL.png',
     bannerImage: null,
     synopsis:
       'A hauntingly quiet, poetic 21-chapter manhwa following two children walking an endless road after war, searching for a glimpse of hope on the horizon.',

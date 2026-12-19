@@ -96,7 +96,7 @@ export async function fetchAniListArt(ids = Object.values(ANILIST_ID_MAP)): Prom
       const { status, totalUnits, unitLabel } = normalizeAniListMedia(node);
       result.set(node.id, {
         release: { status, totalUnits, unitLabel },
-        coverImage: sanitizeExternalUrl(node.coverImage?.extraLarge ?? node.coverImage?.large),
+        coverImage: sanitizeExternalUrl(node.coverImage?.extraLarge) ?? sanitizeExternalUrl(node.coverImage?.large),
         bannerImage: sanitizeExternalUrl(node.bannerImage),
       });
     }

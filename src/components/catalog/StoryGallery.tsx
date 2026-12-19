@@ -48,6 +48,7 @@ function GalleryArtwork({
     <>
       <SafeCoverImage
         src={baseSrc}
+        fallbackSrc={story.coverImage}
         alt={story.title}
         mediaType={story.mediaType}
         variant={isExpanded ? 'featured' : 'poster'}

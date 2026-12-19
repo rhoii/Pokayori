@@ -98,7 +98,8 @@ export function normalizeAniListMedia(node: AniListMediaNode): StoryItem {
     rating: typeof node.averageScore === 'number' ? Number((node.averageScore / 10).toFixed(1)) : null,
     popularity: typeof node.popularity === 'number' ? node.popularity : null,
     coverImage:
-      sanitizeExternalUrl(node.coverImage?.extraLarge ?? node.coverImage?.large) ??
+      sanitizeExternalUrl(node.coverImage?.extraLarge) ??
+      sanitizeExternalUrl(node.coverImage?.large) ??
       sanitizeExternalUrl(node.bannerImage),
     bannerImage: sanitizeExternalUrl(node.bannerImage),
     synopsis: sanitizeSynopsis(node.description),

@@ -1,6 +1,7 @@
 import { sortAndFormatChapters, parseChapterNumber } from '../chapters';
 import { selectBestSeriesMatch } from '../matcher';
 import type { StoryItem } from '@/types/story';
+import { fetchAniListArt } from '@/lib/catalog/coverEnricher';
 import {
   MangaProviderError,
   type MangaChapterProvider,
@@ -635,6 +636,16 @@ export async function fetchRecentMangaDexChapters(
     const byId = new Map<string, MangaDexMangaRaw>();
     for (const m of mangaList) byId.set(m.id, m);
 
+    // MangaDex explicitly links some titles to AniList. Its upload CDN can
+    // serve an HTML browser challenge in place of an image, so prefer the
+    // cover returned for that exact linked ID when it is available.
+    const linkedIds = [...new Set(mangaList
+      .map((m) => m.attributes.links?.al)
+      .filter((id): id is string => Boolean(id && /^\d+$/.test(id))))];
+    const linkedArt = linkedIds.length
+      ? await fetchAniListArt(linkedIds.map(Number))
+      : new Map<number, { coverImage: string | null }>();
+
     const items: StoryItem[] = [];
     for (const [mangaId, chInfo] of collected.entries()) {
       const m = byId.get(mangaId);
@@ -648,9 +659,9 @@ export async function fetchRecentMangaDexChapters(
         'Untitled';
       const coverRel = m.relationships?.find((r) => r.type === 'cover_art');
       const fileName = coverRel?.attributes?.fileName;
-      if (!fileName) continue;
-
       const alId = m.attributes.links?.al;
+      const linkedCover = alId && /^\d+$/.test(alId) ? linkedArt.get(Number(alId))?.coverImage : null;
+      if (!fileName && !linkedCover) continue;
       const storyId =
         alId && /^\d+$/.test(alId)
           ? `anilist-${mediaType}-${alId}`
@@ -680,7 +691,8 @@ export async function fetchRecentMangaDexChapters(
         latestChapter: chInfo.chapterLabel,
         status,
         rating: 7.8, // MangaDex chapter feed does not return aggregate score; verified hosted pages > 0
-        coverImage: `${MANGADEX_UPLOADS_BASE}/covers/${mangaId}/${encodeURIComponent(fileName)}.512.jpg`,
+        coverImage: linkedCover
+          ?? `${MANGADEX_UPLOADS_BASE}/covers/${mangaId}/${encodeURIComponent(fileName!)}.512.jpg`,
         bannerImage: null,
         synopsis: synopsis.slice(0, 400),
         genres: [mediaType === 'manhwa' ? 'Manhwa' : 'Manga'],
