@@ -251,8 +251,8 @@ describe('Multi-Provider Streaming Engine', () => {
   it('registers AniKoto primary and Miruro secondary (both enabled) in the default anime HLS registry', () => {
     const defaultMgr = new ProviderManager();
     const animeProviders = defaultMgr.animeRegistry.listAll();
-    expect(animeProviders.map((p) => p.id)).toEqual(['anime-hls', 'miruro-hls']);
-    expect(animeProviders.every((p) => p.enabled && p.capabilities.hls && !p.capabilities.embedOnly)).toBe(true);
+    expect(animeProviders.map((p) => p.id)).toEqual(['anime-hls', 'miruro-hls', 'authorized-hls']);
+    expect(animeProviders.slice(0, 2).every((p) => p.enabled && p.capabilities.hls && !p.capabilities.embedOnly)).toBe(true);
     expect(defaultMgr.movieTvRegistry.listAll().map((p) => p.id)).toEqual(['bingebang', 'cinepro']);
   });
 

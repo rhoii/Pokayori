@@ -26,6 +26,7 @@ const SERVER_LABELS: Record<string, string> = {
   Miruro: 'Shinpachi',
   NativeBinge: 'Sadaharu',
   NativeOnline: 'Okita',
+  AuthorizedHls: 'Authorized HLS',
   BingeAPI: 'Sadaharu',
   VixSrc: 'Otae',
   CineSrc: 'Takasugi',
@@ -45,6 +46,7 @@ const NATIVE_SOURCES: Record<string, string> = {
   Miruro: 'miruro',
   NativeBinge: 'binge',
   NativeOnline: 'online',
+  AuthorizedHls: 'authorized-hls',
 };
 const HEALTH_IDS: Record<string, string> = {
   AniKoto: 'anime-hls',
@@ -100,10 +102,11 @@ function seasonLabel(season: number) {
 }
 
 export function StoryPlayer({
-  story, onlineEnabled = false, relations = [], animeSeasons = [], children, renderContinuation,
+  story, onlineEnabled = false, authorizedEnabled = false, relations = [], animeSeasons = [], children, renderContinuation,
 }: {
   story: StoryItem;
   onlineEnabled?: boolean;
+  authorizedEnabled?: boolean;
   relations?: StoryRelation[];
   animeSeasons?: AnimeSeasonEntry[];
   children?: React.ReactNode;
@@ -383,7 +386,7 @@ export function StoryPlayer({
   }
 
   const nativeAutomatic = anime ? 'Episodes' : 'Yorozuya';
-  const nativeServers = [nativeAutomatic, 'AniKoto', 'Miruro', 'NativeBinge', ...(onlineEnabled ? ['NativeOnline'] : [])];
+  const nativeServers = [nativeAutomatic, 'AniKoto', 'Miruro', 'NativeBinge', ...(onlineEnabled ? ['NativeOnline'] : []), ...(authorizedEnabled && anime ? ['AuthorizedHls'] : [])];
   const serverList = anime
     ? [...nativeServers, ...(id || aniId ? ['MegaPlay'] : []), ...(aniId ? ['AniXo'] : []),
       ...(id ? ['MegaVid'] : []), ...(solo ? ['BingeAPI', 'VidSrc'] : [])]
@@ -469,7 +472,7 @@ export function StoryPlayer({
                 if (canAdvance && localFiles[episodeKey(season, episode + 1)]) select(season, episode + 1);
               } : undefined} />
           ) : isNative ? (
-            <AnimePahe key={position} onlineEnabled={onlineEnabled} preferredSource={nativeSource}
+            <AnimePahe key={position} onlineEnabled={onlineEnabled} authorizedEnabled={authorizedEnabled} preferredSource={nativeSource}
               preferredAudio={nativeAudio} autoNext={auto} autoplay={autoplay}
               hideInlineSettings onPlaybackSnapshot={setSnapshot}
               theaterMode={theaterMode} onToggleTheater={toggleCinema}

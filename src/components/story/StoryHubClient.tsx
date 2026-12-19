@@ -102,12 +102,14 @@ function getStatusLabels(isWatchable: boolean): Record<ShelfStatus, string> {
 export function StoryHubClient({
   detail,
   onlineEnabled = false,
+  authorizedEnabled = false,
   mediaOpen = false,
   initialChapter,
 }: {
   detail: StoryDetailPayload;
   trailerId?: string | null;
   onlineEnabled?: boolean;
+  authorizedEnabled?: boolean;
   mediaOpen?: boolean;
   initialChapter?: string;
 }) {
@@ -279,7 +281,7 @@ export function StoryHubClient({
     return (
       <section aria-label="Watch" className="mx-auto min-w-0 max-w-[76rem] space-y-3">
         <Link href={detailsUrl} className="pk-touch-target inline-flex min-h-9 items-center gap-2 text-xs font-medium text-muted hover:text-accent"><ArrowLeft size={15} /> Story details</Link>
-        <StoryPlayer key={story.id} story={story} onlineEnabled={onlineEnabled} relations={related} animeSeasons={animeSeasons}
+        <StoryPlayer key={story.id} story={story} onlineEnabled={onlineEnabled} authorizedEnabled={authorizedEnabled} relations={related} animeSeasons={animeSeasons}
           renderContinuation={story.mediaType === 'anime' ? (season, episode) => <WatchContinuation entries={buildCrossMediaEntries({ story, bridges, siblings: [], relations: allRelations.filter(r => ['SOURCE', 'ADAPTATION', 'PARENT'].includes(r.relationType) && (r.mediaType === 'manga' || r.mediaType === 'manhwa')) })} season={season} episode={episode} /> : undefined}>
           {story.synopsis && <section aria-label={"About " + story.title} className="watch-about space-y-4">
             <h2 className="font-display text-2xl font-semibold">About {story.title}</h2>

@@ -1,5 +1,5 @@
 import { resolveOnlineEpisode } from '@/lib/scraper/online';
-import { resolveHiAnime } from '@/lib/scraper/hianime';
+import { authorizedHlsProvider } from '@/lib/streaming/providers/authorized-hls';
 import { resolveAnikoto } from '@/lib/scraper/anikoto';
 import { resolveMiruro } from '@/lib/scraper/miruro';
 import { resolveTmdbAnime } from '@/lib/scraper/tmdbAnime';
@@ -161,6 +161,11 @@ export async function GET(req: Request) {
       { status: 503, headers }
     );
   }
+  if (rawSource === 'hianime' || rawSource === 'authorized-hls') {
+    if (rawSource === 'hianime' || !authorizedHlsProvider.enabled) {
+      return Response.json({ error: 'No authorized HLS feed configured for this source.', code: 'PROVIDER_UNCONFIGURED' }, { status: 503, headers });
+    }
+  }
 
   if (!force && isProviderCoolingDown(rawSource)) {
     logStreamDiagnostic('provider.cooldown', { source: rawSource });
@@ -199,9 +204,12 @@ export async function GET(req: Request) {
         if (rawSource === 'miruro') {
           return resolveMiruro(title, episode, ani, mal);
         }
-        if (rawSource === 'hianime') {
-          const { HiAnime } = await import('aniwatch');
-          return resolveHiAnime(new HiAnime.Scraper(), title, alternative || '', episode);
+        if (rawSource === 'authorized-hls') {
+          const result = await authorizedHlsProvider.getSources({ mediaType: 'anime', anilistId: ani, malId: mal, season: 1, episode }, req.signal);
+          return { provider: 'Authorized HLS', title, options: result.sources.map(s => ({
+            url: s.url, hls: true, label: `${s.language === 'dub' ? 'Dub' : 'Sub'} · ${s.quality || 'Auto'}`,
+            tracks: result.subtitles.filter(t => t.format === 'vtt').map(t => ({ src: t.url, label: t.label })),
+          })) };
         }
         if (rawSource === 'animegg') {
           return animeGG(title, episode, alternative);

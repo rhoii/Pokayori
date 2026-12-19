@@ -12,6 +12,7 @@ import { resolveAnimeSeasons } from '@/lib/catalog/animeSeasons';
 import { CURATED_BRIDGES, CURATED_STORIES } from '@/data/curatedCatalog';
 import type { ReadingAdaptation } from '@/types/story';
 import { rankRecommendations } from '@/lib/catalog/recommendations';
+import { authorizedFeedUrl } from '@/lib/streaming/providers/authorized-hls';
 
 export const dynamic = 'force-dynamic';
 
@@ -185,5 +186,5 @@ export default async function StoryHubPage({
       .map((relation) => ({ ...relation, id: canonicalId(relation.id) })),
   };
 
-  return <StoryHubClient key={id} mediaOpen={mediaOpen} initialChapter={initialChapter} detail={hydratedDetail} trailerId={null} onlineEnabled={Boolean(process.env.ONLINE_ANIME_API_URL)} />;
+  return <StoryHubClient key={id} mediaOpen={mediaOpen} initialChapter={initialChapter} detail={hydratedDetail} trailerId={null} onlineEnabled={Boolean(process.env.ONLINE_ANIME_API_URL)} authorizedEnabled={Boolean(authorizedFeedUrl())} />;
 }

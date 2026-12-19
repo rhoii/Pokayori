@@ -48,6 +48,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   anikoto: 'Yorozuya',
   Miruro: 'Shinpachi',
   miruro: 'Shinpachi',
+  'authorized-hls': 'Authorized HLS',
+  'Authorized HLS': 'Authorized HLS',
   BingeAPI: 'Sadaharu',
   binge: 'Sadaharu',
   Online: 'Okita',
@@ -79,6 +81,7 @@ export interface AnimePlaybackSnapshot {
 
 type Props={
   onlineEnabled?:boolean;
+  authorizedEnabled?:boolean;
   story:StoryItem;
   episode:number;
   preferredSource?:string;
@@ -115,6 +118,7 @@ export function AnimePahe({
   onPlaybackSnapshot,
   onNext,
   onlineEnabled=false,
+  authorizedEnabled=false,
   onUseServer,
   onTotalEpisodes,
   onProgress,
@@ -553,6 +557,7 @@ export function AnimePahe({
           ...(onlineEnabled ? [{ value: 'online', label: 'Okita' }] : []),
           { value: 'anikoto', label: 'Yorozuya (Ad-free HLS)' },
           { value: 'miruro', label: 'Shinpachi (Miruro HLS)' },
+          ...(authorizedEnabled ? [{ value: 'authorized-hls', label: 'Authorized HLS' }] : []),
           { value: 'binge', label: 'Sadaharu (Ad-free)' },
         ]}
       />}
@@ -606,6 +611,7 @@ export function AnimePahe({
               ...(onlineEnabled ? [{ value: 'online', label: 'Okita' }] : []),
               { value: 'anikoto', label: 'Yorozuya (Ad-free HLS)' },
               { value: 'miruro', label: 'Shinpachi (Miruro HLS)' },
+              ...(authorizedEnabled ? [{ value: 'authorized-hls', label: 'Authorized HLS' }] : []),
               { value: 'binge', label: 'Sadaharu (Ad-free)' },
             ]}
           />
