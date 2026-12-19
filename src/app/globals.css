@@ -1036,20 +1036,28 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
   background: var(--surface);
   box-shadow: 3px 5px 9px var(--shelf-contact-shadow);
 }
-.shelf-selected {
-  position: relative;
+.shelf-preview-popover {
+  position: fixed;
+  z-index: 80;
   display: flex;
-  align-items: flex-start;
-  gap: clamp(1rem, 3vw, 2rem);
-  padding: clamp(1rem, 2.5vw, 1.75rem);
-  border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 96%, var(--accent));
-  border-radius: .375rem;
+  flex-direction: column;
+  gap: .85rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  border: 2px solid var(--shelf-wood-front);
+  border-top-color: var(--shelf-wood-top);
+  border-radius: .6rem;
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 12px 34px rgba(25, 12, 5, .25), inset 0 1px var(--shelf-wood-highlight);
   animation: shelf-selection-in 180ms ease-out;
 }
 @keyframes shelf-selection-in { from { opacity: .65; } to { opacity: 1; } }
-.shelf-selected .shelf-preview-cover { width: clamp(6rem, 18vw, 11rem); flex: none; }
-.shelf-selection-info { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: .75rem; }
+.shelf-preview-summary { display: flex; align-items: flex-start; gap: .85rem; padding-right: 1.75rem; }
+.shelf-preview-popover .shelf-preview-cover { width: 4.75rem; flex: none; }
+.shelf-preview-heading { display: flex; min-width: 0; flex-direction: column; gap: .3rem; overflow-wrap: anywhere; }
+.shelf-selection-info { display: flex; min-width: 0; flex-direction: column; gap: .6rem; }
 .shelf-selection-info .shelf-progress-track { max-width: 22rem; margin-top: 0; }
 .shelf-selection-close {
   position: absolute;
@@ -1064,9 +1072,16 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
 }
 .shelf-selection-close:hover { color: var(--text-primary); background: var(--elevated); }
 .shelf-selection-management { display: flex; flex-direction: column; gap: .5rem; }
-@media (max-width: 520px) {
-  .shelf-selected { flex-direction: column; }
-  .shelf-selected .shelf-preview-cover { width: 7.5rem; }
+@media (max-width: 640px) {
+  .shelf-preview-popover {
+    top: auto !important;
+    left: 0 !important;
+    bottom: 0;
+    width: 100% !important;
+    max-height: 75dvh !important;
+    border-radius: .85rem .85rem 0 0;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
 }
 .my-shelf .shelf-header {
   padding-bottom: 1rem;
@@ -1267,7 +1282,7 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
   .my-shelf .shelf-categories button { min-height: 2.75rem; padding-inline: .5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shelf-selected { animation: none; }
+  .shelf-preview-popover { animation: none; }
   .shelf-book, .shelf-book:hover, .shelf-book:focus-visible, .shelf-book[data-selected='true'] {
     --book-turn: 15deg;
     --book-lift: 0px;

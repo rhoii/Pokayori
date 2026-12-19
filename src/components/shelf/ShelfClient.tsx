@@ -55,6 +55,8 @@ export function ShelfClient({
   const [archived, setArchived] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [previewAnchor, setPreviewAnchor] = useState<HTMLButtonElement | null>(null);
+  const [keyboardSelection, setKeyboardSelection] = useState(false);
   const [pick, setPick] = useState<ShelfEntry | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [, setProgressRevision] = useState(0);
@@ -232,8 +234,10 @@ export function ShelfClient({
             <button type="button" onClick={resetFilters} className="mt-3 text-sm text-accent hover:underline">Clear filters</button>}
         </div> :
         <ShelfWall groups={shelves} getCover={cover} readStorage={mounted} selectedId={selectedId}
-          onSelect={entry => setSelectedId(entry.storyId)} />}
-    {selected && <SelectedBookDetails key={selected.storyId} entry={selected} coverUrl={cover(selected)}
+          onSelect={(entry, anchor, keyboard) => {
+            setPreviewAnchor(anchor ?? null); setKeyboardSelection(Boolean(keyboard)); setSelectedId(entry.storyId);
+          }} />}
+    {selected && previewAnchor && <SelectedBookDetails key={selected.storyId} anchor={previewAnchor} keyboardSelection={keyboardSelection} entry={selected} coverUrl={cover(selected)}
       displayCategory={formats[selected.storyId] ?? selected.displayCategory ?? (selected.mediaType === 'anime' ? 'unclassified' : selected.mediaType)}
       year={yearMap[selected.storyId]} synopsis={synopsisMap[selected.storyId]} isFavorite={favorites.has(selected.storyId)}
       mounted={mounted} onClose={() => setSelectedId(null)} onToggleFavorite={() => toggleFavorite(selected.storyId)}

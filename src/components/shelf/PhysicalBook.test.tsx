@@ -21,7 +21,7 @@ it('shows the actual cover at rest without a floating preview and selects on cli
   fireEvent.mouseLeave(book);
   expect(book.querySelector('.shelf-book-front')).toBeTruthy();
   fireEvent.click(book);
-  expect(select).toHaveBeenCalledWith(entry);
+  expect(select).toHaveBeenCalledWith(entry, book, true);
   rerender(<PhysicalBook entry={entry} coverUrl="/cover.jpg" onSelect={select} readStorage selected />);
   expect(book).toHaveAttribute('aria-pressed', 'true');
   expect(book.querySelector('.shelf-book-front')).toBeTruthy();

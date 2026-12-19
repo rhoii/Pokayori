@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { Check, Heart, MoreHorizontal, RotateCcw, Star, Trash2, X } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
@@ -9,6 +10,8 @@ import { hasResumeProgress, isWatchableMedia, shelfProgress, shelfResumeUrl, SHE
 import type { ShelfEntry, ShelfStatus } from '@/types/story';
 
 interface Props {
+  anchor: HTMLButtonElement;
+  keyboardSelection: boolean;
   entry: ShelfEntry;
   coverUrl: string | null;
   displayCategory?: ShelfFormat;
@@ -24,10 +27,61 @@ interface Props {
   onRemove: () => void;
 }
 
-export function SelectedBookDetails({ entry, coverUrl, displayCategory, year, synopsis, isFavorite,
+export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl, displayCategory, year, synopsis, isFavorite,
   mounted, onClose, onToggleFavorite, onUpdateStatus, onSetRating, onResetProgress, onRemove }: Props) {
   const [manageOpen, setManageOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [placement, setPlacement] = useState<React.CSSProperties>({ visibility: 'hidden' });
+  const closeAndFocus = () => { onClose(); anchor.focus({ preventScroll: true }); };
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const position = () => {
+      const rect = anchor.getBoundingClientRect();
+      const margin = 12, gap = 14;
+      const width = Math.min(390, window.innerWidth - margin * 2);
+      const height = Math.min(element.offsetHeight || 360, window.innerHeight - margin * 2);
+      const right = window.innerWidth - rect.right - gap - margin;
+      const left = rect.left - gap - margin;
+      let x: number, y: number, maxHeight = window.innerHeight - margin * 2;
+      if (right >= width || left >= width) {
+        x = right >= width ? rect.right + gap : rect.left - gap - width;
+        y = Math.max(margin, Math.min(rect.top, window.innerHeight - height - margin));
+      } else {
+        const below = window.innerHeight - rect.bottom - gap - margin;
+        const above = rect.top - gap - margin;
+        const useBelow = below >= above;
+        maxHeight = Math.max(0, useBelow ? below : above);
+        x = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+        y = useBelow ? rect.bottom + gap : Math.max(margin, rect.top - gap - Math.min(height, maxHeight));
+      }
+      const next = { left: x, top: y, width, maxHeight, visibility: 'visible' as const };
+      setPlacement(old => old.left === x && old.top === y && old.width === width && old.maxHeight === maxHeight ? old : next);
+    };
+    position();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(position);
+    observer?.observe(element);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true); };
+  }, [anchor]);
+  useEffect(() => {
+    if (keyboardSelection) closeButton.current?.focus({ preventScroll: true });
+  }, [anchor, keyboardSelection]);
+  useEffect(() => {
+    const pointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!panel.current?.contains(target) && !anchor.contains(target)) onClose();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); onClose(); anchor.focus({ preventScroll: true }); }
+    };
+    document.addEventListener('pointerdown', pointer);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', key); };
+  }, [anchor, keyboardSelection, onClose]);
   const watchable = isWatchableMedia(entry.mediaType);
   const progress = shelfProgress(entry, mounted);
   const choices: { value: ShelfStatus; label: string }[] = [
@@ -42,17 +96,22 @@ export function SelectedBookDetails({ entry, coverUrl, displayCategory, year, sy
   const action = entry.status === 'completed' ? (watchable ? 'Rewatch' : 'Reread') :
     mounted && hasResumeProgress(entry) ? (watchable ? 'Resume watching' : 'Resume reading') : watchable ? 'Watch' : 'Read';
 
-  return <section id="shelf-selected-details" className="shelf-selected" aria-label={'Story selection for ' + entry.title}
-    onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
-    <button type="button" onClick={onClose} aria-label="Close selection" className="shelf-selection-close pk-touch-target">
+  return createPortal(<section ref={panel} id="shelf-selected-details" role="dialog" aria-label={'Story selection for ' + entry.title}
+    className="shelf-preview-popover" style={placement}>
+    <button ref={closeButton} type="button" onClick={closeAndFocus} aria-label="Close selection" className="shelf-selection-close pk-touch-target">
       <X size={18} aria-hidden="true" />
     </button>
-    <PhysicalBookLarge entry={entry} coverUrl={coverUrl} />
+    <div className="shelf-preview-summary">
+      <PhysicalBookLarge entry={entry} coverUrl={coverUrl} />
+      <div className="shelf-preview-heading">
+        <p className="text-xs text-muted">{format}{year ? ' · ' + year : ''}</p>
+        <h2 className="font-display text-xl font-semibold leading-tight text-ink">{entry.title}</h2>
+        {choices.find(choice => choice.value === entry.status)?.label !== progress.label &&
+          <p className="text-sm text-muted">{choices.find(choice => choice.value === entry.status)?.label}</p>}
+      </div>
+    </div>
     <div className="shelf-selection-info">
-      <p className="text-xs text-muted">{format}{year ? ' · ' + year : ''}</p>
-      <h2 className="font-display text-2xl font-semibold leading-tight text-ink">{entry.title}</h2>
-      <p className="text-sm text-muted">{choices.find(choice => choice.value === entry.status)?.label} · {progress.label}
-        {progress.percent !== null && ' · ' + progress.percent + '%'}</p>
+      <p className="text-sm text-muted">{progress.label}{progress.percent !== null && ' · ' + progress.percent + '%'}</p>
       {progress.percent !== null && <div className="shelf-progress-track" aria-hidden="true">
         <span style={{ width: progress.percent + '%' }} />
       </div>}
@@ -94,5 +153,5 @@ export function SelectedBookDetails({ entry, coverUrl, displayCategory, year, sy
         </div>
       </div>}
     </div>
-  </section>;
+  </section>, document.body);
 }

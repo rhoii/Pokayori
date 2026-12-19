@@ -180,9 +180,9 @@ describe('ShelfClient', () => {
   it("selects a book, toggles favorite, reveals Tonight's Pick, and supports remove with Undo", () => {
     renderShelf();
 
-    // Click Solo Leveling book on the shelf to open inline selection
+    // Click Solo Leveling book to open its preview
     fireEvent.click(screen.getByRole('button', { name: /Solo Leveling/i }));
-    expect(screen.getByRole('region', { name: 'Story selection for Solo Leveling' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Story selection for Solo Leveling' })).toBeTruthy();
 
     // Toggle favorite from the selection
     fireEvent.click(screen.getByRole('button', { name: 'Add Solo Leveling to favorites' }));
@@ -204,7 +204,7 @@ describe('ShelfClient', () => {
     expect(screen.queryByRole('region', { name: /Tonight's pick/i })).toBeNull();
   });
 
-  it('keeps one inline selection and closes it without scrolling', () => {
+  it('keeps one preview and closes it without scrolling', () => {
     renderShelf();
     const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     const solo = screen.getByRole('button', { name: /Solo Leveling/i });
@@ -214,11 +214,23 @@ describe('ShelfClient', () => {
     fireEvent.click(frieren);
     expect(solo).toHaveAttribute('aria-pressed', 'false');
     expect(frieren).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('region', { name: 'Story selection for Solo Leveling' })).toBeNull();
-    expect(screen.getByRole('region', { name: "Story selection for Frieren: Beyond Journey's End" })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Story selection for Solo Leveling' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: "Story selection for Frieren: Beyond Journey's End" })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close selection' }));
-    expect(screen.queryByRole('region', { name: /Story selection for/ })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: /Story selection for/ })).toBeNull();
     expect(scroll).not.toHaveBeenCalled();
     scroll.mockRestore();
+  });
+
+  it('dismisses the preview with Escape and outside interaction', () => {
+    renderShelf();
+    const book = screen.getByRole('button', { name: /Solo Leveling/i });
+    fireEvent.click(book);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(book);
+    fireEvent.click(book);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

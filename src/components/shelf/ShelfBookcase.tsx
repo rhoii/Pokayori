@@ -27,7 +27,7 @@ export function compartmentSpan(entries: ShelfEntry[], available: number, hasWid
 export function ShelfWall({ groups, getCover, onSelect, readStorage, selectedId }: {
   groups: ShelfGroup[];
   getCover: (entry: ShelfEntry) => string | null;
-  onSelect: (entry: ShelfEntry) => void;
+  onSelect: (entry: ShelfEntry, anchor?: HTMLButtonElement, keyboard?: boolean) => void;
   readStorage: boolean;
   selectedId: string | null;
 }) {
@@ -87,7 +87,7 @@ function MeasuredCompartment({ label, span, children }: {
 export function ShelfBookcase({ entries, getCover, onSelect, readStorage, selectedId }: {
   entries: ShelfEntry[];
   getCover: (entry: ShelfEntry) => string | null;
-  onSelect: (entry: ShelfEntry) => void;
+  onSelect: (entry: ShelfEntry, anchor?: HTMLButtonElement, keyboard?: boolean) => void;
   readStorage: boolean;
   selectedId?: string | null;
 }) {
