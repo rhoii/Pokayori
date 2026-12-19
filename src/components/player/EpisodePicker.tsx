@@ -11,6 +11,7 @@ export interface EpisodeInfo {
   number: number;
   title: string | null;
   image: string | null;
+  fallbackImage?: string | null;
   airDate: string | null;
 }
 
@@ -24,18 +25,20 @@ export function episodeTitle(title: string | null | undefined, number: number) {
 }
 
 function EpisodeStill({ episode }: { episode: EpisodeInfo }) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (episode.image && failed !== episode.image) {
+  const [failures, setFailures] = useState<string[]>([]);
+  const image = [episode.image, episode.fallbackImage].find((src): src is string => Boolean(src && !failures.includes(src)));
+  if (image) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={episode.image} alt="" draggable={false} loading="lazy" decoding="async"
-        onError={() => setFailed(episode.image)} className="h-full w-full object-cover" />
+      <img key={image} src={image} alt="" draggable={false} loading="lazy" decoding="async"
+        onError={() => setFailures((current) => current.includes(image) ? current : [...current, image])}
+        className="h-full w-full object-cover" />
     );
   }
   return (
     <span role="img" aria-label={`No image for episode ${episode.number}`}
-      className="grid h-full place-items-center bg-gradient-to-br from-surface to-elevated font-display text-3xl tabular-nums text-muted sm:text-4xl">
-      <span aria-hidden="true">{String(episode.number).padStart(2, '0')}</span>
+      className="grid h-full place-items-center bg-gradient-to-br from-surface to-elevated text-xs tabular-nums text-muted">
+      <span aria-hidden="true">Episode {episode.number}</span>
     </span>
   );
 }
@@ -118,7 +121,7 @@ export function EpisodePicker({
                   onContextMenu={(event) => { event.preventDefault(); onToggleWatched(entry.number); }}
                   className={sidebar ? "group grid w-full select-none grid-cols-[42%_minmax(0,1fr)] items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-surface disabled:cursor-not-allowed " + (active ? "bg-accent/10" : "") : "group flex w-full select-none flex-col gap-2 rounded-lg text-left disabled:cursor-not-allowed"}>
                   <span className={`relative block aspect-video w-full overflow-hidden rounded-lg bg-surface ring-1 ring-inset ${active ? 'ring-accent' : 'ring-border group-hover:ring-muted'}`}>
-                    <EpisodeStill episode={entry} />
+                    <EpisodeStill key={JSON.stringify([entry.image, entry.fallbackImage])} episode={entry} />
                     {active && <span className={sidebar ? "absolute bottom-1 left-1 grid h-5 w-5 place-items-center rounded-full bg-bg text-accent" : "absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-bg text-accent"} aria-hidden="true"><Play size={14} fill="currentColor" /></span>}
                     {progress !== null && (
                       <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-bg">

@@ -8,6 +8,8 @@
 
 export interface MappedEpisodeInfo {
   episodeNumber: number;
+  providerSeasonNumber?: number;
+  providerEpisodeNumber?: number;
   absoluteEpisodeNumber?: number;
   title?: string;
   overview?: string;
@@ -21,6 +23,8 @@ export interface AnimeCrossMapping {
   anilistId?: number;
   malId?: number;
   tmdbId?: number;
+  /** TMDB ID explicitly linked by AniZip to this anime entry. */
+  episodeTmdbId?: number;
   tvdbId?: number;
   anidbId?: number;
   imdbId?: string;
@@ -43,6 +47,7 @@ interface ArmIdsResponse {
 }
 
 interface AniZipEpisode {
+  seasonNumber?: number;
   episodeNumber?: number;
   absoluteEpisodeNumber?: number;
   episode?: string;
@@ -179,6 +184,8 @@ export function normalizeCrossMapping(
 
       episodes.push({
         episodeNumber,
+        providerSeasonNumber: toPositiveInt(ep.seasonNumber),
+        providerEpisodeNumber: toPositiveInt(ep.episodeNumber),
         absoluteEpisodeNumber: absNum,
         title: cleanTitle,
         overview: cleanOverview,
@@ -210,6 +217,10 @@ export function normalizeCrossMapping(
     anilistId,
     malId,
     tmdbId,
+    episodeTmdbId: anizip?.mappings &&
+      ((seed.anilistId && anizip.mappings.anilist_id === seed.anilistId) ||
+       (seed.malId && anizip.mappings.mal_id === seed.malId))
+      ? toPositiveInt(anizip.mappings.themoviedb_id) : undefined,
     tvdbId,
     anidbId,
     imdbId,
@@ -277,7 +288,8 @@ export async function resolveAnimeCrossMapping(
       fetchJsonWithTimeout<ArmIdsResponse>(armUrl, timeoutMs, options?.signal),
       fetchJsonWithTimeout<AniZipResponse>(anizipUrl, timeoutMs, options?.signal),
     ]);
-    const normalized = normalizeCrossMapping(arm, anizip, { anilistId, malId });
+    const normalized = normalizeCrossMapping(arm, anizip, { anilistId, malId },
+      anizip?.episodes && Object.keys(anizip.episodes).length ? DEFAULT_TTL_MS : 60_000);
     if (normalized) {
       setCachedMapping(cacheKey, normalized);
     }

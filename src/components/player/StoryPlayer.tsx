@@ -162,7 +162,7 @@ export function StoryPlayer({
 
   const { providers } = useStreamingProviders(type === 'movie' || type === 'tv' ? type : 'anime');
   const { seasons, episodeMetadata, metadataLoading } = useWatchEpisodes({
-    anime, tvId: type === 'tv' ? id : null, aniId, malId: anime ? id : null, season,
+    anime, animeFormat: story.animeFormat, tvId: type === 'tv' ? id : null, aniId, malId: anime ? id : null, season,
     enabled: episodic && story.status !== 'upcoming',
   });
   const knownTotal = solo ? 12 : anime

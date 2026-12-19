@@ -20,9 +20,10 @@ interface EpisodeMetadata {
 }
 
 export function useWatchEpisodes({
-  anime, tvId, aniId, malId, season, enabled,
+  anime, animeFormat, tvId, aniId, malId, season, enabled,
 }: {
   anime: boolean;
+  animeFormat?: string | null;
   tvId: number | null;
   aniId: number | null;
   malId: number | null;
@@ -32,7 +33,10 @@ export function useWatchEpisodes({
   const params = new URLSearchParams();
   if (aniId) params.set('anilistId', String(aniId));
   if (malId) params.set('malId', String(malId));
-  const url = enabled && anime && params.size
+  if (anime && (animeFormat === 'SPECIAL' || animeFormat === 'OVA' || animeFormat === 'ONA')) {
+    params.set('format', animeFormat);
+  }
+  const url = enabled && anime && (aniId || malId)
     ? `/api/anime/episodes?${params}`
     : enabled && tvId ? `/api/tmdb/tv?id=${tvId}&season=${season}` : null;
 
