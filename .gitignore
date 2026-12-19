@@ -27,7 +27,10 @@ next-env.d.ts
 /backend/cinepro/core/
 
 # Local planning & audit docs
-/docs/
+/docs/*
+!/docs/screenshots/
+/docs/screenshots/*
+!/docs/screenshots/*.png
 /CHANGELOG.md
 
 # Logs & OS files

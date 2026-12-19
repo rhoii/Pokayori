@@ -13,7 +13,7 @@ Pokayori is a local-first story discovery, watching, reading, and tracking app. 
 
 ## Screenshots
 
-These existing screenshots show earlier captures of Pokayori. The latest shelf preview changes are not pictured yet.
+Captured from the current app in December 2026. My Shelf uses an isolated sample library.
 
 ### Home
 
@@ -31,9 +31,13 @@ These existing screenshots show earlier captures of Pokayori. The latest shelf p
 
 ![Cross-media continuation](docs/screenshots/cross-media.png)
 
-### Reading Room
+### My Shelf
 
-![Reading Room](docs/screenshots/reader.png)
+![My Shelf](docs/screenshots/my-shelf.png)
+
+### Book preview
+
+![Book preview](docs/screenshots/shelf-preview.png)
 
 ## Getting started
 
