@@ -26,6 +26,7 @@ export interface PlayerPreferences {
   autoplay: boolean;
   autoSkip: boolean;
   theaterMode: boolean;
+  episodeLayout: 'below' | 'beside';
   subStyle: SubStylePrefs;
 }
 
@@ -47,6 +48,7 @@ export const DEFAULT_PLAYER_PREFS: PlayerPreferences = {
   autoplay: false,
   autoSkip: false,
   theaterMode: false,
+  episodeLayout: 'below',
   subStyle: DEFAULT_SUB_STYLE,
 };
 
@@ -117,6 +119,7 @@ export function loadPlayerPrefs(): PlayerPreferences {
         typeof parsed.theaterMode === 'boolean'
           ? parsed.theaterMode
           : DEFAULT_PLAYER_PREFS.theaterMode,
+      episodeLayout: parsed.episodeLayout === 'beside' ? 'beside' : 'below',
       subStyle,
     };
   } catch {

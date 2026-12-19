@@ -2,7 +2,7 @@ export type ReaderMode = 'vertical' | 'single' | 'double';
 export type ReadingDirection = 'rtl' | 'ltr';
 export type ReaderWidth = 'compact' | 'standard' | 'wide' | 'full';
 export type ReaderQuality = 'original' | 'data-saver';
-export type ReaderBackground = 'espresso' | 'obsidian' | 'sepia' | 'paper';
+export type ReaderBackground = 'theme' | 'espresso' | 'obsidian' | 'sepia' | 'paper';
 export type AutoScrollSpeed = 0 | 1 | 2 | 3;
 
 export interface ReaderPrefs {
@@ -13,6 +13,9 @@ export interface ReaderPrefs {
   background: ReaderBackground;
   autoScroll: AutoScrollSpeed;
   autoHideChrome: boolean;
+  fit: 'width' | 'screen';
+  spacing: 'none' | 'small' | 'comfortable';
+  showProgress: boolean;
 }
 
 const PREFS_KEY = 'pokayori:reader:prefs:v1';
@@ -24,9 +27,12 @@ export const DEFAULT_READER_PREFS: ReaderPrefs = {
   direction: null,
   width: 'standard',
   quality: 'original',
-  background: 'espresso',
+  background: 'theme',
   autoScroll: 0,
   autoHideChrome: true,
+  fit: 'width',
+  spacing: 'none',
+  showProgress: true,
 };
 
 export function resolveEffectiveMode(
@@ -66,12 +72,16 @@ export function loadReaderPrefs(): ReaderPrefs {
             : 'standard',
         quality: parsed.quality === 'data-saver' ? 'data-saver' : 'original',
         background:
+          parsed.background === 'theme' ||
           parsed.background === 'obsidian' ||
           parsed.background === 'sepia' ||
           parsed.background === 'paper' ||
           parsed.background === 'espresso'
             ? parsed.background
-            : 'espresso',
+            : 'theme',
+        fit: parsed.fit === 'screen' ? 'screen' : 'width',
+        spacing: parsed.spacing === 'small' || parsed.spacing === 'comfortable' ? parsed.spacing : 'none',
+        showProgress: typeof parsed.showProgress === 'boolean' ? parsed.showProgress : true,
         autoScroll:
           parsed.autoScroll === 1 || parsed.autoScroll === 2 || parsed.autoScroll === 3
             ? parsed.autoScroll

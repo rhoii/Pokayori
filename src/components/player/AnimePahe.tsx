@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {StoryItem} from '@/types/story';
 import {anilistId, aniXoUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl} from '@/lib/media/providers';
 import {
@@ -68,13 +68,13 @@ type AttemptDiagnostic = {
 type Result = {provider?:string;sourceKey?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
 export interface AnimePlaybackSnapshot {
   providerLabel: string;
-  source: string;
   hasSub: boolean;
   hasDub: boolean;
+  audio: 'sub' | 'dub';
+  embedded: boolean;
   options: { label: string; url: string }[];
-  selectedIndex: number;
   selectOption: (idx: number) => void;
-  selectSource: (src: string) => void;
+  retry?: () => void;
 }
 
 type Props={
@@ -90,7 +90,7 @@ type Props={
   dimLights?:boolean;
   onDimLightsChange?:(next:boolean)=>void;
   hideInlineSettings?:boolean;
-  onPlaybackSnapshot?:(snapshot:AnimePlaybackSnapshot)=>void;
+  onPlaybackSnapshot?:(snapshot:AnimePlaybackSnapshot | null)=>void;
   onNext?:()=>void;
   onUseServer?:(server:string)=>void;
   onTotalEpisodes?:(count:number)=>void;
@@ -126,6 +126,7 @@ export function AnimePahe({
   const [result,setResult]=useState<Result>();
   const [index,setIndex]=useState(0);
   const [source,setSource]=useState(preferredSource);
+  const lastPreferredSource=useRef(preferredSource);
   const [retry,setRetry]=useState(0);
   const [error,setError]=useState('');
   const [diagnostics,setDiagnostics]=useState<AttemptDiagnostic[]>([]);
@@ -164,6 +165,9 @@ export function AnimePahe({
   const video=useRef<HTMLVideoElement>(null);
   const mal=providerId(story);
   const aniId=anilistId(story);
+  const activeFallback = (fallbackPlayer === 'anixo' || fallbackPlayer === 'vidnest') && !aniId ? 'megaplay' : fallbackPlayer;
+  const fallbackLabel = activeFallback === 'megaplay' ? 'Gintoki' : activeFallback === 'anixo' ? 'Okita' : 'Kagura';
+  const fallbackAudio = hideInlineSettings ? preferredAudio === 'dub' : fallbackDub;
   const url=result?.options[index]?.url;
   const embedded=url && /^https:\/\/(?:kwik\.(?:si|cx)\/e\/|megaplay\.buzz\/stream\/|anixo\.buzz\/embed\/|megavid\.buzz\/|vidlink\.pro\/anime\/|bingeapi\.st\/embed\/|vidsrc\.sh\/embed\/)/.test(url);
   const bookmark='pokayori:animepahe:'+story.id+':'+episode;
@@ -177,9 +181,15 @@ export function AnimePahe({
   };
 
   useEffect(()=>{
+    if(lastPreferredSource.current === preferredSource) return;
+    lastPreferredSource.current = preferredSource;
     if(video.current && Number.isFinite(video.current.currentTime) && video.current.currentTime>3) {
       preservedTimeRef.current=video.current.currentTime;
     }
+    setFailedSources([]);
+    setIndex(0);
+    setResult(undefined);
+    setError('');
     setSource(preferredSource);
   },[preferredSource]);
 
@@ -218,26 +228,49 @@ export function AnimePahe({
 
   const onPlaybackSnapshotRef=useRef(onPlaybackSnapshot);
   onPlaybackSnapshotRef.current=onPlaybackSnapshot;
+  const retrySources = useCallback(() => {
+    setSource(preferredSource);
+    setFailedSources([]);
+    setIndex(0);
+    setResult(undefined);
+    setError('');
+    setRetry((n) => n + 1);
+  }, [preferredSource]);
 
   useEffect(()=>{
-    if(!result?.options?.length) return;
+    if (error && mal && story.mediaType !== 'movie') {
+      onPlaybackSnapshotRef.current?.({
+        providerLabel: fallbackLabel,
+        hasSub: true,
+        hasDub: true,
+        audio: fallbackAudio ? 'dub' : 'sub',
+        embedded: true,
+        options: [],
+        selectOption: () => {},
+        retry: retrySources,
+      });
+      return;
+    }
+    if(!result?.options?.length) {
+      onPlaybackSnapshotRef.current?.(null);
+      return;
+    }
     const hasDub = result.options.some((o) => /dub/i.test(o.label));
     const hasSub = result.options.some((o) => !/dub/i.test(o.label));
     onPlaybackSnapshotRef.current?.({
       providerLabel: displayProvider(result.provider),
-      source,
       hasSub,
       hasDub,
+      audio: /dub/i.test(result.options[index]?.label ?? '') ? 'dub' : 'sub',
+      embedded: Boolean(embedded),
       options: result.options.map((o) => ({ label: o.label, url: o.url })),
-      selectedIndex: index,
       selectOption: handleSelectOption,
-      selectSource: (nextSrc: string) => {
-        setSource(nextSrc);
-        setResult(undefined);
-        setIndex(0);
-      },
     });
-  },[result, index, source]);
+  },[result, index, embedded, error, mal, story.mediaType, fallbackLabel, fallbackAudio, retrySources]);
+
+  useEffect(() => {
+    if(error && story.mediaType === 'movie') onUseServer?.('BingeAPI');
+  }, [error, story.mediaType, onUseServer]);
 
   useEffect(()=>{
     const masterController=new AbortController();
@@ -440,23 +473,21 @@ export function AnimePahe({
   },[speed,url]);
 
   if(error && story.mediaType==='movie' && onUseServer) {
-    onUseServer('BingeAPI');
     return null;
   }
   if(error && mal) {
-    const active=fallbackPlayer==='anixo' && !aniId ? 'megaplay' : fallbackPlayer==='vidnest' && !aniId ? 'megaplay' : fallbackPlayer;
-    const playerUrl=active==='megaplay' ? megaPlayUrl(episode,fallbackDub,mal,aniId) :
-      active==='anixo' && aniId ? aniXoUrl(aniId,episode,fallbackDub) :
-      active==='megavid' ? megaVidUrl(mal,episode,fallbackDub) :
-      active==='vidlink' ? embedUrl('anime',mal,1,episode,fallbackDub,false,0) :
-      active==='vidnest' && aniId ? vidNestUrl(aniId,episode,fallbackDub) :
-      justPlayUrl(mal,episode,fallbackDub,active==='pahe');
-    const activeLabel=active==='megaplay' ? 'Gintoki' : active==='anixo' ? 'Shinpachi' : 'Kagura';
+    const active = activeFallback;
+    const playerUrl=active==='megaplay' ? megaPlayUrl(episode,fallbackAudio,mal,aniId) :
+      active==='anixo' && aniId ? aniXoUrl(aniId,episode,fallbackAudio) :
+      active==='megavid' ? megaVidUrl(mal,episode,fallbackAudio) :
+      active==='vidlink' ? embedUrl('anime',mal,1,episode,fallbackAudio,false,0) :
+      active==='vidnest' && aniId ? vidNestUrl(aniId,episode,fallbackAudio) :
+      justPlayUrl(mal,episode,fallbackAudio,active==='pahe');
     return <div className="flex flex-col gap-3">
-      <details className="order-last text-sm text-muted">
+      {!hideInlineSettings && <details className="order-last text-sm text-muted">
         <summary className="cursor-pointer py-2">Audio and sources</summary>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full bg-accent/15 px-2.5 py-1 font-semibold text-accent">Auto-switched to {activeLabel}</span>
+        <span className="font-medium text-ink">Playing with {fallbackLabel}</span>
         <button type="button" className={`rounded-lg px-2.5 py-1 ${active==='megaplay' ? 'bg-accent font-semibold text-black' : 'bg-surface hover:text-accent'}`}
           onClick={()=>setFallbackPlayer('megaplay')}>Gintoki</button>
         {aniId && <button type="button" className={`rounded-lg px-2.5 py-1 ${active==='anixo' ? 'bg-accent font-semibold text-black' : 'bg-surface hover:text-accent'}`}
@@ -477,28 +508,26 @@ export function AnimePahe({
             { value: 'dub', label: 'Dubbed' },
           ]}
         />
-        <button type="button" className="ml-auto text-accent underline" onClick={()=>{
-          setSource('auto');setFailedSources([]);setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
-        }}>Retry sources</button>
+        <button type="button" className="ml-auto text-accent underline" onClick={retrySources}>Retry sources</button>
       </div>
-      </details>
+      </details>}
       <iframe key={playerUrl} src={playerUrl} title={story.title} referrerPolicy="strict-origin"
         allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-xl bg-black"/>
     </div>;
   }
-  if(error) return <div role="status" className="animate-pk-fade flex aspect-video flex-col items-center justify-center rounded-xl border border-border bg-surface p-6 text-center text-sm text-ink">
-    <strong className="font-display text-base">Episode {episode} could not load</strong>
-    <p className="mt-1 max-w-md text-xs text-muted">
-      None of the automatic streaming sources responded with a playable video. Try retrying or choosing another server below.
+  if(error) return <div role="status" className="animate-pk-fade flex aspect-video min-h-48 flex-col items-center justify-center rounded-xl border border-border bg-surface p-4 text-center text-sm text-ink sm:p-6">
+    <strong className="font-display text-lg font-medium text-ink">Episode {episode} is temporarily unavailable</strong>
+    <p className="mt-1 max-w-md text-xs leading-relaxed text-muted">
+      None of the streaming sources responded with a playable video. Retry or choose another source below.
     </p>
-    <details className="my-3 max-w-md rounded-xl border border-border bg-bg px-3.5 py-2 text-left text-xs text-muted">
+    <details className="my-3 max-w-md rounded-xl border border-border-subtle bg-bg px-3.5 py-2 text-left text-xs text-muted">
       <summary className="cursor-pointer font-medium text-ink">Technical diagnostics</summary>
       {diagnostics.length > 0 ? (
         <ul className="mt-2 space-y-1">
           {diagnostics.map((d, i) => (
             <li key={`${d.provider}-${i}`} className="flex items-center justify-between gap-3">
               <span className="font-medium text-ink">{d.provider}</span>
-              <span className="truncate text-[11px]">{d.message || d.code || 'Failed'} ({d.durationMs}ms)</span>
+              <span className="truncate text-xs">{d.message || d.code || 'Failed'} ({d.durationMs}ms)</span>
             </li>
           ))}
         </ul>
@@ -507,8 +536,8 @@ export function AnimePahe({
       )}
     </details>
     <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-      {onUseServer && aniId && <button type="button" className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-black transition-all duration-150 active:scale-95" onClick={()=>onUseServer('MegaPlay')}>Play with Gintoki</button>}
-      <Select
+      {onUseServer && aniId && <button type="button" className="rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink transition-all duration-150 hover:bg-accent-hover active:scale-95" onClick={()=>onUseServer('MegaPlay')}>Play with Gintoki</button>}
+      {!hideInlineSettings && <Select
         aria-label="Streaming source"
         size="sm"
         value={source}
@@ -526,20 +555,23 @@ export function AnimePahe({
           { value: 'miruro', label: 'Shinpachi (Miruro HLS)' },
           { value: 'binge', label: 'Sadaharu (Ad-free)' },
         ]}
-      />
-      <button type="button" className="rounded-lg border border-border bg-bg px-3 py-2 text-xs font-medium text-accent transition-all duration-150 hover:border-accent active:scale-95" onClick={()=>{
-        setSource('auto');setFailedSources([]);setIndex(0);setResult(undefined);setError('');setRetry(n=>n+1);
-      }}>Retry sources</button>
+      />}
+      <button type="button" className="rounded-lg border border-border bg-bg px-3 py-2 text-xs font-medium text-accent transition-all duration-150 hover:border-accent active:scale-95" onClick={retrySources}>Retry sources</button>
     </div>
   </div>;
-  if(result && !url) return <div className="text-sm text-muted" role="status">
-    {result.notice || 'The episode was listed but no playable stream was returned.'}
-  </div>;
+  if(result && !url) return (
+    <div role="status" className="flex aspect-video w-full flex-col items-center justify-center rounded-xl border border-border-subtle bg-surface px-6 text-center">
+      <p className="font-display text-base font-medium text-ink">Episode {episode} is not available yet</p>
+      <p className="mt-1 max-w-md text-xs text-muted">
+        {result.notice || 'This episode was listed, but no playable stream has been verified yet.'}
+      </p>
+    </div>
+  );
   if(!result || !url) return (
     <div
       role="status"
       aria-label={`Loading episode ${episode}`}
-      className="animate-pk-fade relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-border bg-surface px-6 text-center"
+      className="animate-pk-fade relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-border-subtle bg-surface px-6 text-center"
     >
       <div className="relative z-10 flex flex-col items-center gap-3.5">
         <div className="h-9 w-9 animate-spin rounded-full border-2 border-border border-t-accent" />
@@ -591,7 +623,7 @@ export function AnimePahe({
         </div>
       </details>
     )}
-    {dimLights && (
+    {dimLights && !hideInlineSettings && (
       <div
         aria-hidden="true"
         onClick={()=>setDimLights(false)}
@@ -599,7 +631,7 @@ export function AnimePahe({
       />
     )}
     {embedded ? <iframe src={url} title={result.title} referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-lg bg-black"/> :
-      <div ref={playerBox} style={{containerType:'inline-size'}} className={`group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg bg-black ${dimLights?'z-50 shadow-[0_0_80px_rgba(229,154,82,0.14)]':''}`}>
+      <div ref={playerBox} style={{containerType:'inline-size'}} className={`group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-black shadow-[0_20px_56px_-20px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/5 ${dimLights?'z-50 shadow-[0_0_80px_rgba(229,154,82,0.14)]':''}`}>
         <video ref={video} src={!(result.options[index].hls || /\.m3u8(?:[?#]|$)/i.test(url)) ? url : undefined} crossOrigin={result.options[index].tracks?.length?'anonymous':undefined} key={url} playsInline preload="metadata" className="h-full w-full object-contain"
           onClick={e=>{const v=e.currentTarget; if(v.paused) void v.play().catch(()=>{}); else v.pause();}}
           onLoadedMetadata={e=>{
@@ -676,10 +708,10 @@ export function AnimePahe({
           options={result.options}
           selectedOption={index}
           onSelectOption={handleSelectOption}
-          autoNext={onNext ? auto : undefined}
-          onAutoNextChange={onNext ? handleAutoNextChange : undefined}
-          autoplay={autoplay}
-          onAutoplayChange={handleAutoplayChange}
+          autoNext={!hideInlineSettings && onNext ? auto : undefined}
+          onAutoNextChange={!hideInlineSettings && onNext ? handleAutoNextChange : undefined}
+          autoplay={hideInlineSettings ? undefined : autoplay}
+          onAutoplayChange={hideInlineSettings ? undefined : handleAutoplayChange}
           theaterMode={theaterMode}
           onToggleTheater={onToggleTheater}
           resumeSeconds={resumePromptSec}

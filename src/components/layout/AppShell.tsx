@@ -126,6 +126,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Editorial Midnight Bookshop Header (seamless, no harsh divider) */}
       <header
+        data-global-navigation
         className={`sticky top-0 z-40 bg-bg/92 backdrop-blur-md transition-transform duration-300 ease-out ${
           headerHidden ? '-translate-y-full' : 'translate-y-0'
         }`}

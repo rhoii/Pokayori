@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { queryCatalog, queryCatalogPage, type CatalogSort } from '@/lib/catalog/catalog';
-import type { MediaType, MoodTag, StoryReleaseStatus } from '@/types/story';
+import type { DisplayMediaCategory } from '@/lib/catalog/classification';
+import type { MoodTag, StoryReleaseStatus } from '@/types/story';
 
-const VALID_MEDIA = new Set<string>(['all', 'movie', 'tv', 'anime', 'manga', 'manhwa']);
+const VALID_MEDIA = new Set<string>(['all', 'movie', 'tv', 'anime', 'donghua', 'manga', 'manhwa']);
 const VALID_MOOD = new Set<string>([
   'all',
   'rainy-comfort',
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
     ? rawStatus
     : 'all') as StoryReleaseStatus | 'all';
 
-  const media = (VALID_MEDIA.has(rawMedia) ? rawMedia : 'all') as MediaType | 'all';
+  const media = (VALID_MEDIA.has(rawMedia) ? rawMedia : 'all') as DisplayMediaCategory | 'all';
   const mood = (VALID_MOOD.has(rawMood) ? rawMood : 'all') as MoodTag | 'all';
   const sort = (VALID_SORT.has(rawSort) ? rawSort : 'recommended') as CatalogSort;
 

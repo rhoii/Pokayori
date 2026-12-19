@@ -3,11 +3,22 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {CURATED_STORIES} from '@/data/curatedCatalog';
 import {StoryPlayer} from './StoryPlayer';
+import {EpisodePicker} from './EpisodePicker';
 import {ChapterReader} from '../reader/ChapterReader';
 import {anilistId,bingeApiUrl,providerId,embedUrl,vidNestUrl} from '@/lib/media/providers';
 
-beforeEach(()=>{vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{})));});
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...await importOriginal<typeof import('next/navigation')>(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+beforeEach(()=>{vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{}))); vi.stubGlobal("scrollTo",vi.fn());});
 afterEach(()=>{vi.unstubAllGlobals();localStorage.clear();});
+
+function choose(label: string, option: string) {
+  fireEvent.click(screen.getByLabelText(label));
+  fireEvent.click(screen.getByRole('option', { name: option }));
+}
 
 it('keeps AniList IDs separate from MAL and maps TMDB episodes',()=>{
   expect(providerId({id:'anilist-anime-88',mediaType:'anime'})).toBeNull();
@@ -22,15 +33,44 @@ it('keeps AniList IDs separate from MAL and maps TMDB episodes',()=>{
   expect(vidNestUrl(154587,1,false)).toBe('https://vidnest.fun/anime/154587/1/sub');
 });
 
-it('opens immediately and advances only on an authenticated frame event',()=>{
+it('switches the source and audio from the playback toolbar',()=>{
   const story = CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
   render(<StoryPlayer story={story}/>);
-  fireEvent.click(screen.getByText('Other ways to watch'));
-  fireEvent.click(screen.getByText('Show alternate players'));
-  fireEvent.click(screen.getByText('Gintoki'));
+  choose('Source', 'Gintoki');
   expect(screen.getByTitle(story.title)).toHaveAttribute('src','https://megaplay.buzz/stream/mal/52991/1/sub');
-  fireEvent.change(screen.getByLabelText('Audio'),{target:{value:'dub'}});
+  choose('Audio', 'Dub');
   expect(screen.getByTitle(story.title)).toHaveAttribute('src','https://megaplay.buzz/stream/mal/52991/1/dub');
+});
+
+it('retains native audio and the episode when changing native sources', async () => {
+  const story = CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
+  const request = vi.fn(async (url: string) => {
+    if (!url.includes('/api/animepahe')) return Response.json(null);
+    const source = url.includes('source=miruro') ? 'miruro' : 'anikoto';
+    return Response.json({
+      title: story.title,
+      options: [
+        { url: `https://media.example/${source}/sub.mp4`, label: 'Sub / 720p' },
+        { url: `https://media.example/${source}/dub.mp4`, label: 'Dub / 720p' },
+      ],
+    });
+  });
+  vi.stubGlobal('fetch', request);
+  const { container } = render(<StoryPlayer story={story} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Next episode' }));
+  await screen.findByLabelText('Audio');
+  choose('Audio', 'Dub');
+  await waitFor(() => expect(container.querySelector('video')?.src).toBe('https://media.example/anikoto/dub.mp4'));
+  const video = container.querySelector('video');
+  const calls = request.mock.calls.length;
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
+  fireEvent.click(screen.getByRole('button', { name: 'Cinema' }));
+  expect(container.querySelector('video')).toBe(video);
+  expect(request.mock.calls).toHaveLength(calls);
+  choose('Source', 'Shinpachi');
+  await waitFor(() => expect(container.querySelector('video')?.src).toBe('https://media.example/miruro/dub.mp4'));
+  expect(screen.getByRole('button', { name: 'Episode 2' })).toHaveAttribute('aria-pressed', 'true');
+  expect(request.mock.calls.some(([url]) => url.includes('episode=2') && url.includes('source=miruro'))).toBe(true);
 });
 
 it('opens the selected online chapter and remembers its ID',async()=>{
@@ -41,35 +81,34 @@ it('opens the selected online chapter and remembers its ID',async()=>{
   expect(localStorage.getItem('pokayori:chapter:book')).toBe('abc');
 });
 
-it('returns to the same episode in the episode picker if AnimePahe fails',async()=>{
+it('keeps the selected episode when automatic playback falls back to an embed',async()=>{
   const story = CURATED_STORIES.find(s=>s.id==='solo-leveling-anime')!;
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(Response.json({error:'Title search: provider unavailable (503)'},{status:502})));
   render(<StoryPlayer story={story}/>);
   fireEvent.click(screen.getByText('Other ways to watch'));
   expect(screen.getByRole('link',{name:/Watch episode 1 on Crunchyroll/i})).toHaveAttribute('href','https://www.crunchyroll.com/watch/G9DUEMW42/im-used-to-it');
   fireEvent.click(screen.getByLabelText('Episode 2'));
-  fireEvent.click(screen.getByText('Show alternate players'));
-
-  expect(await screen.findByText('Retry sources')).toBeTruthy();
-  expect(screen.getByText('Watch episode 2 on Crunchyroll')).toBeTruthy();
-  expect(screen.getByTitle(story.title)).toHaveAttribute('src','https://megaplay.buzz/stream/mal/52299/2/sub');
-  fireEvent.click(screen.getAllByText('Kagura')[1]);
+  expect(await screen.findByRole('link', { name: 'Watch episode 2 on Crunchyroll' })).toBeInTheDocument();
+  expect(await screen.findByTitle(story.title)).toHaveAttribute('src','https://megaplay.buzz/stream/mal/52299/2/sub');
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
+  expect(await screen.findByRole('button', { name: 'Retry sources' })).toBeInTheDocument();
+  choose('Source', 'Kagura');
   expect(screen.getByTitle(story.title)).toHaveAttribute('src','https://megavid.buzz/mal/52299/2/sub?autoplay=false');
 });
 
 it('reloads a blank player and switches sources without losing the selected episode',()=>{
   const story = CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
   render(<StoryPlayer story={story}/>);
-  fireEvent.click(screen.getByText('Other ways to watch'));
-  fireEvent.click(screen.getByText('Show alternate players'));
-  fireEvent.click(screen.getByText('Kagura'));
-  fireEvent.click(screen.getByText('Next'));
+  choose('Source', 'Kagura');
+  fireEvent.click(screen.getByRole('button', { name: 'Next episode' }));
   const frame = screen.getByTitle(story.title);
   expect(frame.getAttribute('src')).toBe('https://megavid.buzz/mal/52991/2/sub?autoplay=false');
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
   fireEvent.click(screen.getByText('Reload player'));
   expect(screen.getByTitle(story.title)).not.toBe(frame);
-  fireEvent.click(screen.getByText('Back to episodes'));
-  expect(screen.getByLabelText('Episode 2')).toHaveAttribute('aria-pressed','true');});
+  choose('Source', 'Automatic');
+  expect(screen.getByLabelText('Episode 2')).toHaveAttribute('aria-pressed','true');
+});
 
 
 
@@ -92,17 +131,17 @@ it('opens the season without a failed iframe and advances files in episode order
 
 it('plays AnimePahe media in the shared picker and advances after playback',async()=>{
   const story=CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
-  const mock=vi.fn(async()=>Response.json({title:story.title,link:'https://animepahe.pw/play/example',
-    options:[{url:'https://media.example/1.mp4',label:'720p'},{url:'https://kwik.si/e/example',label:'Backup'}]}));
+  const mock=vi.fn(async(url:string)=>Response.json(url.includes('/api/animepahe') ? {title:story.title,link:'https://animepahe.pw/play/example',
+    options:[{url:'https://media.example/1.mp4',label:'720p'},{url:'https://kwik.si/e/example',label:'Backup'}]} : {}));
   vi.stubGlobal('fetch',mock);
   const {container}=render(<StoryPlayer story={story}/>);
   fireEvent.click(screen.getByLabelText('Playback preferences'));
-  await screen.findByLabelText('Quality and audio');
+  await waitFor(() => expect(container.querySelector('video')).toBeInTheDocument());
   const video=container.querySelector('video')!;
   expect(video.src).toBe('https://media.example/1.mp4');
   fireEvent.ended(video);
   expect(screen.getByLabelText('Episode 2')).toHaveAttribute('aria-pressed','true');
-  await screen.findByLabelText('Quality and audio');
+  await waitFor(() => expect(container.querySelector('video')).toBeInTheDocument());
   fireEvent.error(container.querySelector('video')!);
   expect(await screen.findByTitle(story.title)).toHaveAttribute('src','https://kwik.si/e/example');
 });
@@ -126,27 +165,25 @@ it('recovers Frieren episode 2 on Sadaharu when Yorozuya returns 503',async()=>{
     : Response.json({error:'Provider unavailable (503)'},{status:502})));
   const {container}=render(<StoryPlayer story={story}/>);
   fireEvent.click(screen.getByLabelText('Episode 2'));
-  fireEvent.click(screen.getByLabelText('Playback preferences'));
-  await screen.findByText('Sadaharu',{selector:'strong'});
+  await waitFor(() => expect(screen.getByLabelText('Source')).toHaveTextContent('Sadaharu'));
   expect(container.querySelector('video')?.src).toBe('https://cdn.example/2.mp4');
 });
-it('plays a Sadaharu response without an external page and filters episodes in list view',async()=>{
+it('uses returned episode art, normalizes repeated prefixes, and shows missing images',async()=>{
   const story=CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
   vi.stubGlobal('fetch',vi.fn(async(url:string)=>url.includes('source=binge')
     ? Response.json({provider:'BingeAPI',options:[{url:'https://cdn.example/ep.mp4',label:'sub'}]})
-    : Response.json(null)));
+    : Response.json(url.includes('/api/anime/episodes') ? {
+      episodes: [{ number: 1, title: 'Episode 1: Episode 1: The End', image: 'https://example.org/ep1.jpg' }],
+    } : null)));
   const {container}=render(<StoryPlayer story={story}/>);
-  fireEvent.click(screen.getByLabelText('Playback preferences'));
-  await screen.findByText('Sadaharu',{selector:'strong'});
+  await waitFor(() => expect(screen.getByLabelText('Source')).toHaveTextContent('Sadaharu'));
   expect(container.querySelector('video')?.src).toBe('https://cdn.example/ep.mp4');
-  // Defaults to editorial list view in sidebar; verify Gallery / Grid / List toggles and episode jump
-  fireEvent.click(screen.getByLabelText('Gallery'));
-  fireEvent.click(screen.getByLabelText('Grid'));
-  fireEvent.click(screen.getByLabelText('List'));
-  fireEvent.change(screen.getByLabelText('Jump to episode'),{target:{value:'22'}});
+  expect(screen.getByRole('button', { name: 'Episode 1, The End' }).querySelector('img'))
+    .toHaveAttribute('src', 'https://example.org/ep1.jpg');
+  expect(screen.getByRole('img', { name: 'No image for episode 22' })).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText('Episode 22'));
   expect(screen.getByLabelText('Episode 22')).toHaveAttribute('aria-pressed','true');
-  await screen.findByText('Sadaharu',{selector:'strong'});
+  await waitFor(() => expect(screen.getByLabelText('Source')).toHaveTextContent('Sadaharu'));
 });
 
 it('defaults to Sadaharu for TV, loads TMDB episode metadata, and preserves iframe on Dim lights/Cinema',async()=>{
@@ -157,7 +194,9 @@ it('defaults to Sadaharu for TV, loads TMDB episode metadata, and preserves ifra
           { number: 1, name: 'Season 1', episodeCount: 7 },
           { number: 2, name: 'Season 2', episodeCount: 13 },
         ],
-        episodes: [
+        episodes: url.includes('season=2') ? [
+          { number: 1, name: 'Seven Thirty-Seven', runtime: 48, still: null, airDate: '2009-03-08' },
+        ] : [
           { number: 1, name: 'Pilot', runtime: 58, still: 'https://image.tmdb.org/t/p/w500/ep1.jpg', airDate: '2008-01-20' },
           { number: 2, name: "Cat's in the Bag...", runtime: 48, still: 'https://image.tmdb.org/t/p/w500/ep2.jpg', airDate: '2008-01-27' },
         ],
@@ -170,9 +209,13 @@ it('defaults to Sadaharu for TV, loads TMDB episode metadata, and preserves ifra
   render(<StoryPlayer story={story}/>);
   const initialFrame = screen.getByTitle(story.title) as HTMLIFrameElement;
   expect(initialFrame.src).toBe('https://bingeapi.st/embed/tv/1396/1/1?autoplay=0&color=e59a52&bg=171310&title=0&pause_overlay=0&right_click=0&episodes=0&next=0&autonext=0');
-  // Real TMDB episode title & runtime appear in the current episode bar
-  expect(await screen.findByRole('heading', { name: 'Pilot' })).toBeTruthy();
-  expect(screen.getByText(/Season 1 · Episode 01 · 58 min/)).toBeTruthy();
+  expect(await screen.findByText('Season 1 · Episode 1 · Pilot')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: story.title })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Previous episode' })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
+  expect(screen.getByTitle(story.title)).toBe(initialFrame);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByLabelText('Playback preferences')).toHaveFocus();
   // Toggling Dim lights and Cinema mode must NOT remount the iframe
   fireEvent.click(screen.getByRole('button',{name:/Dim lights/i}));
   expect(screen.getByTitle(story.title)).toBe(initialFrame);
@@ -180,9 +223,60 @@ it('defaults to Sadaharu for TV, loads TMDB episode metadata, and preserves ifra
   expect(screen.getByTitle(story.title)).toBe(initialFrame);
   // Next episode updates current episode title and iframe URL
   fireEvent.click(screen.getByRole('button',{name:/Next episode/i}));
-  expect(await screen.findByRole('heading', { name: "Cat's in the Bag..." })).toBeTruthy();
-  expect(screen.getByText(/Season 1 · Episode 02 · 48 min/)).toBeTruthy();
+  expect(await screen.findByText("Season 1 · Episode 2 · Cat's in the Bag...")).toBeInTheDocument();
   expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/2?autoplay=0&color=e59a52&bg=171310&title=0&pause_overlay=0&right_click=0&episodes=0&next=0&autonext=0');
+  choose('Season', 'Season 2');
+  expect(await screen.findByText('Season 2 · Episode 1 · Seven Thirty-Seven')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Episode 1, Pilot' })).not.toBeInTheDocument();
+  choose('Season', 'Season 1');
+  expect(screen.getByRole('button', { name: "Episode 2, Cat's in the Bag..." })).toHaveAttribute('aria-pressed', 'true');
+  expect(fetchMock.mock.calls.filter(([url]) => url.includes('/api/tmdb/tv'))).toHaveLength(2);
+});
+
+it('advances TV playback only after an authenticated event from the active frame', () => {
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const, title: 'Breaking Bad', malId: null, genres: ['Drama'] };
+  render(<StoryPlayer story={story} />);
+  const player = screen.getByTitle(story.title) as HTMLIFrameElement;
+  const ended = { source: 'bingeapi_player', event: 'ended' };
+  fireEvent(window, new MessageEvent('message', {
+    origin: 'https://example.org', source: player.contentWindow, data: ended,
+  }));
+  expect(screen.getByTitle(story.title)).toBe(player);
+  fireEvent(window, new MessageEvent('message', {
+    origin: 'https://bingeapi.st', source: window, data: ended,
+  }));
+  expect(screen.getByTitle(story.title)).toBe(player);
+  fireEvent(window, new MessageEvent('message', {
+    origin: 'https://bingeapi.st', source: player.contentWindow, data: ended,
+  }));
+  expect(screen.getByTitle(story.title)).toHaveAttribute('src', expect.stringContaining('/1396/1/2?'));
+  expect(localStorage.getItem('pokayori:watch-progress:' + story.id)).toContain('"status":"watched"');
+});
+
+it('enables the filmstrip arrows at the appropriate edges and scrolls only the rail', () => {
+  const episodes = Array.from({ length: 10 }, (_, i) => ({
+    number: i + 1, title: null, image: null, airDate: null,
+  }));
+  const select = vi.fn();
+  render(<EpisodePicker episodes={episodes} episode={1} season={1} onSelect={select} onToggleWatched={vi.fn()} watchStates={{}} />);
+  const rail = screen.getByRole('list');
+  Object.defineProperties(rail, { clientWidth: { value: 500 }, scrollWidth: { value: 1000 } });
+  const previous = screen.getByRole('button', { name: 'Scroll to previous episodes' });
+  const next = screen.getByRole('button', { name: 'Scroll to more episodes' });
+  fireEvent.scroll(rail);
+  expect(previous).toBeDisabled();
+  expect(next).toBeEnabled();
+  fireEvent.click(next);
+  expect(rail.scrollLeft).toBe(400);
+  fireEvent.scroll(rail);
+  fireEvent.click(next);
+  fireEvent.scroll(rail);
+  expect(rail.scrollLeft).toBe(500);
+  expect(previous).toBeEnabled();
+  expect(next).toBeDisabled();
+  fireEvent.click(previous);
+  expect(rail.scrollLeft).toBe(100);
+  expect(select).not.toHaveBeenCalled();
 });
 
 it('renders a quiet Movie screening room without episode controls and preserves iframe on Dim lights/Cinema',()=>{
@@ -211,6 +305,7 @@ it('renders a quiet Movie screening room without episode controls and preserves 
 
 
 it('opens the visible chapter after filtering and supports immersive reading', async () => {
+  vi.stubGlobal('scrollTo', vi.fn());
   const list = Array.from({ length: 12 }, (_, n) => ({ id: String(n), label: 'Chapter ' + (n + 1) }));
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json({ list }))
@@ -239,4 +334,28 @@ it('opens the visible chapter after filtering and supports immersive reading', a
   expect(document.body.style.overflow).toBe('hidden');
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.getByLabelText('Immersive')).toBeInTheDocument();
+});
+
+it('remembers episode layout and exits cinema without replacing the player', () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  })));
+  vi.stubGlobal('scrollTo', vi.fn());
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const, malId: null };
+  const { container, unmount } = render(<StoryPlayer story={story} />);
+  const player = screen.getByTitle(story.title);
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
+  choose('Episode layout', 'Beside player');
+  expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"episodeLayout":"beside"');
+  expect(container.querySelector('.watch-with-sidebar')).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent.click(screen.getByRole('button', { name: 'Cinema' }));
+  expect(screen.getByRole('button', { name: 'Exit cinema' })).toBeInTheDocument();
+  expect(screen.getByTitle(story.title)).toBe(player);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('button', { name: 'Exit cinema' })).not.toBeInTheDocument();
+  expect(screen.getByTitle(story.title)).toBe(player);
+  unmount();
+  render(<StoryPlayer story={story} />);
+  expect(document.querySelector('.watch-with-sidebar')).toBeInTheDocument();
 });

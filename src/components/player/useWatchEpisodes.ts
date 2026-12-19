@@ -1,0 +1,82 @@
+import { useEffect, useState } from 'react';
+import type { EpisodeInfo } from './EpisodePicker';
+
+interface TvSeason {
+  number: number;
+  name: string;
+  episodeCount: number;
+}
+
+interface TvEpisode {
+  number: number;
+  name: string;
+  still: string | null;
+  airDate: string | null;
+}
+
+interface EpisodeMetadata {
+  episodes: EpisodeInfo[];
+  total: number | null;
+}
+
+export function useWatchEpisodes({
+  anime, tvId, aniId, malId, season, enabled,
+}: {
+  anime: boolean;
+  tvId: number | null;
+  aniId: number | null;
+  malId: number | null;
+  season: number;
+  enabled: boolean;
+}) {
+  const params = new URLSearchParams();
+  if (aniId) params.set('anilistId', String(aniId));
+  if (malId) params.set('malId', String(malId));
+  const url = enabled && anime && params.size
+    ? `/api/anime/episodes?${params}`
+    : enabled && tvId ? `/api/tmdb/tv?id=${tvId}&season=${season}` : null;
+
+  const [metadata, setMetadata] = useState<Record<string, EpisodeMetadata>>({});
+  const [seasons, setSeasons] = useState<TvSeason[]>([]);
+
+  useEffect(() => {
+    if (!url || metadata[url]) return;
+    const controller = new AbortController();
+    async function load(requestUrl: string) {
+      let episodes: EpisodeInfo[] = [];
+      let total: number | null = null;
+      try {
+        const response = await fetch(requestUrl, { signal: controller.signal });
+        if (response.ok) {
+          const data = await response.json();
+          if (controller.signal.aborted) return;
+          if (anime) {
+            episodes = Array.isArray(data?.episodes) ? data.episodes : [];
+            total = data?.totalEpisodes || null;
+          } else {
+            const tvEpisodes: TvEpisode[] = Array.isArray(data?.episodes) ? data.episodes : [];
+            const tvSeasons: TvSeason[] = Array.isArray(data?.seasons) ? data.seasons : [];
+            if (tvSeasons.length) setSeasons(tvSeasons);
+            episodes = tvEpisodes.map(({ number, name, still, airDate }) => ({ number, title: name, image: still, airDate }));
+            total = tvSeasons.find((item) => item.number === season)?.episodeCount || null;
+          }
+        }
+      } catch {
+        // Episode metadata can fail independently of playback.
+      }
+      if (controller.signal.aborted) return;
+      const valid = episodes.filter((entry) => Number.isSafeInteger(entry.number) && entry.number > 0);
+      if (!Number.isSafeInteger(total) || (total ?? 0) < 1) total = null;
+      for (const entry of valid) total = Math.max(total ?? 0, entry.number);
+      setMetadata((current) => ({ ...current, [requestUrl]: { episodes: valid, total } }));
+    }
+    void load(url);
+    return () => controller.abort();
+  }, [anime, metadata, season, url]);
+
+  return {
+    seasons,
+    episodeMetadata: url ? metadata[url] : undefined,
+    metadataLoading: Boolean(url && !metadata[url]),
+  };
+}

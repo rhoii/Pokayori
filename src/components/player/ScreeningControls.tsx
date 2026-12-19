@@ -6,8 +6,6 @@ import {
   ExternalLink,
   FileVideo,
   FolderOpen,
-  RotateCw,
-  SlidersHorizontal,
   Tv,
 } from 'lucide-react';
 import type { ExternalLink as StoryExternalLink } from '@/types/story';
@@ -28,7 +26,7 @@ export function ScreeningToggleSwitch({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="group inline-flex min-h-8 items-center gap-2 text-xs text-muted transition-colors hover:text-ink"
+      className="pk-touch-target group inline-flex min-h-8 items-center gap-2 text-xs text-muted transition-colors hover:text-ink"
     >
       <span
         aria-hidden="true"
@@ -125,177 +123,65 @@ export function LocalScreeningVideo({
 
 interface OtherWaysAccordionProps {
   externalLinks: StoryExternalLink[];
-  embedUrl?: string;
-  serverDisplayName: string;
-  onReload?: () => void;
   onLocalFile?: (file: File) => void;
   onLocalFolder?: (files: FileList) => void;
   localNotice?: string;
-  showAlternatePlayers: boolean;
-  onToggleAlternatePlayers: () => void;
-  alternatePlayersSlot?: React.ReactNode;
 }
 
 export function OtherWaysAccordion({
-  externalLinks,
-  embedUrl,
-  serverDisplayName,
-  onReload,
-  onLocalFile,
-  onLocalFolder,
-  localNotice,
-  showAlternatePlayers,
-  onToggleAlternatePlayers,
-  alternatePlayersSlot,
+  externalLinks, onLocalFile, onLocalFolder, localNotice,
 }: OtherWaysAccordionProps) {
-  const [open, setOpen] = useState(false);
+  const safeLinks = externalLinks.flatMap((link) => {
+    const url = sanitizeExternalUrl(link.url);
+    return url ? [{ ...link, url }] : [];
+  });
+  if (!safeLinks.length && !onLocalFile && !onLocalFolder) return null;
 
-  const safeLinks = externalLinks
-    .map((link) => {
-      const safe = sanitizeExternalUrl(link.url);
-      return safe ? { ...link, url: safe } : null;
-    })
-    .filter((l): l is NonNullable<typeof l> => l !== null);
-
+  const fileClass = 'pk-touch-target inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md bg-surface px-3 py-1.5 text-xs text-ink hover:bg-elevated focus-within:outline focus-within:outline-2 focus-within:outline-accent';
   return (
-    <div className="rounded-lg border border-border bg-surface">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-elevated"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <ExternalLink size={15} className="shrink-0 text-accent" aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-ink">Other ways to watch</p>
-            <p className="truncate text-[11px] text-muted">
-              Official links, local files and player options
-            </p>
-          </div>
-        </div>
-        <ChevronDown
-          size={15}
-          aria-hidden="true"
-          className={`shrink-0 text-muted transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-
-      {open && (
-        <div className="space-y-4 border-t border-border px-4 py-3.5 text-xs">
-          {/* Official Platforms & Reference Links */}
-          {safeLinks.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-[11px] font-medium text-muted">Official &amp; reference links</p>
-              <div className="divide-y divide-border rounded-md border border-border bg-bg">
-                {safeLinks.map((link) => (
-                  <a
-                    key={link.url}
-                    href={link.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-between gap-3 px-3 py-2.5 text-ink transition-colors hover:bg-surface hover:text-accent"
-                  >
-                    <span className="flex items-center gap-2.5 font-medium">
-                      <Tv size={14} className="text-accent" aria-hidden="true" />
-                      <span>{link.label}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
-                      <span>Open</span>
-                      <ExternalLink size={12} aria-hidden="true" />
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Local Video Playback */}
-          {(onLocalFile || onLocalFolder) && (
-            <div className="space-y-2">
-              <p className="text-[11px] font-medium text-muted">Local playback</p>
-              <div className="flex flex-wrap items-center gap-2">
-                {onLocalFile && (
-                  <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-md border border-border bg-bg px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent">
-                    <FileVideo size={13} className="text-accent" aria-hidden="true" />
-                    <span>Play local video</span>
-                    <input
-                      type="file"
-                      accept="video/*"
-                      aria-label="Play local video"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const picked = e.target.files?.[0];
-                        e.target.value = '';
-                        if (picked) onLocalFile(picked);
-                      }}
-                    />
-                  </label>
-                )}
-                {onLocalFolder && (
-                  <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-md border border-border bg-bg px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent">
-                    <FolderOpen size={13} className="text-accent" aria-hidden="true" />
-                    <span>Open season folder</span>
-                    <input
-                      type="file"
-                      multiple
-                      accept="video/*"
-                      aria-label="Open season folder"
-                      className="sr-only"
-                      {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
-                      onChange={(e) => {
-                        if (e.target.files && e.target.files.length > 0) {
-                          onLocalFolder(e.target.files);
-                        }
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-              {localNotice && <p className="text-[11px] text-accent">{localNotice}</p>}
-            </div>
-          )}
-
-          {/* Player Utilities & Alternate Players */}
-          <div className="space-y-2.5 border-t border-border pt-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              {onReload && (
-                <button
-                  type="button"
-                  onClick={onReload}
-                  className="inline-flex items-center gap-1.5 font-medium text-muted transition-colors hover:text-accent"
-                >
-                  <RotateCw size={12} aria-hidden="true" />
-                  <span>Reload player</span>
-                </button>
-              )}
-              {embedUrl && (
-                <a
-                  href={embedUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-medium text-muted transition-colors hover:text-accent"
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                  <span>Open {serverDisplayName} in new tab</span>
+    <details className="group text-sm">
+      <summary className="pk-touch-target flex min-h-9 w-fit cursor-pointer list-none items-center gap-2 rounded-md font-medium text-muted hover:text-accent [&::-webkit-details-marker]:hidden">
+        Other ways to watch
+        <ChevronDown size={15} className="group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="mt-2 space-y-3 rounded-lg bg-surface p-3 sm:p-4">
+        {safeLinks.length > 0 && (
+          <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            {safeLinks.map((link) => (
+              <li key={link.url}>
+                <a href={link.url} target="_blank" rel="noreferrer"
+                  className="pk-touch-target inline-flex min-h-8 items-center gap-2 rounded-md text-xs font-medium text-ink hover:text-accent">
+                  <Tv size={14} aria-hidden="true" /> {link.label} <ExternalLink size={12} aria-hidden="true" />
                 </a>
-              )}
-              <button
-                type="button"
-                aria-expanded={showAlternatePlayers}
-                onClick={onToggleAlternatePlayers}
-                className="inline-flex items-center gap-1.5 font-medium text-muted transition-colors hover:text-accent"
-              >
-                <SlidersHorizontal size={12} aria-hidden="true" />
-                <span>{showAlternatePlayers ? 'Hide alternate players' : 'Show alternate players'}</span>
-              </button>
-            </div>
-
-            {showAlternatePlayers && alternatePlayersSlot}
-          </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {onLocalFile && (
+            <label className={fileClass}>
+              <FileVideo size={14} aria-hidden="true" /> Play local video
+              <input type="file" accept="video/*" aria-label="Play local video" className="sr-only" onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) onLocalFile(file);
+                event.target.value = '';
+              }} />
+            </label>
+          )}
+          {onLocalFolder && (
+            <label className={fileClass}>
+              <FolderOpen size={14} aria-hidden="true" /> Open season folder
+              <input type="file" multiple accept="video/*" aria-label="Open season folder" className="sr-only"
+                {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+                onChange={(event) => {
+                  if (event.target.files?.length) onLocalFolder(event.target.files);
+                  event.target.value = '';
+                }} />
+            </label>
+          )}
         </div>
-      )}
-    </div>
+        {localNotice && <p role="status" className="text-xs text-muted">{localNotice}</p>}
+      </div>
+    </details>
   );
 }

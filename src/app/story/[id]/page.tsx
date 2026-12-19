@@ -1,12 +1,16 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getStoryDetail, registerDynamicStories } from '@/lib/catalog/catalog';
+import { getStoryById, getStoryDetail, registerDynamicStories } from '@/lib/catalog/catalog';
 import { extractAniListNumericId, fetchAniListMediaWithRelations } from '@/lib/api/anilist';
 import { extractTmdbId, fetchTmdbMovieCollectionRelations, fetchTmdbStoryById } from '@/lib/api/tmdb';
 import { getEnrichedCuratedStories } from '@/lib/catalog/coverEnricher';
 import { StoryHubClient } from '@/components/story/StoryHubClient';
-import { CURATED_STORIES } from '@/data/curatedCatalog';
+import { anilistId } from '@/lib/media/providers';
+import { findAnimeSources } from '@/lib/catalog/animeSources';
+import { resolveAnimeSeasons } from '@/lib/catalog/animeSeasons';
+import { CURATED_BRIDGES, CURATED_STORIES } from '@/data/curatedCatalog';
+import type { ReadingAdaptation } from '@/types/story';
 import { rankRecommendations } from '@/lib/catalog/recommendations';
 
 export const dynamic = 'force-dynamic';
@@ -60,12 +64,14 @@ export default async function StoryHubPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ open?: string }>;
+  searchParams: Promise<{ open?: string; chapter?: string }>;
 }) {
   const { id } = await params;
-  const mediaOpen = (await searchParams).open === '1';
+  const query = await searchParams;
+  const mediaOpen = query.open === '1';
+  const initialChapter = query.chapter && /^\d+$/.test(query.chapter) && Number(query.chapter) > 0 ? query.chapter : undefined;
   let detail = getStoryDetail(id);
-  const aniId = extractAniListNumericId(id);
+  const aniId = extractAniListNumericId(id) ?? (detail?.story.mediaType === "anime" ? anilistId(detail.story) : null);
   const tmdb = extractTmdbId(id);
 
   const [enriched, aniData, tmdbStory, tmdbCol] = await Promise.all([
@@ -98,7 +104,7 @@ export default async function StoryHubPage({
       story: aniData.media,
       siblings: [],
       bridges: [],
-      recommendations: CURATED_STORIES.filter((s) => s.id !== aniData.media!.id).slice(0, 4),
+      recommendations: [],
     };
   }
 
@@ -112,7 +118,47 @@ export default async function StoryHubPage({
     aniData.media?.id === detail.story.id
       ? aniData.media
       : byId.get(detail.story.id) ?? detail.story;
+  const [sourceData, animeSeasons] = await Promise.all([
+    aniId && detail.story.mediaType === 'anime'
+      ? findAnimeSources(aniId, aniData, fetchAniListMediaWithRelations)
+      : Promise.resolve({ relations: [], items: [] }),
+    aniId && detail.story.mediaType === 'anime' && aniData.media
+      ? resolveAnimeSeasons(aniData, async (storyId) => {
+      const numericId = extractAniListNumericId(storyId);
+      if (!numericId) return null;
+      const data = await fetchAniListMediaWithRelations(numericId);
+      registerDynamicStories([...(data.media ? [data.media] : []), ...data.relatedItems]);
+      return data;
+    }) : Promise.resolve([]),
+  ]);
+  registerDynamicStories(sourceData.items);
+  const canonicalAnimeIds = new Map<string, string>(CURATED_STORIES.flatMap((item) => {
+    const numericId = anilistId(item);
+    return numericId ? [[`anilist-anime-${numericId}`, item.id] as const] : [];
+  }));
+  const canonicalId = (storyId: string) => storyId === aniData.media?.id
+    ? resolvedStory.id : canonicalAnimeIds.get(storyId) ?? storyId;
+  for (const entry of animeSeasons) entry.id = canonicalId(entry.id);
   const resolvedRelations = aniData.relations.length ? aniData.relations : tmdbCol.relations;
+  const readingAdaptations: ReadingAdaptation[] = [];
+  if (detail.story.mediaType === 'manga' || detail.story.mediaType === 'manhwa') {
+    for (const bridge of CURATED_BRIDGES) {
+      const reverse = bridge.toStoryId === detail.story.id;
+      if (!reverse && bridge.fromStoryId !== detail.story.id) continue;
+      const target = getStoryById(reverse ? bridge.fromStoryId : bridge.toStoryId);
+      if (target?.mediaType !== 'anime') continue;
+      readingAdaptations.push({ targetId: target.id, targetTitle: target.title, targetCover: target.coverImage,
+        fromCheckpoint: reverse ? bridge.toCheckpoint : bridge.fromCheckpoint,
+        toCheckpoint: reverse ? bridge.fromCheckpoint : bridge.toCheckpoint });
+    }
+    for (const relation of resolvedRelations) {
+      if (relation.mediaType !== 'anime' || relation.relationType !== 'ADAPTATION') continue;
+      const targetId = canonicalId(relation.id);
+      if (!readingAdaptations.some((item) => item.targetId === targetId)) {
+        readingAdaptations.push({ targetId, targetTitle: relation.title, targetCover: relation.coverImage });
+      }
+    }
+  }
   const excludeFromRecs = new Set<string>([
     ...resolvedRelations.map((r) => r.id),
     ...detail.siblings.map((s) => s.id),
@@ -121,6 +167,8 @@ export default async function StoryHubPage({
 
   const hydratedDetail = {
     story: resolvedStory,
+    readingAdaptations,
+    animeSeasons,
     siblings: detail.siblings.map((s) => byId.get(s.id) ?? s),
     bridges: detail.bridges.map((b) => ({
       ...b,
@@ -133,8 +181,9 @@ export default async function StoryHubPage({
       excludeIds: excludeFromRecs,
       limit: 12,
     }),
-    relations: resolvedRelations,
+    relations: [...resolvedRelations, ...sourceData.relations.filter(r => !resolvedRelations.some(existing => existing.id === r.id))]
+      .map((relation) => ({ ...relation, id: canonicalId(relation.id) })),
   };
 
-  return <StoryHubClient key={id} mediaOpen={mediaOpen} detail={hydratedDetail} trailerId={null} onlineEnabled={Boolean(process.env.ONLINE_ANIME_API_URL)} />;
+  return <StoryHubClient key={id} mediaOpen={mediaOpen} initialChapter={initialChapter} detail={hydratedDetail} trailerId={null} onlineEnabled={Boolean(process.env.ONLINE_ANIME_API_URL)} />;
 }

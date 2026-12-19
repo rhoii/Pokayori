@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ShelfProvider, useShelf } from '@/lib/store/shelfStore';
+import { ToastProvider } from '@/components/ui/Toast';
 import { CURATED_STORIES } from '@/data/curatedCatalog';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
@@ -30,9 +31,11 @@ describe('Phase 6 — Release Readiness Regression Checks', () => {
 
   it('defaults quick-saved titles to plan_to and supports one-click Undo after removal', () => {
     render(
-      <ShelfProvider>
-        <ShelfUndoHarness />
-      </ShelfProvider>
+      <ToastProvider>
+        <ShelfProvider>
+          <ShelfUndoHarness />
+        </ShelfProvider>
+      </ToastProvider>
     );
 
     fireEvent.click(screen.getByText('Save Story'));

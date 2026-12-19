@@ -59,6 +59,9 @@ export interface ExternalLink {
 }
 
 export interface StoryItem {
+  animeFormat?: string | null;
+  animeSeasonNumber?: number | null;
+  animeSeasonConflict?: boolean;
   malId?: number | null;
   id: string;
   slug: string;
@@ -109,6 +112,9 @@ export interface StoryBridge {
 }
 
 export interface StoryRelation {
+  animeFormat?: string | null;
+  animeSeasonNumber?: number | null;
+  animeSeasonConflict?: boolean;
   id: string;
   title: string;
   relationType: 'PREQUEL' | 'SEQUEL' | 'SIDE_STORY' | 'PARENT' | 'SPIN_OFF' | 'ADAPTATION' | 'SOURCE' | 'OTHER';
@@ -121,11 +127,31 @@ export interface StoryRelation {
 }
 
 export interface StoryDetailPayload {
+  readingAdaptations?: ReadingAdaptation[];
+  animeSeasons?: AnimeSeasonEntry[];
   story: StoryItem;
   siblings: StoryItem[];
   bridges: Array<StoryBridge & { targetStory: StoryItem }>;
   recommendations: StoryItem[];
   relations?: StoryRelation[];
+}
+
+export interface ReadingAdaptation {
+  targetId: string;
+  targetTitle: string;
+  targetCover: string | null;
+  fromCheckpoint?: string | null;
+  toCheckpoint?: string | null;
+}
+
+export interface AnimeSeasonEntry {
+  id: string;
+  title: string;
+  coverImage: string | null;
+  format: string | null;
+  season: number | null;
+  part: number | null;
+  group: 'season' | 'special' | 'movie' | 'ova' | 'spin-off' | 'short' | 'unknown';
 }
 
 export type ShelfStatus = 'in_progress' | 'plan_to' | 'completed' | 'paused' | 'dropped';
@@ -134,6 +160,8 @@ export interface ShelfEntry {
   storyId: string;
   title: string;
   mediaType: MediaType;
+  /** Display format from the shared catalog classification, when known. */
+  displayCategory?: MediaType | 'donghua';
   coverImage: string | null;
   unitLabel: 'min' | 'eps' | 'ch';
   totalUnits: number | null;

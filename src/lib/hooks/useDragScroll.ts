@@ -5,7 +5,7 @@ import type React from 'react';
 
 const DRAG_THRESHOLD_PX = 7;
 
-export function useDragScroll<T extends HTMLElement = HTMLDivElement>() {
+export function useDragScroll<T extends HTMLElement = HTMLDivElement>({ dragOnButtons = false } = {}) {
   const rail = useRef<T>(null);
   const drag = useRef({
     active: false,
@@ -115,7 +115,8 @@ export function useDragScroll<T extends HTMLElement = HTMLDivElement>() {
       // Touch & pen use native browser swiping & momentum
       if (e.pointerType !== 'mouse' || e.button !== 0 || !rail.current) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button, input, select, textarea, [role="button"]')) return;
+      if (target?.closest('input, select, textarea') ||
+          (!dragOnButtons && target?.closest('button, [role="button"]'))) return;
       stopInertia();
       drag.current = {
         active: true,
@@ -128,7 +129,7 @@ export function useDragScroll<T extends HTMLElement = HTMLDivElement>() {
         rafId: 0,
       };
     },
-    [stopInertia]
+    [dragOnButtons, stopInertia]
   );
 
   const onClickCapture = useCallback((e: React.MouseEvent<T>) => {

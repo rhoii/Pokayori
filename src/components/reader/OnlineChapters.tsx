@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { notifyProgressChanged } from '@/lib/media/progressEvents';
 import { createDeduplicatedRefresher } from '@/lib/manga/imageQueue';
 import {
   buildImageCacheKey,
@@ -49,6 +50,32 @@ export type OnlineChapterItem = {
   externalUrl?: string | null;
   alternatives?: ChapterAlternativeItem[];
 };
+
+type ChapterCatalog = {
+  list: OnlineChapterItem[];
+  more?: boolean;
+  total?: number;
+  error?: string;
+  provider?: { displayName: string; sourceName: string; attributionUrl: string };
+  availableProviders?: { id: string; displayName: string; sourceName: string; attributionUrl: string }[];
+};
+
+export function findChapterIdentity(list: OnlineChapterItem[], chapter: string, volume?: string | null) {
+  const matches = list.map((item, index) => ({ item, index }))
+    .filter(({ item }) => item.chapter != null && Number(item.chapter) === Number(chapter));
+  if (volume != null) {
+    const exact = matches.filter(({ item }) => item.volume === volume);
+    if (exact.length === 1) return exact[0].index;
+    if (exact.length > 1 || matches.some(({ item }) => item.volume != null)) return -1;
+  }
+  return matches.length === 1 ? matches[0].index : -1;
+}
+
+const LANGUAGES = [
+  { value: 'en', label: 'English' }, { value: 'es', label: 'Spanish' },
+  { value: 'fr', label: 'French' }, { value: 'pt-br', label: 'Portuguese (Brazil)' },
+  { value: 'id', label: 'Indonesian' }, { value: 'ja', label: 'Japanese' },
+];
 
 export interface ChapterNavAction {
   label: string;
@@ -111,6 +138,7 @@ function isChapterCompletedSaved(storyId: string, chapterId: string): boolean {
 }
 
 export function OnlineChapters({
+  initialChapter,
   title,
   alternative,
   alternativeTitles,
@@ -126,9 +154,11 @@ export function OnlineChapters({
   onOpenLocalOptions,
   openChaptersTick = 0,
   chromeHidden = false,
+  readerActive = false,
   toolbarRightSlot,
   open,
 }: {
+  initialChapter?: string;
   title: string;
   alternative?: string;
   alternativeTitles?: string[];
@@ -144,6 +174,7 @@ export function OnlineChapters({
   onOpenLocalOptions?: () => void;
   openChaptersTick?: number;
   chromeHidden?: boolean;
+  readerActive?: boolean;
   toolbarRightSlot?: React.ReactNode;
   open: (
     pages: string[],
@@ -172,10 +203,15 @@ export function OnlineChapters({
       return 'mangakatana';
     }
   });
+  const [language, setLanguage] = useState(() => {
+    try { return LANGUAGES.some((item) => item.value === localStorage.getItem(key + ':language'))
+      ? localStorage.getItem(key + ':language')! : 'en'; } catch { return 'en'; }
+  });
   const [availableProviders, setAvailableProviders] = useState<
     { id: string; displayName: string; sourceName: string; attributionUrl: string }[]
   >([]);
-  const targetChapterNumberRef = useRef<string | null>(null);
+  const targetChapterNumberRef = useRef<string | null>(initialChapter ?? null);
+  const targetVolumeRef = useRef<string | null>(null);
   const availableProvidersRef = useRef<
     { id: string; displayName: string; sourceName: string; attributionUrl: string }[]
   >([]);
@@ -221,12 +257,81 @@ export function OnlineChapters({
   const [catalogLoading, setCatalogLoading] = useState(true);
   const readAbortRef = useRef<AbortController | null>(null);
   const catalogReqIdRef = useRef(0);
+  const catalogCacheRef = useRef(new Map<string, ChapterCatalog>());
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const [searchingAll, setSearchingAll] = useState(false);
+  const [searchMessage, setSearchMessage] = useState('');
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarHeight, setToolbarHeight] = useState<number>();
+  const [toolbarFocused, setToolbarFocused] = useState(false);
+
+  useEffect(() => {
+    if (!readerActive || !toolbarRef.current) return;
+    const element = toolbarRef.current;
+    const measure = () => {
+      const height = element.offsetHeight;
+      if (height) setToolbarHeight(height);
+    };
+    measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    window.addEventListener('resize', measure);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [readerActive]);
   const chapterReqIdRef = useRef(0);
   const activeRowRef = useRef<HTMLButtonElement | null>(null);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const openRef = useRef(open);
   openRef.current = open;
   const altKey = (alternativeTitles ?? []).slice(0, 4).join('|');
+
+  useEffect(() => {
+    searchAbortRef.current?.abort();
+    setSearchingAll(false);
+    setSearchMessage('');
+    return () => searchAbortRef.current?.abort();
+  }, [filter, providerId, language, modalOpen]);
+
+  async function searchAllChapters() {
+    const term = filter.trim().toLowerCase();
+    if (!term || searchingAll) return;
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    setSearchingAll(true);
+    setSearchMessage('');
+    try {
+      for (let start = 0; start <= 9900; start += 100) {
+        if (start === offset) continue;
+        const query = new URLSearchParams({ title, offset: String(start) });
+        if (providerId !== 'mangakatana') query.set('provider', providerId);
+        if (providerId === 'mangadex') query.set('language', language);
+        if (alternative) query.set('alternative', alternative);
+        if (altKey) query.set('alternatives', altKey);
+        if (mediaType) query.set('mediaType', mediaType);
+        if (originalLanguage) query.set('originalLanguage', originalLanguage);
+        if (year) query.set('year', String(year));
+        if (author) query.set('author', author);
+        if (anilistId) query.set('anilistId', String(anilistId));
+        if (malId) query.set('malId', String(malId));
+        const response = await fetch('/api/chapters?' + query, { signal: controller.signal });
+        if (!response.ok) throw new Error('Search failed. Try again.');
+        const data: ChapterCatalog = await response.json();
+        if (controller.signal.aborted) return;
+        if (data.list.some((item) => [item.chapter, item.title, item.label].some((value) => value?.toLowerCase().includes(term)))) {
+          catalogCacheRef.current.set(query.toString(), data);
+          setOffset(start);
+          setSearchMessage('Matching chapter page found.');
+          return;
+        }
+        if (!data.more) break;
+      }
+      setSearchMessage('No matching chapters found in the available pages.');
+    } catch {
+      if (!controller.signal.aborted) setSearchMessage('Could not search chapters. Try again.');
+    } finally {
+      if (!controller.signal.aborted) setSearchingAll(false);
+    }
+  }
 
   useEffect(() => {
     if (openChaptersTick > 0) {
@@ -507,6 +612,7 @@ export function OnlineChapters({
                   label: `Switch to ${nextProviderCandidate.displayName}`,
                   load: () => {
                     targetChapterNumberRef.current = item.chapter ?? null;
+                    targetVolumeRef.current = item.volume ?? null;
                     setOffset(0);
                     setProviderId(nextProviderCandidate.id);
                     try {
@@ -532,6 +638,9 @@ export function OnlineChapters({
         try {
           localStorage.setItem(key, activeChapterId);
           localStorage.setItem(key + ':offset', String(resolvedOffset));
+          if (item.chapter) localStorage.setItem(key + ':resume-number', item.chapter);
+          else localStorage.removeItem(key + ':resume-number');
+          notifyProgressChanged();
         } catch {}
       } catch (err) {
         if ((err instanceof Error && err.name === 'AbortError') || reqId !== chapterReqIdRef.current) {
@@ -549,7 +658,7 @@ export function OnlineChapters({
         }
       }
     },
-    [fetchFreshPages, key, offset, providerId]
+    [fetchFreshPages, key, offset, providerId, storyId]
   );
 
   const readChapterAtRef = useRef(readChapterAt);
@@ -567,6 +676,7 @@ export function OnlineChapters({
 
     const params = new URLSearchParams({ title, offset: String(offset) });
     if (providerId !== 'mangakatana') params.set('provider', providerId);
+    if (providerId === 'mangadex') params.set('language', language);
     if (alternative) params.set('alternative', alternative);
     if (altKey) params.set('alternatives', altKey);
     if (mediaType) params.set('mediaType', mediaType);
@@ -576,17 +686,39 @@ export function OnlineChapters({
     if (anilistId) params.set('anilistId', String(anilistId));
     if (malId) params.set('malId', String(malId));
 
-    fetch('/api/chapters?' + params.toString(), { signal: controller.signal })
-      .then(async (r) => {
-        const data = await r.json();
-        if (!r.ok) {
-          throw new Error(data?.error || 'Could not reach chapter source.');
-        }
-        return data;
-      })
-      .then((data) => {
+    const fetchCatalog = async (query: URLSearchParams): Promise<ChapterCatalog> => {
+      const cacheKey = query.toString();
+      const cached = catalogCacheRef.current.get(cacheKey);
+      if (cached) {
+        catalogCacheRef.current.delete(cacheKey);
+        return cached;
+      }
+      const response = await fetch('/api/chapters?' + cacheKey, { signal: controller.signal });
+      const data: ChapterCatalog = await response.json();
+      if (!response.ok) throw new Error(data?.error || 'Could not reach chapter source.');
+      return data;
+    };
+    fetchCatalog(params)
+      .then(async (data) => {
         if (controller.signal.aborted || reqId !== catalogReqIdRef.current) return;
         if (!Array.isArray(data.list)) throw new Error('Could not reach chapter source.');
+        const target = targetChapterNumberRef.current;
+        if (target && data.more && findChapterIdentity(data.list, target, targetVolumeRef.current) < 0) {
+          const query = new URLSearchParams(params);
+          for (let step = 1; step <= 10; step++) {
+            const nextOffset = offset + step * 100;
+            if (nextOffset > 9900) break;
+            query.set('offset', String(nextOffset));
+            const next = await fetchCatalog(query);
+            if (controller.signal.aborted || reqId !== catalogReqIdRef.current) return;
+            if (Array.isArray(next.list) && findChapterIdentity(next.list, target, targetVolumeRef.current) >= 0) {
+              catalogCacheRef.current.set(query.toString(), next);
+              setOffset(nextOffset);
+              return;
+            }
+            if (!next.more) break;
+          }
+        }
         const nextProvider = data.provider?.displayName
           ? data.provider
           : {
@@ -630,7 +762,7 @@ export function OnlineChapters({
         setMore(hasMore);
         setCatalogLoading(false);
 
-        const seriesProviderKey = `${key}::${providerId}`;
+        const seriesProviderKey = `${key}::${providerId}::${language}`;
         const isInitialLoadForProvider = loadedSeriesProviderRef.current !== seriesProviderKey;
 
         if (!isInitialLoadForProvider && activeReadingRef.current) {
@@ -657,8 +789,14 @@ export function OnlineChapters({
         const targetCh = targetChapterNumberRef.current;
         targetChapterNumberRef.current = null;
         const matchedChIdx = targetCh
-          ? data.list.findIndex((item: OnlineChapterItem) => item.chapter === targetCh)
+          ? findChapterIdentity(data.list, targetCh, targetVolumeRef.current)
           : -1;
+        targetVolumeRef.current = null;
+        if (targetCh && matchedChIdx < 0) {
+          setLoadError("Chapter " + targetCh + " is unavailable in this source. Choose a chapter or another source.");
+          setStatus("");
+          return;
+        }
         const savedIdx = data.list.findIndex((item: OnlineChapterItem) => item.id === saved);
         const initialIdx =
           matchedChIdx >= 0
@@ -709,6 +847,7 @@ export function OnlineChapters({
     key,
     retry,
     providerId,
+    language,
   ]);
 
   const trimmedFilter = filter.trim();
@@ -739,109 +878,78 @@ export function OnlineChapters({
       ? selectedItem.scanlationGroup
       : null;
 
+  const toolbarHidden = chromeHidden && !toolbarFocused && !modalOpen;
   return (
-    <div className="space-y-3">
-      {/* Consolidated Sticky Reader Toolbar */}
-      <div
-        className={`sticky top-0 z-30 border-b border-border bg-bg/95 py-2.5 backdrop-blur-sm transition-all duration-200 ${
-          chromeHidden
-            ? 'pointer-events-none -translate-y-full opacity-0'
-            : 'translate-y-0 opacity-100'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Primary Navigation: Prev · Chapter Selector · Next */}
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            {navList.length > 0 ? (
-              <>
-                <button
-                  type="button"
-                  aria-label="Previous chapter"
-                  title="Previous chapter"
-                  disabled={busy || navIndex <= 0}
-                  onClick={() =>
-                    void readChapterAt(navList, navIndex - 1, providerInfo, {
-                      explicitNavigation: true,
-                      batchOffset: navOffset,
-                    })
-                  }
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  <ChevronLeft size={16} aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={modalOpen}
-                  aria-label="Select chapter"
-                  disabled={busy}
-                  onClick={() => setModalOpen(true)}
-                  className="inline-flex min-h-9 min-w-[10rem] flex-1 items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-left text-xs text-ink transition-colors duration-150 hover:border-accent sm:max-w-[21rem] sm:flex-initial"
-                >
-                  <span className="flex min-w-0 items-baseline gap-1.5 truncate">
-                    <span className="shrink-0 font-semibold text-ink">
-                      {selectedItem?.chapter ? `Ch. ${selectedItem.chapter}` : 'Chapter'}
-                    </span>
-                    {selectedItem?.title && (
-                      <span className="truncate text-muted">{selectedItem.title}</span>
-                    )}
-                  </span>
-                  <ChevronDown size={13} className="shrink-0 text-muted" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  aria-label="Next chapter"
-                  title="Next chapter"
-                  disabled={busy || navIndex + 1 >= navList.length}
-                  onClick={() =>
-                    void readChapterAt(navList, navIndex + 1, providerInfo, {
-                      explicitNavigation: true,
-                      batchOffset: navOffset,
-                    })
-                  }
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
-              </>
-            ) : (
-              <span className="text-xs font-medium text-muted">{providerInfo.displayName}</span>
-            )}
+    <div className="min-w-0">
+      {readerActive && <div aria-hidden="true" className="reader-toolbar-spacer" style={{ height: toolbarHeight }} />}
+      <div ref={toolbarRef} role="navigation" aria-label="Reader toolbar" inert={toolbarHidden}
+        onFocusCapture={(event) => setToolbarFocused(event.target.matches(':focus-visible'))}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToolbarFocused(false);
+        }}
+        onPointerDownCapture={() => setToolbarFocused(false)}
+        className={'reading-room-toolbar ' + (readerActive ? 'fixed' : 'sticky') +
+          (toolbarHidden ? ' reader-toolbar-hidden' : '')}>
+        <div className="reader-toolbar-grid">
+          <div className="reader-toolbar-identity">
+            {detailsUrl && <Link href={detailsUrl} aria-label="Back to story details" className="pk-touch-target reader-back">
+              <ChevronLeft size={18} aria-hidden="true" />
+            </Link>}
+            <div className="min-w-0">
+              <h1 className="font-display text-lg font-semibold leading-tight text-ink">{title}</h1>
+              {selectedItem && <p className="mt-0.5 text-xs leading-snug text-muted">
+                {selectedItem.chapter ? 'Chapter ' + selectedItem.chapter : selectedItem.label}
+                {selectedItem.title ? ' · ' + selectedItem.title : ''}
+              </p>}
+            </div>
           </div>
-
-          {/* Secondary Controls: Single Source Name / Selector + Preferences + Immersive */}
-          <div className="flex shrink-0 items-center gap-2">
-            {meaningfulGroup && (
-              <span className="hidden max-w-[9rem] truncate text-[11px] text-muted sm:inline">
-                {meaningfulGroup}
-              </span>
-            )}
-
-            {availableProviders.length > 1 ? (
-              <Select
-                aria-label="Chapter provider"
-                size="sm"
-                disabled={busy}
-                value={providerId}
-                onValueChange={(nextId) => {
-                  targetChapterNumberRef.current = selectedItem?.chapter ?? null;
-                  setOffset(0);
-                  setProviderId(nextId);
-                  try {
-                    localStorage.setItem(key + ':provider', nextId);
-                  } catch {}
-                }}
-                options={availableProviders.map((p) => ({ value: p.id, label: p.displayName }))}
-              />
-            ) : (
-              <span className="hidden text-[11px] text-muted sm:inline">
-                {providerInfo.displayName}
-              </span>
-            )}
-
-            {toolbarRightSlot}
+          <div className="reader-toolbar-navigation">
+            {navList.length > 0 ? <>
+              <button type="button" aria-label="Previous chapter" title="Previous chapter"
+                disabled={busy || navIndex <= 0}
+                onClick={() => void readChapterAt(navList, navIndex - 1, providerInfo, {
+                  explicitNavigation: true, batchOffset: navOffset,
+                })} className="pk-touch-target reader-icon"><ChevronLeft size={16} aria-hidden="true" /></button>
+              <button type="button" aria-haspopup="dialog" aria-expanded={modalOpen}
+                aria-label="Select chapter" disabled={busy} onClick={() => setModalOpen(true)}
+                className="reader-chapter-trigger">
+                <span>{selectedItem?.chapter ? 'Ch. ' + selectedItem.chapter : 'Chapter'}</span>
+                <ChevronDown size={13} className="shrink-0" aria-hidden="true" />
+              </button>
+              <button type="button" aria-label="Next chapter" title="Next chapter"
+                disabled={busy || navIndex + 1 >= navList.length}
+                onClick={() => void readChapterAt(navList, navIndex + 1, providerInfo, {
+                  explicitNavigation: true, batchOffset: navOffset,
+                })} className="pk-touch-target reader-icon"><ChevronRight size={16} aria-hidden="true" /></button>
+            </> : <span className="text-xs text-muted">Chapters</span>}
+          </div>
+          <div className="reader-toolbar-actions">
+            <div className="reader-toolbar-sources">
+              {availableProviders.length > 1 ? (
+                <Select aria-label="Chapter provider" size="sm" disabled={busy} value={providerId}
+                  onValueChange={(nextId) => {
+                    targetChapterNumberRef.current = selectedItem?.chapter ?? null;
+                    targetVolumeRef.current = selectedItem?.volume ?? null;
+                    setOffset(0);
+                    setProviderId(nextId);
+                    try { localStorage.setItem(key + ':provider', nextId); } catch {}
+                  }} options={availableProviders.map((p) => ({ value: p.id, label: p.displayName }))} />
+              ) : <span className="reader-source-name text-xs text-muted">{providerInfo.displayName}</span>}
+              {providerId === 'mangadex' && (
+                <div className="reader-toolbar-language">
+                <Select aria-label="Chapter language" size="sm" disabled={busy} value={language} options={LANGUAGES}
+                  onValueChange={(next) => {
+                    targetChapterNumberRef.current = selectedItem?.chapter ?? null;
+                    targetVolumeRef.current = selectedItem?.volume ?? null;
+                    setOffset(0);
+                    setLanguage(next);
+                    try { localStorage.setItem(key + ':language', next); } catch {}
+                  }} />
+                </div>
+              )}
+              {meaningfulGroup && <span className="reader-source-group text-xs text-muted">{meaningfulGroup}</span>}
+            </div>
+            <div className="reader-toolbar-buttons">{toolbarRightSlot}</div>
           </div>
         </div>
       </div>
@@ -1078,6 +1186,19 @@ export function OnlineChapters({
           </button>
         </div>
 
+        {providerId === 'mangadex' && (
+          <div className="reader-mobile-language items-center justify-between gap-3 px-5 py-2">
+            <span className="text-xs text-muted">Language</span>
+            <Select aria-label="Chapter language" size="sm" disabled={busy} value={language} options={LANGUAGES}
+              onValueChange={(next) => {
+                targetChapterNumberRef.current = selectedItem?.chapter ?? null;
+                targetVolumeRef.current = selectedItem?.volume ?? null;
+                setOffset(0);
+                setLanguage(next);
+                try { localStorage.setItem(key + ':language', next); } catch {}
+              }} />
+          </div>
+        )}
         {/* Search + Sort + Jump to Current */}
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
           <div className="relative flex min-w-0 flex-1 items-center">
@@ -1105,6 +1226,10 @@ export function OnlineChapters({
             <ArrowDownUp size={13} aria-hidden="true" />
             <span>{sortDesc ? 'Newest' : 'Oldest'}</span>
           </button>
+          {trimmedFilter && <button type="button" disabled={searchingAll} onClick={() => void searchAllChapters()}
+            className="pk-touch-target rounded-lg bg-surface px-3 py-2 text-xs font-medium text-accent disabled:opacity-50">
+            {searchingAll ? 'Searching…' : 'Search other pages'}
+          </button>}
           <button
             type="button"
             onClick={() => {
@@ -1122,6 +1247,7 @@ export function OnlineChapters({
             <span className="hidden sm:inline">Current</span>
           </button>
         </div>
+        {searchMessage && <p role="status" className="px-5 text-xs text-muted">{searchMessage}</p>}
 
         {/* Scrollable Chapter Rows */}
         <div ref={listScrollRef} className="flex-1 space-y-1 overflow-y-auto px-3 py-2.5">
@@ -1185,8 +1311,8 @@ export function OnlineChapters({
                     >
                       {chLabel}
                     </span>
-                    <span
-                      className={`min-w-0 flex-1 truncate text-xs ${
+                      <span
+                        className={`min-w-0 flex-1 break-words text-sm ${
                         active ? 'font-semibold text-ink' : 'font-normal text-ink'
                       }`}
                     >

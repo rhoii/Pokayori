@@ -15,6 +15,40 @@ describe('OnlineChapters modal regression tests', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps the reader toolbar inert while hidden and restores it on reveal', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    const props = { title: 'Example', storyId: 'toolbar-room', detailsUrl: '/story/example', open: vi.fn(), readerActive: true };
+    const { rerender } = render(<OnlineChapters {...props} chromeHidden />);
+    const toolbar = screen.getByRole('navigation', { name: 'Reader toolbar', hidden: true });
+    expect(toolbar).toHaveAttribute('inert');
+    rerender(<OnlineChapters {...props} chromeHidden={false} />);
+    expect(toolbar).not.toHaveAttribute('inert');
+    expect(screen.getByRole('link', { name: 'Back to story details' })).toHaveAttribute('href', '/story/example');
+  });
+
+  it('searches later pages without changing the current chapter', async () => {
+    const open = vi.fn();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('chapter=')) return Response.json({ pages: ['https://example.org/1.jpg'] });
+      if (url.includes('offset=100')) return Response.json({
+        list: [{ id: 'c101', label: 'Chapter 101', chapter: '101', title: 'Distant shore' }], more: false,
+      });
+      return Response.json({ list: [{ id: 'c1', label: 'Chapter 1', chapter: '1' }], more: true, total: 101 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<OnlineChapters title="Example" storyId="search-room" open={open} />);
+    const selector = await screen.findByLabelText('Select chapter');
+    await waitFor(() => expect(selector).toHaveTextContent('Ch. 1'));
+    fireEvent.click(selector);
+    fireEvent.change(screen.getByLabelText('Filter chapters'), { target: { value: 'Distant shore' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search other pages' }));
+    await screen.findByText('Distant shore');
+    expect(selector).toHaveTextContent('Ch. 1');
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('offset=100'))).toHaveLength(1);
+  });
+
   it('preserves chapters across rapid sorting, whitespace search, Current button, and modal reopen', async () => {
     const list = [
       { id: 'c1', label: 'Chapter 1', chapter: '1', title: 'Beginnings' },

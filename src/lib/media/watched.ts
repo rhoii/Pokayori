@@ -1,3 +1,5 @@
+import { notifyProgressChanged } from './progressEvents';
+
 const STORAGE_PREFIX = 'pokayori:watch-progress:';
 export const WATCHED_THRESHOLD = 0.85;
 
@@ -52,6 +54,7 @@ function saveEpisodeStates(storyId: string, states: EpisodeWatchMap): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_PREFIX + storyId, JSON.stringify(states));
+    notifyProgressChanged();
   } catch {
     // Ignore storage errors (private browsing / quota)
   }

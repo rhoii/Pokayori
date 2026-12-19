@@ -1,12 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { ChapterReader } from '@/components/reader/ChapterReader';
 import Link from 'next/link';
 import {
   ArrowLeft,
-  ArrowRight,
   Bookmark,
   BookOpen,
   Check,
@@ -22,15 +21,16 @@ import {
 import dynamic from 'next/dynamic';
 import { Button, buttonClasses } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import { useToast } from '@/components/ui/Toast';
 import { MediaTypeBadge } from '@/components/ui/MediaTypeBadge';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { StoryRecommendations } from '@/components/story/StoryRecommendations';
 import {
   CrossMediaContinuation,
+  WatchContinuation,
   buildCrossMediaEntries,
 } from '@/components/story/CrossMediaContinuation';
 import { getContextualRecommendationHeading } from '@/lib/catalog/recommendations';
+import { seasonEntryLabel, seasonSelectOptions } from '@/lib/catalog/animeSeasons';
 import { MOOD_META, type ShelfStatus, type StoryDetailPayload } from '@/types/story';
 import { formatUnitText, sanitizeExternalUrl } from '@/lib/utils/sanitize';
 import { useShelf } from '@/lib/store/shelfStore';
@@ -101,22 +101,21 @@ function getStatusLabels(isWatchable: boolean): Record<ShelfStatus, string> {
 
 export function StoryHubClient({
   detail,
-  trailerId = null,
   onlineEnabled = false,
   mediaOpen = false,
+  initialChapter,
 }: {
   detail: StoryDetailPayload;
   trailerId?: string | null;
   onlineEnabled?: boolean;
   mediaOpen?: boolean;
+  initialChapter?: string;
 }) {
   const { story, siblings, bridges, recommendations } = detail;
-  const { showToast } = useToast();
   const {
     getEntry,
     upsertFromStory,
     removeEntry,
-    undoRemove,
     updateStatus,
     incrementProgress,
     decrementProgress,
@@ -142,6 +141,9 @@ export function StoryHubClient({
     dragProps: relDragProps,
   } = useDragScroll();
   const allRelations = detail.relations ?? [];
+  const animeSeasons = detail.animeSeasons ?? [];
+  const seasonById = new Map(animeSeasons.map((item) => [item.id, item]));
+  const seasonOrder = new Map(seasonSelectOptions(animeSeasons).map((item, index) => [item.value, index]));
   const crossMediaEntries = buildCrossMediaEntries({
     story,
     bridges,
@@ -149,7 +151,15 @@ export function StoryHubClient({
     relations: allRelations,
   });
   const crossMediaTargetIds = new Set(crossMediaEntries.map((e) => e.targetId));
-  const related = allRelations.filter((r) => !crossMediaTargetIds.has(r.id));
+  const related = [
+    ...allRelations.filter((r) => !crossMediaTargetIds.has(r.id)),
+    ...animeSeasons.filter((item) => item.id !== story.id && !allRelations.some((r) => r.id === item.id))
+      .map((item) => ({
+        id: item.id, title: item.title, coverImage: item.coverImage, mediaType: 'anime' as const,
+        relationType: 'OTHER' as const, relationLabel: seasonEntryLabel(item),
+        year: null, totalUnits: null, unitLabel: 'eps' as const,
+      })),
+  ].sort((a, b) => (seasonOrder.get(a.id) ?? Infinity) - (seasonOrder.get(b.id) ?? Infinity));
   const relationTypes = Array.from(new Set(related.map((r) => r.relationLabel)));
   const filteredRelated =
     relationFilter === 'ALL'
@@ -265,233 +275,31 @@ export function StoryHubClient({
   }
   const visibleDetailFields = detailFields.slice(0, 9);
 
-  if (mediaOpen) {
-    const chainPrequels = related.filter((r) => r.relationType === 'PREQUEL' || r.relationType === 'PARENT');
-    const chainSequels = related.filter((r) => r.relationType === 'SEQUEL');
-    const showTopChain = story.mediaType !== 'anime' && (chainPrequels.length > 0 || chainSequels.length > 0);
-    const runtimeText =
-      story.mediaType === 'movie' && (story.runtimeMinutes || story.totalUnits)
-        ? (() => {
-            const mins = story.runtimeMinutes ?? story.totalUnits ?? 0;
-            if (mins >= 60) {
-              const h = Math.floor(mins / 60);
-              const m = mins % 60;
-              return m > 0 ? `${h}h ${m}m` : `${h}h`;
-            }
-            return `${mins} min`;
-          })()
-        : null;
-    const screeningMeta =
-      story.mediaType === 'movie'
-        ? [
-            story.year ? String(story.year) : null,
-            (story.genres ?? []).slice(0, 3).join(', ') || null,
-            runtimeText,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : [
-            story.mediaType === 'tv' ? 'Series' : story.mediaType.charAt(0).toUpperCase() + story.mediaType.slice(1),
-            story.year ? String(story.year) : null,
-            story.mediaType === 'tv' && (story.genres ?? []).length > 0
-              ? story.genres.slice(0, 2).join(', ')
-              : story.totalUnits
-                ? formatUnitText(story.totalUnits, story.unitLabel)
-                : null,
-          ]
-            .filter(Boolean)
-            .join(' · ');
-
+  if (mediaOpen && isWatchable) {
     return (
-      <section
-        aria-label={isWatchable ? 'Cozy Theater Player' : 'Chapter reader'}
-        className={`mx-auto min-w-0 space-y-5 ${
-          isWatchable
-            ? 'max-w-[82rem]'
-            : story.mediaType === 'manga'
-              ? 'max-w-[700px]'
-              : 'max-w-[780px]'
-        }`}
-      >
-        <header className="flex min-w-0 items-center justify-between gap-4 border-b border-border pb-3.5">
-          <div className="flex min-w-0 items-center gap-3.5">
-            {!isWatchable && story.coverImage && (
-              <Link
-                href={detailsUrl}
-                className="aspect-[2/3] w-9 shrink-0 overflow-hidden rounded bg-surface"
-              >
-                <SafeCoverImage
-                  src={story.coverImage}
-                  alt={story.title}
-                  mediaType={story.mediaType}
-                  className="h-full w-full object-cover"
-                />
-              </Link>
-            )}
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-3 text-xs text-muted">
-                <Link
-                  href={detailsUrl}
-                  aria-label="Back to details"
-                  className="inline-flex min-h-8 w-fit shrink-0 items-center gap-1.5 font-medium text-muted transition-colors duration-150 hover:text-accent"
-                >
-                  <ArrowLeft size={14} aria-hidden="true" />
-                  <span>Details</span>
-                </Link>
-                {screeningMeta && (
-                  <>
-                    <span aria-hidden="true" className="text-border">/</span>
-                    <span className="truncate">{screeningMeta}</span>
-                  </>
-                )}
+      <section aria-label="Watch" className="mx-auto min-w-0 max-w-[76rem] space-y-3">
+        <Link href={detailsUrl} className="pk-touch-target inline-flex min-h-9 items-center gap-2 text-xs font-medium text-muted hover:text-accent"><ArrowLeft size={15} /> Story details</Link>
+        <StoryPlayer key={story.id} story={story} onlineEnabled={onlineEnabled} relations={related} animeSeasons={animeSeasons}
+          renderContinuation={story.mediaType === 'anime' ? (season, episode) => <WatchContinuation entries={buildCrossMediaEntries({ story, bridges, siblings: [], relations: allRelations.filter(r => ['SOURCE', 'ADAPTATION', 'PARENT'].includes(r.relationType) && (r.mediaType === 'manga' || r.mediaType === 'manhwa')) })} season={season} episode={episode} /> : undefined}>
+          {story.synopsis && <section aria-label={"About " + story.title} className="space-y-3 pt-4">
+            <h2 className="font-display text-xl font-semibold text-ink">About {story.title}</h2>
+            <div className="flex items-start gap-4">
+              {story.coverImage && <SafeCoverImage src={story.coverImage} alt="" mediaType={story.mediaType} variant="thumbnail" className="aspect-[2/3] w-16 shrink-0 rounded-md object-cover" />}
+              <div className="max-w-[65ch] space-y-1">
+                <p className={"text-sm leading-relaxed text-muted " + (expandedSynopsis ? "" : "line-clamp-3")}>{story.synopsis}</p>
+                {isLongSynopsis && <button type="button" onClick={() => setExpandedSynopsis(!expandedSynopsis)} className="pk-touch-target min-h-8 text-xs text-accent">{expandedSynopsis ? "Show less" : "Read more"}</button>}
               </div>
-              <h1 className="line-clamp-2 min-w-0 break-words font-display text-xl font-semibold leading-snug tracking-tight text-ink sm:text-[1.65rem]">
-                {story.title}
-              </h1>
             </div>
-          </div>
-        </header>
-        {showTopChain && (
-          <nav aria-label="Seasons and related parts" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border pb-3 text-xs">
-            <span className="text-muted">
-              {story.mediaType === 'movie' ? 'Parts' : 'Series'}
-            </span>
-            {chainPrequels.map((rel) => (
-              <Link
-                key={rel.id}
-                href={`/story/${rel.id}?open=1`}
-                title={rel.title}
-                className="inline-flex items-center gap-1.5 text-muted transition-colors duration-150 hover:text-ink"
-              >
-                <span className="max-w-[14rem] truncate">{rel.title}</span>
-                <span className="text-[11px] opacity-75">({rel.relationLabel})</span>
-              </Link>
-            ))}
-            <span
-              aria-current="page"
-              title={story.title}
-              className="inline-flex items-center gap-1.5 border-b-2 border-accent pb-0.5 font-medium text-ink"
-            >
-              <span className="max-w-[16rem] truncate">{story.title}</span>
-            </span>
-            {chainSequels.map((rel) => (
-              <Link
-                key={rel.id}
-                href={`/story/${rel.id}?open=1`}
-                title={rel.title}
-                className="inline-flex items-center gap-1.5 text-muted transition-colors duration-150 hover:text-accent"
-              >
-                <span className="max-w-[14rem] truncate">{rel.title}</span>
-                <span className="text-[11px] text-accent">({rel.relationLabel})</span>
-              </Link>
-            ))}
-          </nav>
-        )}
-        {isWatchable ? (
-          <>
-            <StoryPlayer key={story.id} story={story} trailer={trailerId} onlineEnabled={onlineEnabled} relations={related} />
-
-            {/* Full-Width Editorial Story Information (70%) + Continue the Story (30%) */}
-            <div
-              className={`border-t border-border pt-6 ${
-                bridges.length > 0
-                  ? 'grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:items-start lg:gap-8'
-                  : ''
-              }`}
-            >
-              <aside aria-label={`About ${story.title}`} className="min-w-0">
-                <div className="flex items-start gap-4 sm:gap-5">
-                  <Link
-                    href={detailsUrl}
-                    className="aspect-[2/3] w-[76px] shrink-0 overflow-hidden rounded-lg bg-surface sm:w-[92px]"
-                  >
-                    <SafeCoverImage
-                      src={story.coverImage}
-                      alt={story.title}
-                      mediaType={story.mediaType}
-                      className="h-full w-full object-cover"
-                    />
-                  </Link>
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div>
-                      <h2 className="font-display text-base font-semibold tracking-tight text-ink sm:text-lg">
-                        About {story.title}
-                      </h2>
-                      <p className="mt-0.5 text-xs text-muted">
-                        {[
-                          story.year ? String(story.year) : null,
-                          ...(story.genres ?? []).slice(0, 3),
-                          runtimeText ?? (story.totalUnits ? formatUnitText(story.totalUnits, story.unitLabel) : null),
-                          story.mediaType === 'movie' && story.director ? `Directed by ${story.director}` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    </div>
-                    {story.synopsis && (
-                      <div className="max-w-[65ch] space-y-1">
-                        <p className={`text-sm leading-relaxed text-muted ${expandedSynopsis ? '' : 'line-clamp-3'}`}>
-                          {story.synopsis}
-                        </p>
-                        {isLongSynopsis && (
-                          <button
-                            type="button"
-                            onClick={() => setExpandedSynopsis((v) => !v)}
-                            className="text-xs font-medium text-muted transition-colors hover:text-ink"
-                          >
-                            {expandedSynopsis ? 'Show less' : 'Read more'}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    <Link
-                      href={detailsUrl}
-                      className="inline-block pt-0.5 text-xs font-medium text-accent transition-colors hover:text-ink"
-                    >
-                      {story.mediaType === 'movie' ? 'View movie details' : 'View series details'}
-                    </Link>
-                  </div>
-                </div>
-              </aside>
-
-              {bridges.length > 0 && (
-                <aside
-                  aria-label="Continue the story"
-                  className="min-w-0 border-t border-border pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0"
-                >
-                  <Link
-                    href={`/story/${bridges[0].targetStory.id}?open=1`}
-                    className="group flex items-start gap-3.5 transition-colors"
-                  >
-                    <div className="aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-md bg-surface">
-                      <SafeCoverImage
-                        src={bridges[0].targetStory.coverImage}
-                        alt={bridges[0].targetStory.title}
-                        mediaType={bridges[0].targetStory.mediaType}
-                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="text-[11px] font-medium text-muted">Continue the story</p>
-                      <h3 className="line-clamp-2 font-display text-sm font-semibold leading-snug text-ink transition-colors group-hover:text-accent">
-                        {bridges[0].targetStory.title}
-                      </h3>
-                      <span className="inline-flex items-center gap-1.5 pt-0.5 text-xs font-medium text-accent transition-colors group-hover:text-ink">
-                        <span>Read original {bridges[0].targetStory.mediaType}</span>
-                        <ArrowRight
-                          size={13}
-                          aria-hidden="true"
-                          className="transition-transform duration-150 group-hover:translate-x-0.5"
-                        />
-                      </span>
-                    </div>
-                  </Link>
-                </aside>
-              )}
-            </div>
-          </>
-        ) : (
-          <ChapterReader
+          </section>}
+        </StoryPlayer>
+      </section>
+    );
+  }
+  if (mediaOpen) {
+    return (
+      <section aria-label="Chapter reader" className="-mx-5 min-w-0 sm:-mx-8 lg:-mx-10">
+        <ChapterReader initialChapter={initialChapter}
+            readingAdaptations={detail.readingAdaptations}
             title={story.title}
             alternative={story.alternativeTitles?.[0] || story.nativeTitle || undefined}
             alternativeTitles={[
@@ -514,7 +322,6 @@ export function StoryHubClient({
             key={story.id}
             storyId={story.id}
           />
-        )}
       </section>
     );
   }
@@ -629,11 +436,6 @@ export function StoryHubClient({
                   type="button"
                   onClick={() => {
                     removeEntry(story.id);
-                    showToast({
-                      message: `Removed "${story.title}" from My Shelf`,
-                      actionLabel: 'Undo',
-                      onAction: undoRemove,
-                    });
                   }}
                   aria-label="Remove from My Shelf"
                   aria-pressed="true"
@@ -649,10 +451,6 @@ export function StoryHubClient({
                   className="min-h-11 max-sm:flex-1"
                   onClick={() => {
                     upsertFromStory(story, 'plan_to');
-                    showToast({
-                      message: `Saved "${story.title}" to My Shelf`,
-                      tone: 'success',
-                    });
                   }}
                 >
                   <Bookmark size={16} aria-hidden="true" />
@@ -999,7 +797,7 @@ export function StoryHubClient({
                         className="h-full w-full object-cover"
                       />
                     </div>
-                    <p className="mt-2 text-[11px] font-medium text-accent">{rel.relationLabel}</p>
+                    <p className="mt-2 text-[11px] font-medium text-accent">{seasonById.has(rel.id) ? seasonEntryLabel(seasonById.get(rel.id)!) : rel.relationLabel}</p>
                     <p className="mt-0.5 line-clamp-2 text-sm font-medium leading-snug text-ink transition-colors duration-150 group-hover:text-accent">
                       {rel.title}
                     </p>

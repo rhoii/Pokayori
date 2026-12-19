@@ -14,7 +14,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import type { ExternalLink as StoryExternalLink, StoryReleaseStatus } from '@/types/story';
+import type { ExternalLink as StoryExternalLink, ReadingAdaptation, StoryReleaseStatus } from '@/types/story';
+import { ReadingContinuation } from './ReadingContinuation';
 import {
   OnlineChapters,
   type ChapterNavAction,
@@ -79,6 +80,7 @@ function getColumnWidthClass(width: ReaderWidth, mediaType?: 'manga' | 'manhwa')
 }
 
 const BG_CLASSES: Record<ReaderBackground, string> = {
+  theme: 'bg-bg',
   espresso: 'bg-[#171310]',
   obsidian: 'bg-[#0b0a09]',
   sepia: 'bg-[#221b15]',
@@ -95,8 +97,6 @@ function ReadingCanvas({
   immersive,
   detailsUrl,
   onChromeVisibilityChange,
-  onToggleImmersive,
-  onOpenSettings,
   onOpenChapters,
   onUpdateUrls,
 }: {
@@ -107,8 +107,6 @@ function ReadingCanvas({
   immersive: boolean;
   detailsUrl?: string;
   onChromeVisibilityChange?: (visible: boolean) => void;
-  onToggleImmersive: () => void;
-  onOpenSettings: () => void;
   onOpenChapters?: () => void;
   onUpdateUrls: (nextUrls: string[], dataSaverUrls?: string[], expiresAt?: number) => void;
 }) {
@@ -397,7 +395,8 @@ function ReadingCanvas({
     if (effectiveMode === 'vertical') return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.defaultPrevented || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
+        (e.target as HTMLElement | null)?.closest?.('[role="dialog"], [role="listbox"], .reading-room-toolbar')) return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         stepPage(effectiveDirection === 'rtl' ? -1 : 1);
@@ -409,6 +408,21 @@ function ReadingCanvas({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [effectiveMode, effectiveDirection, stepPage]);
+
+  useEffect(() => {
+    const reveal = (event: KeyboardEvent) => {
+      if (event.key === 'Tab' || event.key === 'Escape') setChromeVisible(true);
+    };
+    const revealAtTop = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.clientY <= 48) setChromeVisible(true);
+    };
+    window.addEventListener('keydown', reveal);
+    window.addEventListener('pointermove', revealAtTop, { passive: true });
+    return () => {
+      window.removeEventListener('keydown', reveal);
+      window.removeEventListener('pointermove', revealAtTop);
+    };
+  }, []);
 
   // Window scroll tracking for natural vertical portrait flow (RAF-throttled)
   useEffect(() => {
@@ -434,6 +448,8 @@ function ReadingCanvas({
         if (el.getBoundingClientRect().top <= line) visibleIdx = i;
         else break;
       }
+      const last = pageRefs.current[count - 1];
+      if (last && last.getBoundingClientRect().bottom <= window.innerHeight + 1) visibleIdx = count - 1;
       if (visibleIdx + 1 !== page) persistPage(visibleIdx + 1);
     };
     const onScroll = () => {
@@ -836,8 +852,10 @@ function ReadingCanvas({
           pageRefs.current[idx] = el;
         }}
         data-page-index={idx}
-        style={entry?.aspectRatio ? { aspectRatio: String(entry.aspectRatio) } : undefined}
-        className="relative w-full"
+        style={effectiveMode === 'vertical' && status !== 'loaded'
+          ? { aspectRatio: String(entry?.aspectRatio || (mediaType === 'manhwa' ? 0.75 : 2 / 3)) }
+          : undefined}
+        className="relative flex w-full min-w-0 flex-col items-center"
       >
         {activeSrc ? (
           <>
@@ -856,7 +874,8 @@ function ReadingCanvas({
               fetchPriority={isHighPriority ? 'high' : 'auto'}
               onLoad={(e) => handleImageLoad(idx, e.currentTarget)}
               onError={() => handleImageError(idx)}
-              className="block h-auto w-full select-none"
+              className={`block select-none ${effectiveMode !== 'vertical' && prefs.fit === 'screen'
+                ? 'h-auto max-h-[75dvh] w-auto max-w-full object-contain' : 'h-auto w-full'}`}
             />
             {status === 'retrying' && (
               <div className="flex items-center justify-center gap-2 bg-surface px-4 py-2 text-[11px] text-muted">
@@ -1027,19 +1046,20 @@ function ReadingCanvas({
 
   return (
     <div
+      data-reader-surface={prefs.background}
       className={
         immersive
-          ? `fixed inset-0 z-[100] flex flex-col ${BG_CLASSES[prefs.background]} text-ink`
-          : 'relative space-y-0'
+          ? `reader-canvas min-h-0 flex-1 flex flex-col ${BG_CLASSES[prefs.background]} text-ink`
+          : `reader-canvas relative ${BG_CLASSES[prefs.background]} text-ink`
       }
     >
       {/* Discreet 2.5px Amber Reading Progress Hairline */}
-      <div className="h-[2.5px] w-full shrink-0 overflow-hidden bg-border" aria-hidden="true">
+      {prefs.showProgress && <div className="h-[2px] w-full shrink-0 overflow-hidden bg-border" aria-hidden="true">
         <div
           className="h-full bg-accent transition-[width] duration-200"
           style={{ width: `${progressPct}%` }}
         />
-      </div>
+      </div>}
 
       {/* Main Reading Viewport */}
       <div
@@ -1048,6 +1068,11 @@ function ReadingCanvas({
         aria-label="Chapter pages"
         role="region"
         onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button, a, [role="button"]')) return;
+          if (!showChrome) {
+            setChromeVisible(true);
+            return;
+          }
           if (effectiveMode === 'vertical') {
             if (prefs.autoHideChrome) setChromeVisible((v) => !v);
             return;
@@ -1082,6 +1107,8 @@ function ReadingCanvas({
             if (el.getBoundingClientRect().top <= line) visibleIdx = i;
             else break;
           }
+          const last = pageRefs.current[count - 1];
+          if (last && last.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom + 1) visibleIdx = count - 1;
           if (visibleIdx + 1 !== page) persistPage(visibleIdx + 1);
         }}
         className={`${
@@ -1090,22 +1117,22 @@ function ReadingCanvas({
       >
         {effectiveMode === 'vertical' ? (
           <div
-            className={`-mx-4 sm:mx-auto sm:w-full ${getColumnWidthClass(prefs.width, mediaType)} ${BG_CLASSES[prefs.background]}`}
+            className={`mx-auto flex w-full flex-col ${prefs.spacing === 'small' ? 'gap-2' : prefs.spacing === 'comfortable' ? 'gap-5' : 'gap-0'} ${getColumnWidthClass(prefs.width, mediaType)}`}
           >
             {visiblePageIndices.map((idx) => renderPageSlot(idx))}
           </div>
         ) : (
           <div
-            className={`-mx-4 sm:mx-auto sm:w-full ${
+            className={`mx-auto w-full ${
               effectiveMode === 'double' && orderedSpreadIndices.length === 2
                 ? 'max-w-[1200px]'
                 : getColumnWidthClass(prefs.width, mediaType)
-            } ${BG_CLASSES[prefs.background]}`}
+            }`}
           >
             <div
               className={
                 effectiveMode === 'double' && orderedSpreadIndices.length === 2
-                  ? 'grid w-full grid-cols-2 items-center gap-0'
+                  ? `grid w-full grid-cols-2 items-center ${prefs.spacing === 'small' ? 'gap-2' : prefs.spacing === 'comfortable' ? 'gap-5' : 'gap-0'}`
                   : 'w-full'
               }
             >
@@ -1118,8 +1145,9 @@ function ReadingCanvas({
         {(effectiveMode === 'vertical' || isOnFinalPage) && renderChapterEnding()}
       </div>
 
-      {/* Discreet Floating Progress Pill */}
+      {/* Floating page controls */}
       <div
+        inert={!showChrome}
         onFocus={() => setChromeFocused(true)}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) {
@@ -1127,7 +1155,7 @@ function ReadingCanvas({
           }
         }}
         className={`pointer-events-none sticky bottom-3 z-20 mt-2 flex justify-center px-3 pb-[env(safe-area-inset-bottom)] transition-opacity duration-200 ${
-          showChrome ? 'opacity-100' : 'opacity-0'
+          showChrome ? 'opacity-100' : 'invisible opacity-0'
         }`}
       >
         <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-border bg-surface/95 px-2.5 py-1 text-xs text-ink shadow-cozy">
@@ -1155,27 +1183,6 @@ function ReadingCanvas({
             <ChevronRight size={15} aria-hidden="true" />
           </button>
 
-          {immersive && (
-            <>
-              <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
-              <button
-                type="button"
-                aria-label="Reading settings"
-                onClick={onOpenSettings}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink"
-              >
-                <SlidersHorizontal size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                aria-label="Exit fullscreen"
-                onClick={onToggleImmersive}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink"
-              >
-                <Minimize size={14} aria-hidden="true" />
-              </button>
-            </>
-          )}
         </div>
       </div>
     </div>
@@ -1183,6 +1190,7 @@ function ReadingCanvas({
 }
 
 export function ChapterReader({
+  initialChapter,
   storyId,
   title,
   alternative,
@@ -1197,7 +1205,9 @@ export function ChapterReader({
   externalLinks = [],
   detailsUrl,
   onlineOnly = false,
+  readingAdaptations = [],
 }: {
+  initialChapter?: string;
   storyId: string;
   title?: string;
   alternative?: string;
@@ -1212,6 +1222,7 @@ export function ChapterReader({
   externalLinks?: StoryExternalLink[];
   detailsUrl?: string;
   onlineOnly?: boolean;
+  readingAdaptations?: ReadingAdaptation[];
 }) {
   const [chapter, setChapter] = useState<Chapter>();
   const [prefs, setPrefs] = useState<ReaderPrefs>(DEFAULT_READER_PREFS);
@@ -1334,7 +1345,7 @@ export function ChapterReader({
         aria-label="Reading settings"
         aria-expanded={settingsOpen}
         onClick={() => setSettingsOpen(true)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-ink"
+        className="pk-touch-target inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-ink"
       >
         <SlidersHorizontal size={15} aria-hidden="true" />
       </button>
@@ -1343,7 +1354,7 @@ export function ChapterReader({
         aria-label={immersive ? 'Exit fullscreen' : 'Immersive'}
         aria-pressed={immersive}
         onClick={() => setImmersive((v) => !v)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-ink"
+        className="pk-touch-target inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-ink"
       >
         {immersive ? <Minimize size={15} aria-hidden="true" /> : <Maximize size={15} aria-hidden="true" />}
       </button>
@@ -1352,10 +1363,12 @@ export function ChapterReader({
 
   return (
     <section
-      className={`mx-auto min-w-0 w-full space-y-3 text-ink ${getColumnWidthClass(prefs.width, mediaType)}`}
+      className={`reading-room min-w-0 w-full text-ink ${immersive
+        ? 'fixed inset-0 z-[100] flex flex-col overflow-hidden bg-bg' : 'mx-auto space-y-5'}`}
     >
       {title ? (
         <OnlineChapters
+          initialChapter={initialChapter}
           title={title}
           alternative={alternative}
           alternativeTitles={alternativeTitles}
@@ -1371,6 +1384,7 @@ export function ChapterReader({
           onOpenLocalOptions={() => setSettingsOpen(true)}
           openChaptersTick={openChaptersTick}
           chromeHidden={Boolean(chapter) && !chromeVisible && !settingsOpen}
+          readerActive
           toolbarRightSlot={toolbarRightSlot}
           open={open}
         />
@@ -1457,8 +1471,6 @@ export function ChapterReader({
           immersive={immersive}
           detailsUrl={detailsUrl}
           onChromeVisibilityChange={setChromeVisible}
-          onToggleImmersive={() => setImmersive((v) => !v)}
-          onOpenSettings={() => setSettingsOpen(true)}
           onOpenChapters={title ? () => setOpenChaptersTick((t) => t + 1) : undefined}
           onUpdateUrls={(nextUrls, dataSaverUrls, expiresAt) =>
             setChapter((prev) =>
@@ -1467,6 +1479,8 @@ export function ChapterReader({
           }
         />
       )}
+
+      {chapter && !immersive && <ReadingContinuation entries={readingAdaptations} chapter={chapter.chapterNumber} />}
 
       <ReaderSettingsDrawer
         open={settingsOpen}

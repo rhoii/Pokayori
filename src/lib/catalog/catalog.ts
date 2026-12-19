@@ -1,7 +1,63 @@
 import { CURATED_BRIDGES, CURATED_STORIES } from '@/data/curatedCatalog';
 import { getEnrichedCuratedStories, fetchAniListArt } from '@/lib/catalog/coverEnricher';
 import { isDiscoveryEligible } from '@/lib/catalog/availability';
-import { dedupeCrossProviderStories, isJapaneseAnime } from '@/lib/catalog/classification';
+import {
+  baseTitleKey,
+  dedupeCrossProviderStories,
+  matchesDisplayCategory,
+  type DisplayMediaCategory,
+} from '@/lib/catalog/classification';
+
+/**
+ * Spaces out separate adaptations of the same franchise/title in default
+ * recommended feeds so Frieren anime/manga or Solo Leveling anime/manhwa
+ * do not appear back-to-back, without dropping any adaptation.
+ */
+export function diversifyAdaptations(items: StoryItem[], minGap = 5): StoryItem[] {
+  if (items.length <= 2) return items;
+  const result: StoryItem[] = [];
+  const deferred: StoryItem[] = [];
+
+  const getKey = (item: StoryItem) => baseTitleKey(item.title) || item.franchiseId || item.id;
+  const hasKeyInRange = (arr: StoryItem[], key: string, start: number, end: number) => {
+    for (let i = Math.max(0, start); i < Math.min(arr.length, end); i++) {
+      if (getKey(arr[i]) === key) return true;
+    }
+    return false;
+  };
+
+  for (const item of items) {
+    const key = getKey(item);
+    if (!hasKeyInRange(result, key, result.length - minGap, result.length)) {
+      result.push(item);
+    } else {
+      deferred.push(item);
+    }
+  }
+
+  for (const item of deferred) {
+    const key = getKey(item);
+    let inserted = false;
+    for (let pos = result.length; pos >= 1; pos--) {
+      if (!hasKeyInRange(result, key, pos - minGap, pos + minGap)) {
+        result.splice(pos, 0, item);
+        inserted = true;
+        break;
+      }
+    }
+    if (!inserted) {
+      for (let pos = result.length; pos >= 2; pos--) {
+        if (!hasKeyInRange(result, key, pos - 1, pos + 1)) {
+          result.splice(pos, 0, item);
+          inserted = true;
+          break;
+        }
+      }
+    }
+    if (!inserted) result.push(item);
+  }
+  return result;
+}
 import { getPokayoriDb } from '@/lib/db/sqlite';
 import { dedupeInFlight } from '@/lib/media/providerHealth';
 import { discoverAniListPage, searchAniList, fetchAniListTrending, extractAniListNumericId } from '@/lib/api/anilist';
@@ -22,7 +78,7 @@ export type CatalogSort =
 export interface CatalogQueryOptions {
   q?: string;
   tab?: 'all' | 'watch' | 'read';
-  media?: MediaType | 'all';
+  media?: DisplayMediaCategory | 'all';
   mood?: MoodTag | 'all';
   genre?: string;
   year?: number;
@@ -300,7 +356,8 @@ export async function queryCatalog(options: CatalogQueryOptions = {}): Promise<S
 
   // Fetch live results when user enters a search query
   if (includeLive && trimmedQuery.length >= 2) {
-    const mediaFilter = media === 'all' ? undefined : media;
+    const mediaFilter: MediaType | undefined =
+      media === 'all' ? undefined : media === 'donghua' ? 'anime' : media;
     const lookup = async (term: string) => {
       const groups = await Promise.all([
         media === 'movie' || media === 'tv' ? [] : searchAniList(term, mediaFilter),
@@ -311,7 +368,7 @@ export async function queryCatalog(options: CatalogQueryOptions = {}): Promise<S
     };
     const live = await lookup(search.providerQuery || trimmedQuery);
     // Either word could contain the typo. Bound fallback lookups and retain only close matches.
-    const strong = (item: StoryItem) => (media === 'all' || item.mediaType === media) && search.score(item) >= 50;
+    const strong = (item: StoryItem) => matchesDisplayCategory(item, media) && search.score(item) >= 50;
     if (!live.some(strong) && !pool.some(strong)) {
       const anchors = [...new Set(search.providerQuery.split(' '))]
         .filter(word => word.length >= 4 && word !== search.providerQuery)
@@ -337,7 +394,7 @@ export async function queryCatalog(options: CatalogQueryOptions = {}): Promise<S
   }
 
   const ranked = pool
-    .filter(item => (media === 'all' || item.mediaType === media) &&
+    .filter(item => matchesDisplayCategory(item, media) &&
       (mood === 'all' || item.moods.includes(mood)))
     .map(item => ({ item, score: trimmedQuery ? search.score(item) : 1 }))
     .filter(row => row.score > 0)
@@ -364,7 +421,8 @@ export async function queryCatalog(options: CatalogQueryOptions = {}): Promise<S
     }
   }
   const filtered = ranked.map(row => row.item).filter(item => status === 'all' || item.status === status);
-  const sorted = sortStories(filtered, sort, trendingRank);
+  const sortedRaw = sortStories(filtered, sort, trendingRank);
+  const sorted = sort === 'recommended' && !trimmedQuery ? diversifyAdaptations(sortedRaw) : sortedRaw;
   // Keep searchCache bounded (max 150 entries)
   if (searchCache.size >= 150) {
     const now = Date.now();
@@ -432,11 +490,12 @@ export async function queryCatalogPage(
     let hasMore = false;
     let total: number | null = null;
 
-    if (media === 'anime' || media === 'manga' || media === 'manhwa') {
+    if (media === 'anime' || media === 'donghua' || media === 'manga' || media === 'manhwa') {
       const res = await discoverAniListPage({
         page: safePage,
         perPage: safePerPage,
-        mediaType: media,
+        mediaType: media === 'donghua' ? 'anime' : media,
+        countryOfOrigin: media === 'donghua' ? 'CN' : undefined,
         status,
         sort,
         genre: trimmedGenre || undefined,
@@ -547,7 +606,7 @@ export async function queryCatalogPage(
     if (safePage === 1 && combined.length < safePerPage) {
       const search = catalogSearch(trimmedQ.toLowerCase(), curatedBase);
       const curatedMatches = curatedBase.filter((item) => {
-        if (media !== 'all' && item.mediaType !== media) return false;
+        if (!matchesDisplayCategory(item, media)) return false;
         if (tab === 'watch' && (item.mediaType === 'manga' || item.mediaType === 'manhwa')) return false;
         if (tab === 'read' && item.mediaType !== 'manga' && item.mediaType !== 'manhwa') return false;
         if (status !== 'all' && item.status !== status) return false;
@@ -570,16 +629,16 @@ export async function queryCatalogPage(
     const moodFiltered = (
       mood === 'all' ? combined : combined.filter((item) => item.moods.includes(mood))
     ).filter((item) => {
-      if (media === 'anime' && !isJapaneseAnime(item)) return false;
+      if (media !== 'all' && !matchesDisplayCategory(item, media)) return false;
       if (!trimmedQ && status !== 'upcoming' && !isDiscoveryEligible(item)) return false;
       return true;
     });
 
     const deduped = dedupeCrossProviderStories(dedupeStories(moodFiltered));
-    const finalItems =
-      sort === 'popular_day' || sort === 'popular_week' || sort === 'popular_month' || sort === 'recommended'
-        ? deduped
-        : sortStories(deduped, sort);
+    const isRecommendedLike =
+      sort === 'recommended' || sort === 'popular_day' || sort === 'popular_week' || sort === 'popular_month';
+    const sorted = isRecommendedLike ? deduped : sortStories(deduped, sort);
+    const finalItems = sort === 'recommended' && !trimmedQ ? diversifyAdaptations(sorted) : sorted;
 
     for (const item of finalItems) {
       dynamicStoryIndex.set(item.id, item);

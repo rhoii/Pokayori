@@ -4,9 +4,19 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search } from 'lucide-react';
 
+const VIEWPORT_MARGIN = 8;
+const NAVBAR_SAFE_TOP = 72;
+const TRIGGER_GAP = 6;
+const MENU_MIN_WIDTH = 200;
+const MENU_MAX_WIDTH = 240;
+
+let activeSelectCloser: (() => void) | null = null;
+
 export interface SelectOption<T extends string = string> {
   value: T;
   label: string;
+  description?: string;
+  group?: string;
   disabled?: boolean;
 }
 
@@ -21,10 +31,12 @@ export interface SelectProps<T extends string = string> {
   searchable?: boolean;
   searchPlaceholder?: string;
   size?: 'sm' | 'md';
+  variant?: 'default' | 'ghost';
   triggerLabel?: string;
   active?: boolean;
   className?: string;
   menuClassName?: string;
+  menuWidth?: number;
 }
 
 export function Select<T extends string = string>({
@@ -38,14 +50,17 @@ export function Select<T extends string = string>({
   searchable,
   searchPlaceholder = 'Filter options…',
   size = 'md',
+  variant = 'default',
   triggerLabel,
   active = false,
   className = '',
   menuClassName = '',
+  menuWidth = MENU_MIN_WIDTH,
 }: SelectProps<T>) {
   const listboxId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const activeOptionRef = useRef<HTMLButtonElement>(null);
   const typeAheadRef = useRef('');
@@ -58,10 +73,10 @@ export function Select<T extends string = string>({
   const [coords, setCoords] = useState<{
     top: number;
     left: number;
-    minWidth: number;
-    maxHeight: number;
+    width: number;
+    maxListHeight: number;
     placement: 'bottom' | 'top';
-  }>({ top: 0, left: 0, minWidth: 160, maxHeight: 280, placement: 'bottom' });
+  }>({ top: 0, left: 0, width: MENU_MIN_WIDTH, maxListHeight: 240, placement: 'bottom' });
 
   useEffect(() => {
     setMounted(true);
@@ -80,51 +95,102 @@ export function Select<T extends string = string>({
     [options, value]
   );
 
-  const updatePosition = useCallback(() => {
-    const trigger = triggerRef.current;
-    if (!trigger || typeof window === 'undefined') return;
-    const rect = trigger.getBoundingClientRect();
-    const gap = 6;
-    const margin = 8;
-    const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
-    const spaceAbove = rect.top - gap - margin;
-    const preferTop = spaceBelow < 180 && spaceAbove > spaceBelow;
-    const placement: 'bottom' | 'top' = preferTop ? 'top' : 'bottom';
-    const maxHeight = Math.max(120, Math.min(288, placement === 'bottom' ? spaceBelow : spaceAbove));
-    const minWidth = Math.max(rect.width, 150);
-    const maxAllowedLeft = Math.max(margin, window.innerWidth - minWidth - margin);
-    const left = Math.min(Math.max(margin, rect.left), maxAllowedLeft);
-    const top = placement === 'bottom' ? rect.bottom + gap : rect.top - gap;
-
-    setCoords({ top, left, minWidth, maxHeight, placement });
-  }, []);
-
   const closeMenu = useCallback((restoreFocus = true) => {
     setOpen(false);
     setQuery('');
     if (restoreFocus) {
-      requestAnimationFrame(() => triggerRef.current?.focus());
+      requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
     }
   }, []);
 
+  const updatePosition = useCallback((isScrollUpdate = false) => {
+    const trigger = triggerRef.current;
+    if (!trigger || typeof window === 'undefined') return false;
+    const rect = trigger.getBoundingClientRect();
+    const hasLayout = rect.width > 0 || rect.height > 0;
+
+    // Close if a measured trigger scrolled behind the sticky navbar or out of the viewport
+    if (
+      hasLayout &&
+      (rect.bottom <= (isScrollUpdate ? 64 : 0) ||
+        rect.top >= window.innerHeight - VIEWPORT_MARGIN ||
+        rect.right <= VIEWPORT_MARGIN ||
+        rect.left >= window.innerWidth - VIEWPORT_MARGIN)
+    ) {
+      return false;
+    }
+
+    const spaceBelow = window.innerHeight - rect.bottom - TRIGGER_GAP - VIEWPORT_MARGIN;
+    const spaceAbove = rect.top - TRIGGER_GAP - NAVBAR_SAFE_TOP;
+    const preferTop = spaceBelow < 180 && spaceAbove > spaceBelow;
+    const placement: 'bottom' | 'top' = preferTop ? 'top' : 'bottom';
+    const availableSpace = placement === 'bottom' ? spaceBelow : spaceAbove;
+    const chromeHeight = showSearch ? 52 : 12;
+    const maxListHeight = Math.max(1, Math.min(264, availableSpace - chromeHeight));
+
+    const targetWidth = Math.min(
+      Math.max(rect.width, menuWidth),
+      Math.max(rect.width, MENU_MAX_WIDTH, menuWidth),
+      window.innerWidth - VIEWPORT_MARGIN * 2
+    );
+    const measuredWidth = menuRef.current?.offsetWidth || targetWidth;
+    const maxAllowedLeft = Math.max(
+      VIEWPORT_MARGIN,
+      window.innerWidth - measuredWidth - VIEWPORT_MARGIN
+    );
+    const left = Math.min(Math.max(VIEWPORT_MARGIN, rect.left), maxAllowedLeft);
+    const top = placement === 'bottom' ? rect.bottom + TRIGGER_GAP : rect.top - TRIGGER_GAP;
+
+    setCoords({ top, left, width: targetWidth, maxListHeight, placement });
+    return true;
+  }, [showSearch, menuWidth]);
+
   const openMenu = useCallback(() => {
     if (disabled) return;
-    updatePosition();
+    if (activeSelectCloser && activeSelectCloser !== closeMenu) {
+      activeSelectCloser();
+    }
+    if (!updatePosition()) return;
     const idx = options.findIndex((o) => o.value === value && !o.disabled);
     setHighlightedIndex(idx >= 0 ? idx : options.findIndex((o) => !o.disabled));
     setOpen(true);
-  }, [disabled, options, updatePosition, value]);
+  }, [closeMenu, disabled, options, updatePosition, value]);
+
+  // Register active closer so only one dropdown stays open at a time
+  useEffect(() => {
+    if (!open) return;
+    const closeSelf = () => closeMenu(false);
+    activeSelectCloser = closeSelf;
+    return () => {
+      if (activeSelectCloser === closeSelf) {
+        activeSelectCloser = null;
+      }
+    };
+  }, [open, closeMenu]);
 
   // Position & outside-click / Escape / scroll handling while open
   useEffect(() => {
     if (!open) return;
-    updatePosition();
+    if (!updatePosition()) {
+      closeMenu(false);
+      return;
+    }
 
     const raf = requestAnimationFrame(() => {
       if (showSearch) {
-        searchRef.current?.focus();
-      } else {
-        activeOptionRef.current?.scrollIntoView({ block: 'nearest' });
+        searchRef.current?.focus({ preventScroll: true });
+      }
+      // Reveal selected option inside the internal list only — never scroll the page
+      const list = listRef.current;
+      const activeEl = activeOptionRef.current;
+      if (list && activeEl) {
+        const optionTop = activeEl.offsetTop;
+        const optionBottom = optionTop + activeEl.offsetHeight;
+        if (optionTop < list.scrollTop) {
+          list.scrollTop = optionTop;
+        } else if (optionBottom > list.scrollTop + list.clientHeight) {
+          list.scrollTop = optionBottom - list.clientHeight;
+        }
       }
     });
 
@@ -141,12 +207,23 @@ export function Select<T extends string = string>({
         e.stopPropagation();
         closeMenu(true);
       }
+      if (e.key === 'Tab') closeMenu(false);
     };
 
     const onViewportChange = (e: Event) => {
       if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
-      updatePosition();
+      if (!updatePosition(e.type === 'scroll')) {
+        closeMenu(false);
+      }
     };
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && triggerRef.current) {
+      ro = new ResizeObserver(() => {
+        if (!updatePosition()) closeMenu(false);
+      });
+      ro.observe(triggerRef.current);
+    }
 
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown, true);
@@ -155,12 +232,25 @@ export function Select<T extends string = string>({
 
     return () => {
       cancelAnimationFrame(raf);
+      ro?.disconnect();
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('resize', onViewportChange);
       window.removeEventListener('scroll', onViewportChange, true);
     };
   }, [open, showSearch, updatePosition, closeMenu]);
+
+  useEffect(() => {
+    if (!open || highlightedIndex < 0) return;
+    const list = listRef.current;
+    const option = list?.querySelectorAll<HTMLElement>('[role="option"]')[highlightedIndex];
+    if (!list || !option) return;
+    const top = option.offsetTop - list.offsetTop;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + option.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = top + option.offsetHeight - list.clientHeight;
+    }
+  }, [open, highlightedIndex]);
 
   const moveHighlight = useCallback(
     (delta: 1 | -1) => {
@@ -269,10 +359,10 @@ export function Select<T extends string = string>({
                   ? `${window.innerHeight - coords.top}px`
                   : undefined,
               left: `${coords.left}px`,
-              minWidth: `${coords.minWidth}px`,
-              maxWidth: 'min(22rem, calc(100vw - 16px))',
+              width: `${coords.width}px`,
+              maxWidth: 'calc(100vw - 16px)',
             }}
-            className={`animate-pk-select z-[160] flex flex-col overflow-hidden rounded-[12px] border border-border bg-elevated p-1.5 text-ink shadow-[0_16px_44px_rgba(0,0,0,0.45)] ${menuClassName}`}
+            className={`animate-pk-select z-[45] flex flex-col overflow-hidden rounded-[10px] border border-border bg-elevated p-1.5 text-ink shadow-[0_14px_38px_rgba(0,0,0,0.42)] ${menuClassName}`}
           >
             {showSearch && (
               <div className="relative mb-1.5">
@@ -291,13 +381,14 @@ export function Select<T extends string = string>({
                   }}
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder}
-                  className="min-h-8 w-full rounded-[8px] border border-border bg-surface pl-8 pr-2.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                  className="min-h-8 w-full rounded-[8px] border border-border-subtle bg-surface pl-8 pr-2.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
                 />
               </div>
             )}
             <div
-              style={{ maxHeight: `${coords.maxHeight}px` }}
-              className="flex-1 space-y-0.5 overflow-y-auto"
+              ref={listRef}
+              style={{ maxHeight: `${coords.maxListHeight}px` }}
+              className="flex-1 space-y-0.5 overflow-y-auto [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]"
             >
               {filteredOptions.length === 0 ? (
                 <p className="px-3 py-4 text-center text-xs text-muted">No matches</p>
@@ -306,6 +397,10 @@ export function Select<T extends string = string>({
                   const selected = opt.value === value;
                   const highlighted = idx === highlightedIndex;
                   return (
+                    <React.Fragment key={opt.value}>
+                    {opt.group && (idx === 0 || filteredOptions[idx - 1]?.group !== opt.group) && (
+                      <p role="presentation" className="px-3 pb-1 pt-2 text-xs text-muted">{opt.group}</p>
+                    )}
                     <button
                       key={opt.value}
                       ref={selected ? activeOptionRef : undefined}
@@ -326,11 +421,15 @@ export function Select<T extends string = string>({
                               : 'text-ink hover:bg-surface'
                       }`}
                     >
-                      <span className="truncate">{opt.label}</span>
+                      <span className={opt.description ? 'min-w-0 whitespace-normal break-words' : 'truncate'}>
+                        <span className="block">{opt.label}</span>
+                        {opt.description && <span className="mt-0.5 block text-xs font-normal leading-snug text-muted">{opt.description}</span>}
+                      </span>
                       {selected && (
                         <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />
                       )}
                     </button>
+                    </React.Fragment>
                   );
                 })
               )}
@@ -353,22 +452,30 @@ export function Select<T extends string = string>({
         aria-controls={open ? listboxId : undefined}
         onClick={() => (open ? closeMenu(true) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
-        className={`inline-flex items-center justify-between gap-2 border bg-surface text-left font-medium transition-colors duration-150 hover:border-accent/60 focus-visible:border-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
-          open
-            ? 'border-accent text-ink'
-            : active
-              ? 'border-[color-mix(in_srgb,var(--accent)_45%,transparent)] text-accent'
-              : 'border-border text-ink'
+        className={`inline-flex items-center justify-between gap-1.5 border text-left font-medium transition-colors duration-150 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
+          variant === 'ghost'
+            ? open
+              ? 'border-transparent bg-surface text-ink'
+              : active
+                ? 'border-transparent bg-accent-subtle text-accent'
+                : 'border-transparent bg-transparent text-muted hover:bg-surface/75 hover:text-ink'
+            : `bg-surface hover:border-accent/60 focus-visible:border-accent ${
+                open
+                  ? 'border-accent text-ink'
+                  : active
+                    ? 'border-[color-mix(in_srgb,var(--accent)_45%,transparent)] text-accent'
+                    : 'border-border text-ink'
+              }`
         } ${className}`}
       >
         <span className="min-w-0 flex-1 truncate">
           {triggerLabel ?? (selectedOption ? selectedOption.label : placeholder)}
         </span>
         <ChevronDown
-          size={14}
+          size={variant === 'ghost' ? 13 : 14}
           aria-hidden="true"
-          className={`shrink-0 text-muted transition-transform duration-150 ${
-            open ? 'rotate-180 text-accent' : ''
+          className={`shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-accent' : active && variant === 'ghost' ? 'text-accent' : 'text-muted'
           }`}
         />
       </button>

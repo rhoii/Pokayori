@@ -20,6 +20,11 @@ interface ToastContextValue {
 }
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
+const NO_TOAST: ToastContextValue = {
+  toast: null,
+  showToast: () => {},
+  clearToast: () => {},
+};
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<ToastPayload | null>(null);
@@ -58,8 +63,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => {
-                toast.onAction?.();
                 clearToast();
+                toast.onAction?.();
               }}
               className="shrink-0 font-semibold text-accent hover:text-accent-hover hover:underline"
             >
@@ -82,12 +87,5 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
 export function useToast(): ToastContextValue {
   const ctx = useContext(ToastContext);
-  if (!ctx) {
-    return {
-      toast: null,
-      showToast: () => {},
-      clearToast: () => {},
-    };
-  }
-  return ctx;
+  return ctx ?? NO_TOAST;
 }

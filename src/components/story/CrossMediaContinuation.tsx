@@ -2,10 +2,11 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookOpen, Play } from 'lucide-react';
+import { BookOpen, Play } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
+import { baseTitleKey } from '@/lib/catalog/classification';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useShelf } from '@/lib/store/shelfStore';
 import type { MediaType, StoryBridge, StoryItem, StoryRelation } from '@/types/story';
@@ -40,7 +41,7 @@ export interface CrossMediaEntry {
 
 function extractVerifiedChapter(toCheckpoint?: string | null): number | null {
   if (!toCheckpoint) return null;
-  const match = toCheckpoint.match(/\bChapter\s+(\d+)\b/i);
+  const match = toCheckpoint.match(/\b(?:Chapter|Ch\.)\s+(\d+)\b/i);
   if (!match) return null;
   const num = Number(match[1]);
   return Number.isInteger(num) && num > 0 ? num : null;
@@ -55,11 +56,27 @@ export function buildCrossMediaEntries(params: {
   const { story, bridges, siblings, relations } = params;
   const sourceWatchable = isWatchableMedia(story.mediaType);
   const seenTargetIds = new Set<string>([story.id]);
+  const seenTitleKeys = new Set<string>();
+  const seenMalIds = new Set<number>();
   const out: CrossMediaEntry[] = [];
 
+  const registerSeen = (id: string, title: string, mediaType: MediaType, malId?: number | null) => {
+    seenTargetIds.add(id);
+    const key = baseTitleKey(title);
+    if (key) seenTitleKeys.add(`${key}:${mediaType}`);
+    if (typeof malId === 'number' && malId > 0) seenMalIds.add(malId);
+  };
+
+  const isDuplicate = (id: string, title: string, mediaType: MediaType, malId?: number | null) => {
+    if (seenTargetIds.has(id)) return true;
+    if (typeof malId === 'number' && malId > 0 && seenMalIds.has(malId)) return true;
+    const key = baseTitleKey(title);
+    return Boolean(key && seenTitleKeys.has(`${key}:${mediaType}`));
+  };
+
   for (const b of bridges) {
-    if (seenTargetIds.has(b.targetStory.id)) continue;
-    seenTargetIds.add(b.targetStory.id);
+    if (isDuplicate(b.targetStory.id, b.targetStory.title, b.targetStory.mediaType, b.targetStory.malId)) continue;
+    registerSeen(b.targetStory.id, b.targetStory.title, b.targetStory.mediaType, b.targetStory.malId);
     const seasonMatch = b.fromCheckpoint.match(/\bSeason\s+\d+/i);
     out.push({
       id: b.id,
@@ -77,9 +94,9 @@ export function buildCrossMediaEntries(params: {
   }
 
   for (const sib of siblings) {
-    if (seenTargetIds.has(sib.id)) continue;
     if (isWatchableMedia(sib.mediaType) === sourceWatchable) continue;
-    seenTargetIds.add(sib.id);
+    if (isDuplicate(sib.id, sib.title, sib.mediaType, sib.malId)) continue;
+    registerSeen(sib.id, sib.title, sib.mediaType, sib.malId);
     out.push({
       id: `sib-${sib.id}`,
       targetId: sib.id,
@@ -93,9 +110,9 @@ export function buildCrossMediaEntries(params: {
   }
 
   for (const rel of relations) {
-    if (seenTargetIds.has(rel.id)) continue;
     if (isWatchableMedia(rel.mediaType) === sourceWatchable) continue;
-    seenTargetIds.add(rel.id);
+    if (isDuplicate(rel.id, rel.title, rel.mediaType)) continue;
+    registerSeen(rel.id, rel.title, rel.mediaType);
     out.push({
       id: `rel-${rel.id}`,
       targetId: rel.id,
@@ -110,6 +127,43 @@ export function buildCrossMediaEntries(params: {
   return out;
 }
 
+export function getEpisodeContinuation(entries: CrossMediaEntry[], season: number, episode: number) {
+  const sources = entries.filter((entry) => entry.targetMediaType === 'manga' || entry.targetMediaType === 'manhwa');
+  const exact = sources.find((entry) => {
+    const checkpoint = entry.fromCheckpoint?.match(/\bSeason\s+(\d+)\s*\(\s*(?:Ep\.?|Episode)\s+(\d+)\s*\)/i);
+    return checkpoint && Number(checkpoint[1]) === season && Number(checkpoint[2]) === episode && entry.verifiedChapter;
+  });
+  return { source: exact ?? sources[0], chapter: exact?.verifiedChapter ?? null };
+}
+
+export function WatchContinuation({ entries, season, episode }: {
+  entries: CrossMediaEntry[];
+  season: number;
+  episode: number;
+}) {
+  const { source, chapter } = getEpisodeContinuation(entries, season, episode);
+  if (!source) return null;
+  const href = `/story/${source.targetId}?open=1${chapter ? `&chapter=${chapter}` : ''}`;
+  return (
+    <section aria-label="From Screen to Page" className="space-y-3">
+      <h2 className="font-display text-xl font-semibold tracking-tight text-ink">From Screen to Page</h2>
+      <div className="flex items-start gap-3.5">
+        <Link href={href} className="aspect-[2/3] w-14 shrink-0 overflow-hidden rounded-md bg-surface sm:w-16">
+          <SafeCoverImage src={source.targetCover} alt="" mediaType={source.targetMediaType}
+            variant="thumbnail" className="h-full w-full object-cover" />
+        </Link>
+        <div className="min-w-0 space-y-1.5">
+          <p className="font-display text-lg font-semibold text-ink">{source.targetTitle}</p>
+          {chapter && <p className="text-xs text-muted">Season {season} · Episode {episode} → Chapter {chapter}</p>}
+          <Link href={href} className={buttonClasses({ size: 'sm', variant: 'secondary', className: 'pk-touch-target' })}>
+          <BookOpen size={15} aria-hidden="true" />
+          {chapter ? `Read chapter ${chapter}` : `Read original ${source.targetMediaType}`}
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
 export function CrossMediaContinuation({
   story,
   entries,
@@ -137,12 +191,6 @@ export function CrossMediaContinuation({
 
   const sourceWatchable = isWatchableMedia(story.mediaType);
   const heading = sourceWatchable ? 'From Screen to Page' : 'From Page to Screen';
-  const primaryTargetType = entries[0]?.targetMediaType;
-  const subheading = sourceWatchable
-    ? story.mediaType === 'anime'
-      ? `Continue in the original ${primaryTargetType}`
-      : `Explore the original ${primaryTargetType}`
-    : `Watch the ${primaryTargetType === 'movie' ? 'film' : primaryTargetType} adaptation`;
 
   const sourceEntry = mounted ? getEntry(story.id) : undefined;
   const isMultiple = visibleEntries.length > 1;
@@ -150,15 +198,12 @@ export function CrossMediaContinuation({
   return (
     <section aria-labelledby="cross-media-heading" className="space-y-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div>
-          <h2
-            id="cross-media-heading"
-            className="font-display text-xl font-semibold tracking-tight text-ink"
-          >
-            {heading}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted">{subheading}</p>
-        </div>
+        <h2
+          id="cross-media-heading"
+          className="font-display text-xl font-semibold tracking-tight text-ink"
+        >
+          {heading}
+        </h2>
 
         {seasonOptions.length > 1 && (
           <Select
@@ -220,29 +265,30 @@ export function CrossMediaContinuation({
           return (
             <div
               key={item.id}
-              className={`flex flex-col gap-4 rounded-xl border border-border bg-surface/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 ${
-                isMultiple ? 'w-[88%] max-w-2xl shrink-0 snap-start sm:w-[78%]' : 'w-full'
+              className={`flex flex-col gap-4 border-t border-border-subtle py-4 sm:flex-row sm:items-center sm:justify-between ${
+                isMultiple ? 'w-[88%] max-w-2xl shrink-0 snap-start pr-4 sm:w-[78%]' : 'w-full'
               }`}
             >
-              <div className="flex min-w-0 items-center gap-4">
-                <div className="flex shrink-0 items-center gap-2">
-                  <div className="aspect-[2/3] w-12 overflow-hidden rounded-lg bg-bg shadow-sm sm:w-14">
+              <div className="flex min-w-0 items-center gap-5">
+                <div className="flex shrink-0 items-center -space-x-3 py-1 pl-1">
+                  <div className="relative aspect-[2/3] w-12 -rotate-3 overflow-hidden rounded-md bg-bg shadow-[0_6px_16px_-6px_rgba(0,0,0,0.45)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 sm:w-14">
                     <SafeCoverImage
                       src={story.coverImage}
                       alt={story.title}
                       mediaType={story.mediaType}
+                      variant="thumbnail"
                       className="h-full w-full object-cover"
                     />
                   </div>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
                   <Link
                     href={targetDetailsHref}
-                    className="aspect-[2/3] w-12 overflow-hidden rounded-lg bg-bg shadow-cozy transition-opacity duration-150 hover:opacity-90 sm:w-14"
+                    className="relative z-10 aspect-[2/3] w-12 rotate-2 overflow-hidden rounded-md bg-bg shadow-[0_10px_24px_-8px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-[var(--overlay-ink)]/15 transition-transform duration-200 hover:rotate-0 hover:scale-105 sm:w-14"
                   >
                     <SafeCoverImage
                       src={item.targetCover}
                       alt={item.targetTitle}
                       mediaType={item.targetMediaType}
+                      variant="thumbnail"
                       className="h-full w-full object-cover"
                     />
                   </Link>
@@ -277,7 +323,7 @@ export function CrossMediaContinuation({
               <div className="shrink-0">
                 <Link
                   href={ctaHref}
-                  className={buttonClasses({ className: 'min-h-10 w-full px-4 text-xs sm:w-auto' })}
+                  className={buttonClasses({ className: 'min-h-10 w-full whitespace-nowrap px-4 text-xs sm:w-auto' })}
                 >
                   <Icon size={14} aria-hidden="true" />
                   <span>{ctaLabel}</span>

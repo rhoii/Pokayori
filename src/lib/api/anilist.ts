@@ -1,5 +1,6 @@
 import type { MediaType, MoodTag, StoryItem, StoryRelation, StoryReleaseStatus } from '@/types/story';
 import { sanitizeExternalUrl, sanitizeSynopsis } from '@/lib/utils/sanitize';
+import { hasConflictingSeasons, seasonFromTitles } from '@/lib/media/animeSeasonMetadata';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
@@ -22,7 +23,7 @@ export interface AniListMediaNode {
   startDate?: { year?: number | null; month?:number|null; day?:number|null } | null;
   status?: string | null;
   averageScore?: number | null;
-  coverImage?: { large?: string | null } | null;
+  coverImage?: { extraLarge?: string | null; large?: string | null } | null;
   bannerImage?: string | null;
   description?: string | null;
   genres?: string[] | null;
@@ -77,8 +78,12 @@ export function normalizeAniListMedia(node: AniListMediaNode): StoryItem {
   const title = node.title?.english || node.title?.romaji || node.title?.native || 'Untitled Story';
   const genres = (node.genres ?? []).filter(Boolean);
   const safeSiteUrl = sanitizeExternalUrl(node.siteUrl);
+  const seasonTitles = [node.title?.english, node.title?.romaji, ...(node.synonyms ?? [])];
 
   return {
+    animeFormat: isAnime ? node.format ?? null : null,
+    animeSeasonNumber: isAnime ? seasonFromTitles(seasonTitles) : null,
+    animeSeasonConflict: isAnime && hasConflictingSeasons(seasonTitles),
     id: `anilist-${mediaType}-${node.id}`,
     slug: `anilist-${mediaType}-${node.id}`,
     title,
@@ -92,7 +97,9 @@ export function normalizeAniListMedia(node: AniListMediaNode): StoryItem {
     status: mapStatus(node.status),
     rating: typeof node.averageScore === 'number' ? Number((node.averageScore / 10).toFixed(1)) : null,
     popularity: typeof node.popularity === 'number' ? node.popularity : null,
-    coverImage: sanitizeExternalUrl(node.coverImage?.large) ?? sanitizeExternalUrl(node.bannerImage),
+    coverImage:
+      sanitizeExternalUrl(node.coverImage?.extraLarge ?? node.coverImage?.large) ??
+      sanitizeExternalUrl(node.bannerImage),
     bannerImage: sanitizeExternalUrl(node.bannerImage),
     synopsis: sanitizeSynopsis(node.description),
     genres,
@@ -118,7 +125,7 @@ query ($search: String, $type: MediaType, $country: CountryCode, $formatIn: [Med
       startDate { year month day }
       status
       averageScore
-      coverImage { large }
+      coverImage { extraLarge large }
       bannerImage
       description(asHtml: false)
       genres
@@ -185,7 +192,7 @@ query ($type: MediaType, $country: CountryCode, $formatIn: [MediaFormat], $perPa
       startDate { year month day }
       status
       averageScore
-      coverImage { large }
+      coverImage { extraLarge large }
       bannerImage
       description(asHtml: false)
       genres
@@ -298,7 +305,7 @@ query (
       startDate { year month day }
       status
       averageScore
-      coverImage { large }
+      coverImage { extraLarge large }
       bannerImage
       description(asHtml: false)
       genres
@@ -339,7 +346,7 @@ query ($page: Int!, $perPage: Int!, $airingAtLesser: Int!) {
         startDate { year month day }
         status
         averageScore
-        coverImage { large }
+        coverImage { extraLarge large }
         bannerImage
         description(asHtml: false)
         genres
@@ -495,16 +502,18 @@ export async function discoverAniListPage(params: {
   page: number;
   perPage?: number;
   mediaType: 'anime' | 'manga' | 'manhwa';
+  countryOfOrigin?: 'JP' | 'CN' | 'KR';
   status?: StoryItem['status'] | 'all';
   sort: string;
   genre?: string;
   year?: number;
   q?: string;
 }): Promise<{ items: StoryItem[]; hasNextPage: boolean; total: number | null }> {
-  const { page, perPage = 30, mediaType, status = 'all', sort, genre, year, q } = params;
+  const { page, perPage = 30, mediaType, countryOfOrigin, status = 'all', sort, genre, year, q } = params;
 
   if (
     mediaType === 'anime' &&
+    countryOfOrigin !== 'CN' &&
     sort === 'recently_updated' &&
     !q?.trim() &&
     !genre?.trim() &&
@@ -516,7 +525,8 @@ export async function discoverAniListPage(params: {
 
   const type = mediaType === 'anime' ? 'ANIME' : 'MANGA';
   const country =
-    mediaType === 'manhwa' ? 'KR' : mediaType === 'manga' || mediaType === 'anime' ? 'JP' : undefined;
+    countryOfOrigin ??
+    (mediaType === 'manhwa' ? 'KR' : mediaType === 'manga' || mediaType === 'anime' ? 'JP' : undefined);
   const formatIn = mediaType === 'anime' ? JAPANESE_ANIME_FORMATS : undefined;
 
   const now = new Date();
@@ -629,12 +639,13 @@ query ($id: Int!) {
   Media(id: $id) {
     id
     type
+    format
     countryOfOrigin
-    idMal title { english romaji native }
+    idMal synonyms title { english romaji native }
     startDate { year month day }
     status
     averageScore
-    coverImage { large }
+    coverImage { extraLarge large }
     bannerImage
     description(asHtml: false)
     genres
@@ -647,14 +658,16 @@ query ($id: Int!) {
         node {
           id
           type
+          format
           countryOfOrigin
           isAdult
           idMal
+          synonyms
           title { english romaji native }
           startDate { year month day }
           status
           averageScore
-          coverImage { large }
+          coverImage { extraLarge large }
           bannerImage
           description(asHtml: false)
           genres
@@ -768,6 +781,9 @@ export async function fetchAniListMediaWithRelations(
       seen.add(normalized.id);
       relatedItems.push(normalized);
       relations.push({
+        animeFormat: normalized.animeFormat,
+        animeSeasonNumber: normalized.animeSeasonNumber,
+        animeSeasonConflict: normalized.animeSeasonConflict,
         id: normalized.id,
         title: normalized.title,
         relationType: relType as StoryRelation['relationType'],

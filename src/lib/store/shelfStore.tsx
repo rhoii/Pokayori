@@ -1,7 +1,9 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useToast } from '@/components/ui/Toast';
 import type { CustomList, ShelfEntry, ShelfStatus, StoryItem } from '@/types/story';
+import { classifyDisplayCategory } from '@/lib/catalog/classification';
 
 export const SHELF_STORAGE_KEY = 'pokayori_shelf_v1';
 
@@ -71,6 +73,8 @@ export function validateShelfPayload(raw: unknown): ShelfState | null {
       storyId: e.storyId,
       title: e.title,
       mediaType: e.mediaType as ShelfEntry['mediaType'],
+      displayCategory: e.displayCategory === e.mediaType || (e.mediaType === 'anime' && e.displayCategory === 'donghua')
+        ? e.displayCategory as ShelfEntry['displayCategory'] : undefined,
       coverImage: typeof e.coverImage === 'string' ? e.coverImage : null,
       unitLabel: e.unitLabel as ShelfEntry['unitLabel'],
       totalUnits,
@@ -115,8 +119,6 @@ interface ShelfContextValue {
   entries: ShelfEntry[];
   customLists: CustomList[];
   mounted: boolean;
-  toast: string | null;
-  clearToast: () => void;
   getEntry: (storyId: string) => ShelfEntry | undefined;
   upsertFromStory: (story: StoryItem, initialStatus?: ShelfStatus) => void;
   syncTotals: (totals: Record<string, { totalUnits: number | null; finalTotal: boolean }>) => void;
@@ -127,8 +129,6 @@ interface ShelfContextValue {
   setRating: (storyId: string, rating: number | null) => void;
   setNote: (storyId: string, note: string) => void;
   removeEntry: (storyId: string) => void;
-  undoRemove: () => void;
-  canUndoRemove: boolean;
   createCustomList: (name: string) => void;
   deleteCustomList: (listId: string) => void;
   toggleItemInList: (storyId: string, listId: string) => void;
@@ -140,22 +140,9 @@ const ShelfContext = createContext<ShelfContextValue | undefined>(undefined);
 
 export function ShelfProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<ShelfState>(EMPTY_STATE);
+  const stateRef = useRef<ShelfState>(EMPTY_STATE);
   const [mounted, setMounted] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-  const [lastRemoved, setLastRemoved] = useState<ShelfEntry | null>(null);
-
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => {
-      setToast(null);
-      setLastRemoved(null);
-    }, 4500);
-    return () => clearTimeout(t);
-  }, [toast]);
+  const { showToast } = useToast();
 
   useEffect(() => {
     try {
@@ -164,6 +151,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(raw);
         const valid = validateShelfPayload(parsed);
         if (valid) {
+          stateRef.current = valid;
           setState(valid);
         }
       }
@@ -174,22 +162,23 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     setMounted(true);
   }, []);
 
-  const persist = useCallback((updater: (prev: ShelfState) => ShelfState) => {
-    setState((prev) => {
-      const next = updater(prev);
-      try {
-        window.localStorage.setItem(SHELF_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
-      return next;
-    });
-  }, []);
+  const persist = useCallback((updater: (prev: ShelfState) => ShelfState): boolean => {
+    const next = updater(stateRef.current);
+    if (next === stateRef.current) return true;
+    try {
+      window.localStorage.setItem(SHELF_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      showToast({ message: 'Could not save My Shelf. Please try again.', tone: 'error' });
+      return false;
+    }
+    stateRef.current = next;
+    setState(next);
+    return true;
+  }, [showToast]);
 
   const syncTotals = useCallback((totals: Record<string, { totalUnits: number | null; finalTotal: boolean }>) => {
-    persist(prev => ({
-      ...prev,
-      entries: prev.entries.map(entry => {
+    persist(prev => {
+      const entries = prev.entries.map(entry => {
         const release = totals[entry.storyId];
         if (!release) return entry;
         const { totalUnits, finalTotal } = release;
@@ -197,48 +186,80 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         if ((totalUnits === entry.totalUnits && finalTotal === entry.finalTotal) ||
             (totalUnits !== null && entry.progress > totalUnits)) return entry;
         return { ...entry, totalUnits, finalTotal };
-      }),
-    }));
+      });
+      return entries.every((entry, index) => entry === prev.entries[index]) ? prev : { ...prev, entries };
+    });
   }, [persist]);
 
   const getEntry = useCallback(
-    (storyId: string) => state.entries.find((e) => e.storyId === storyId),
-    [state.entries]
+    (storyId: string) => stateRef.current.entries.find((e) => e.storyId === storyId),
+    []
   );
+
+  const restoreEntry = useCallback((entry: ShelfEntry, index: number) => {
+    if (stateRef.current.entries.some(e => e.storyId === entry.storyId)) return;
+    if (persist(prev => ({
+      ...prev,
+      entries: [...prev.entries.slice(0, index), entry, ...prev.entries.slice(index)],
+    }))) {
+      showToast({ message: `Restored to My Shelf: ${entry.title}`, tone: 'success' });
+    }
+  }, [persist, showToast]);
+
+  const removeEntry = useCallback((storyId: string) => {
+    const index = stateRef.current.entries.findIndex(e => e.storyId === storyId);
+    if (index < 0) return;
+    const entry = stateRef.current.entries[index];
+    if (persist(prev => ({ ...prev, entries: prev.entries.filter(e => e.storyId !== storyId) }))) {
+      showToast({
+        message: `Removed from My Shelf: ${entry.title}`,
+        actionLabel: 'Undo',
+        onAction: () => restoreEntry(entry, index),
+      });
+    }
+  }, [persist, showToast, restoreEntry]);
 
   const upsertFromStory = useCallback(
     (story: StoryItem, initialStatus: ShelfStatus = 'plan_to') => {
-      persist((prev) => {
-        const existing = prev.entries.find((e) => e.storyId === story.id);
-        const now = new Date().toISOString();
-        if (existing) {
-          return {
+      const existing = stateRef.current.entries.find(e => e.storyId === story.id);
+      if (existing) {
+        // Playback can update an existing entry without announcing another addition.
+        if (existing.status !== initialStatus || existing.displayCategory !== classifyDisplayCategory(story)) {
+          persist(prev => ({
             ...prev,
-            entries: prev.entries.map((e) =>
-              e.storyId === story.id ? { ...e, status: initialStatus, updatedAt: now } : e
-            ),
-          };
+            entries: prev.entries.map(e => e.storyId === story.id
+              ? { ...e, displayCategory: classifyDisplayCategory(story), status: initialStatus, updatedAt: new Date().toISOString() }
+              : e),
+          }));
         }
-        const entry: ShelfEntry = {
-          storyId: story.id,
-          title: story.title,
-          mediaType: story.mediaType,
-          coverImage: story.coverImage,
-          unitLabel: story.unitLabel,
-          totalUnits: story.totalUnits,
-          finalTotal: story.status === 'completed',
-          progress: initialStatus === 'completed' && story.totalUnits ? story.totalUnits : 0,
-          status: initialStatus,
-          rating: null,
-          note: '',
-          customListIds: [],
-          updatedAt: now,
-        };
-        return { ...prev, entries: [entry, ...prev.entries] };
-      });
-      showToast(`Saved "${story.title}" to your shelf`);
+        return;
+      }
+      const entry: ShelfEntry = {
+        storyId: story.id,
+        title: story.title,
+        mediaType: story.mediaType,
+        displayCategory: classifyDisplayCategory(story),
+        coverImage: story.coverImage,
+        unitLabel: story.unitLabel,
+        totalUnits: story.totalUnits,
+        finalTotal: story.status === 'completed',
+        progress: initialStatus === 'completed' && story.totalUnits ? story.totalUnits : 0,
+        status: initialStatus,
+        rating: null,
+        note: '',
+        customListIds: [],
+        updatedAt: new Date().toISOString(),
+      };
+      if (persist(prev => ({ ...prev, entries: [entry, ...prev.entries] }))) {
+        showToast({
+          message: `Added to My Shelf: ${story.title}`,
+          tone: 'success',
+          actionLabel: 'Undo',
+          onAction: () => removeEntry(story.id),
+        });
+      }
     },
-    [persist, showToast]
+    [persist, showToast, removeEntry]
   );
 
   const updateStatus = useCallback(
@@ -361,39 +382,6 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     [persist]
   );
 
-  const removeEntry = useCallback(
-    (storyId: string) => {
-      let removedTitle = '';
-      persist((prev) => {
-        const target = prev.entries.find((e) => e.storyId === storyId) ?? null;
-        if (target) {
-          setLastRemoved(target);
-          removedTitle = target.title;
-        }
-        return {
-          ...prev,
-          entries: prev.entries.filter((e) => e.storyId !== storyId),
-        };
-      });
-      showToast(removedTitle ? `Removed "${removedTitle}" from your shelf` : 'Removed from your shelf');
-    },
-    [persist, showToast]
-  );
-
-  const undoRemove = useCallback(() => {
-    if (!lastRemoved) return;
-    const restored = lastRemoved;
-    setLastRemoved(null);
-    persist((prev) => {
-      if (prev.entries.some((e) => e.storyId === restored.storyId)) return prev;
-      return {
-        ...prev,
-        entries: [restored, ...prev.entries],
-      };
-    });
-    showToast(`Restored "${restored.title}" to your shelf`);
-  }, [lastRemoved, persist, showToast]);
-
   const createCustomList = useCallback(
     (name: string) => {
       const trimmed = name.trim();
@@ -403,10 +391,10 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         name: trimmed,
         createdAt: new Date().toISOString(),
       };
-      persist((prev) => ({
+      if (!persist((prev) => ({
         ...prev,
         customLists: [...prev.customLists, newList],
-      }));
+      }))) return;
       showToast(`Created list "${trimmed}"`);
     },
     [persist, showToast]
@@ -414,14 +402,14 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCustomList = useCallback(
     (listId: string) => {
-      persist((prev) => ({
+      if (!persist((prev) => ({
         ...prev,
         customLists: prev.customLists.filter((l) => l.id !== listId),
         entries: prev.entries.map((e) => ({
           ...e,
           customListIds: e.customListIds.filter((id) => id !== listId),
         })),
-      }));
+      }))) return;
       showToast('Deleted custom list');
     },
     [persist, showToast]
@@ -459,14 +447,13 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         if (!valid) {
           return { ok: false, error: 'Invalid Pokayori shelf backup format.' };
         }
-        persist(() => valid);
-        showToast(`Imported ${valid.entries.length} stories to your shelf`);
+        if (!persist(() => valid)) return { ok: false, error: 'Could not save My Shelf. Please try again.' };
         return { ok: true, count: valid.entries.length };
       } catch {
         return { ok: false, error: 'File is not valid JSON.' };
       }
     },
-    [persist, showToast]
+    [persist]
   );
 
   return (
@@ -475,8 +462,6 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         entries: state.entries,
         customLists: state.customLists,
         mounted,
-        toast,
-        clearToast: () => setToast(null),
         getEntry,
         syncTotals,
         upsertFromStory,
@@ -487,8 +472,6 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         setRating,
         setNote,
         removeEntry,
-        undoRemove,
-        canUndoRemove: Boolean(lastRemoved),
         createCustomList,
         deleteCustomList,
         toggleItemInList,
@@ -497,24 +480,6 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="animate-pk-pop fixed bottom-20 right-4 z-50 flex items-center gap-3 rounded-xl border border-accent bg-elevated px-4 py-2.5 text-sm font-medium text-ink shadow-cozy md:bottom-6"
-        >
-          <span>{toast}</span>
-          {lastRemoved && (
-            <button
-              type="button"
-              onClick={undoRemove}
-              className="rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink transition-all duration-150 hover:opacity-90 active:scale-95"
-            >
-              Undo
-            </button>
-          )}
-        </div>
-      )}
     </ShelfContext.Provider>
   );
 }

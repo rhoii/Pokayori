@@ -50,6 +50,7 @@ const SURFACE_SWATCHES: {
   swatch: string;
   ring: string;
 }[] = [
+  { value: 'theme', label: 'Theme', swatch: 'var(--bg)', ring: 'var(--accent)' },
   { value: 'espresso', label: 'Espresso', swatch: '#171310', ring: '#d89b52' },
   { value: 'obsidian', label: 'Obsidian', swatch: '#0b0a09', ring: '#d89b52' },
   { value: 'sepia', label: 'Sepia', swatch: '#221b15', ring: '#d89b52' },
@@ -213,7 +214,7 @@ export function ReaderSettingsDrawer({
         {/* 4. Reader Surface (Actual Color Swatches) */}
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted">Reader surface</p>
-          <div role="group" aria-label="Reader surface" className="grid grid-cols-4 gap-2">
+          <div role="group" aria-label="Reader surface" className="grid grid-cols-5 gap-2">
             {SURFACE_SWATCHES.map((s) => {
               const active = prefs.background === s.value;
               return (
@@ -249,6 +250,36 @@ export function ReaderSettingsDrawer({
               );
             })}
           </div>
+        </div>
+
+        <div className="space-y-3">
+          {effectiveMode !== 'vertical' && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-muted">Page fit</p>
+              <div role="group" aria-label="Page fit" className="flex gap-2">
+                {([['width', 'Fit width'], ['screen', 'Fit screen']] as const).map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={prefs.fit === value}
+                    onClick={() => onUpdate({ fit: value })}
+                    className={`pk-touch-target rounded-lg px-3 py-2 text-xs ${prefs.fit === value ? 'bg-accent text-accent-ink' : 'bg-bg text-ink'}`}>{label}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted">Page spacing</p>
+            <div role="group" aria-label="Page spacing" className="flex gap-2">
+              {([['none', 'None'], ['small', 'Small'], ['comfortable', 'Comfortable']] as const).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={prefs.spacing === value}
+                  onClick={() => onUpdate({ spacing: value })}
+                  className={`pk-touch-target rounded-lg px-3 py-2 text-xs ${prefs.spacing === value ? 'bg-accent text-accent-ink' : 'bg-bg text-ink'}`}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <label className="flex min-h-10 items-center justify-between gap-3 text-sm text-ink">
+            Reading progress
+            <input type="checkbox" className="h-5 w-5 accent-accent" checked={prefs.showProgress}
+              onChange={(event) => onUpdate({ showProgress: event.target.checked })} />
+          </label>
         </div>
 
         {/* 5. Image Quality & Auto-Scroll */}

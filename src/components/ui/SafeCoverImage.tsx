@@ -1,6 +1,12 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  defaultArtworkSizes,
+  resolveArtworkSrcSet,
+  resolveArtworkUrl,
+  type ArtworkVariant,
+} from '@/lib/utils/artwork';
 import type { MediaType } from './MediaTypeBadge';
 
 interface SafeCoverImageProps {
@@ -9,6 +15,8 @@ interface SafeCoverImageProps {
   mediaType?: MediaType;
   className?: string;
   priority?: boolean;
+  variant?: ArtworkVariant;
+  sizes?: string;
 }
 
 const POSTER_PALETTES: Record<
@@ -48,7 +56,12 @@ export function SafeCoverImage({
   mediaType = 'anime',
   className = '',
   priority = false,
+  variant = 'poster',
+  sizes,
 }: SafeCoverImageProps) {
+  const resolvedSrc = resolveArtworkUrl(src, variant);
+  const srcSet = resolveArtworkSrcSet(src, variant);
+  const resolvedSizes = srcSet ? (sizes ?? defaultArtworkSizes(variant)) : undefined;
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -60,9 +73,9 @@ export function SafeCoverImage({
     } else {
       setLoaded(false);
     }
-  }, [src]);
+  }, [resolvedSrc]);
 
-  if (!src || failed) {
+  if (!resolvedSrc || failed) {
     const palette = POSTER_PALETTES[mediaType];
     return (
       <div
@@ -109,7 +122,9 @@ export function SafeCoverImage({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         ref={imgRef}
-        src={src}
+        src={resolvedSrc}
+        srcSet={srcSet}
+        sizes={resolvedSizes}
         alt={alt}
         loading={priority ? 'eager' : 'lazy'}
         decoding="async"

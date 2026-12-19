@@ -86,10 +86,11 @@ export function rankRecommendations(params: {
     score += Math.min(16, moodMatches * 8);
 
     // 6. Shared creator
-    if (
+    const sameCreator = Boolean(
       (story.author && item.author && story.author === item.author) ||
-      (story.director && item.director && story.director === item.director)
-    ) {
+        (story.director && item.director && story.director === item.director)
+    );
+    if (sameCreator) {
       score += 18;
     }
 
@@ -98,23 +99,24 @@ export function rankRecommendations(params: {
       score += item.rating * 0.5;
     }
 
-    return { item, score };
+    const thematicOverlap =
+      genreMatches > 0 || tagMatches > 0 || moodMatches > 0 || providerIds.has(item.id) || sameCreator;
+
+    return { item, score, thematicOverlap };
   });
 
-  scored.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) => {
+    if (a.thematicOverlap !== b.thematicOverlap) return a.thematicOverlap ? -1 : 1;
+    return b.score - a.score;
+  });
 
-  const sameFormatStrong = scored.filter(
-    ({ item, score }) => item.mediaType === story.mediaType && score >= 55
-  );
-  if (sameFormatStrong.length >= Math.min(4, limit)) {
-    return scored
-      .filter(({ score }) => score >= 25)
-      .slice(0, limit)
-      .map(({ item }) => item);
+  const thematic = scored.filter(({ thematicOverlap }) => thematicOverlap);
+  if (thematic.length >= Math.min(4, limit)) {
+    return thematic.slice(0, limit).map(({ item }) => item);
   }
 
   return scored
-    .filter(({ score }) => score >= 12)
+    .filter(({ score, thematicOverlap }) => thematicOverlap || score >= 12)
     .slice(0, limit)
     .map(({ item }) => item);
 }

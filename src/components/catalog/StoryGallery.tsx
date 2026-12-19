@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Bookmark, BookOpen, Check, Play, Star } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
-import { useToast } from '@/components/ui/Toast';
+import { defaultArtworkSizes, resolveArtworkSrcSet, resolveArtworkUrl } from '@/lib/utils/artwork';
 import { useShelf } from '@/lib/store/shelfStore';
 import type { MediaType, StoryItem } from '@/types/story';
 
@@ -50,6 +50,7 @@ function GalleryArtwork({
         src={baseSrc}
         alt={story.title}
         mediaType={story.mediaType}
+        variant={isExpanded ? 'featured' : 'poster'}
         priority={priority}
         className={`absolute inset-0 h-full w-full object-cover object-[center_22%] transition-[filter] duration-500 ease-out ${
           isExpanded
@@ -61,10 +62,13 @@ function GalleryArtwork({
       {backdropSrc && !backdropFailed && backdropSrc !== baseSrc && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={backdropSrc}
+          src={resolveArtworkUrl(backdropSrc, 'backdrop') ?? backdropSrc}
+          srcSet={resolveArtworkSrcSet(backdropSrc, 'backdrop')}
+          sizes={defaultArtworkSizes('backdrop')}
           alt=""
           loading={priority ? 'eager' : 'lazy'}
           decoding="async"
+          fetchPriority={priority ? 'high' : undefined}
           onLoad={() => setBackdropReady(true)}
           onError={() => setBackdropFailed(true)}
           className={`absolute inset-0 h-full w-full object-cover object-[center_22%] transition-opacity duration-500 ease-out ${
@@ -78,8 +82,7 @@ function GalleryArtwork({
 
 export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   const router = useRouter();
-  const { getEntry, upsertFromStory, removeEntry, undoRemove, mounted: shelfMounted } = useShelf();
-  const { showToast } = useToast();
+  const { getEntry, upsertFromStory, removeEntry, mounted: shelfMounted } = useShelf();
 
   const items = stories
     .filter((s) => Boolean(s.bannerImage || s.coverImage))
@@ -128,17 +131,8 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
     e.stopPropagation();
     if (saved) {
       removeEntry(story.id);
-      showToast({
-        message: `Removed "${story.title}" from My Shelf`,
-        actionLabel: 'Undo',
-        onAction: undoRemove,
-      });
     } else {
       upsertFromStory(story, 'plan_to');
-      showToast({
-        message: `Saved "${story.title}" to My Shelf`,
-        tone: 'success',
-      });
     }
   };
 

@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { ShelfClient } from '@/components/shelf/ShelfClient';
 import { queryCatalog } from '@/lib/catalog/catalog';
+import { classifyDisplayCategory } from '@/lib/catalog/classification';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ export default async function ShelfPage() {
   const totals = Object.fromEntries(enriched
     .filter(s => s.mediaType !== 'movie' && s.status !== 'unknown')
     .map(s => [s.id, { totalUnits: s.totalUnits, finalTotal: s.status === 'completed' }]));
+  const formatOverrides = Object.fromEntries(enriched.map(s => [s.id, classifyDisplayCategory(s)]));
   return (
     <ShelfClient
       coverOverrides={coverOverrides}
@@ -41,6 +43,7 @@ export default async function ShelfPage() {
       alternativeTitlesMap={alternativeTitlesMap}
       synopsisMap={synopsisMap}
       totals={totals}
+      formatOverrides={formatOverrides}
     />
   );
 }

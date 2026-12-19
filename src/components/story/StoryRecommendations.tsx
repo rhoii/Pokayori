@@ -7,7 +7,6 @@ import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
 import { useShelf } from '@/lib/store/shelfStore';
-import { useToast } from '@/components/ui/Toast';
 import { formatUnitText } from '@/lib/utils/sanitize';
 import type { StoryItem } from '@/types/story';
 
@@ -28,15 +27,14 @@ export function StoryRecommendations({
 }) {
   const { rail: railRef, dragging, scroll, dragProps } = useDragScroll();
   const { canScrollLeft, canScrollRight } = useScrollEdges(railRef, [items.length]);
-  const { getEntry, upsertFromStory, removeEntry, undoRemove, mounted } = useShelf();
-  const { showToast } = useToast();
+  const { getEntry, upsertFromStory, removeEntry, mounted } = useShelf();
 
   if (!items.length) return null;
 
   const hasOverflow = canScrollLeft || canScrollRight;
 
   return (
-    <section aria-labelledby="story-recs-heading" className="space-y-4">
+    <section aria-labelledby="story-recs-heading" className="space-y-5 sm:space-y-6">
       <div className="flex items-baseline justify-between gap-4">
         <h2
           id="story-recs-heading"
@@ -83,7 +81,7 @@ export function StoryRecommendations({
               scroll(-1);
             }
           }}
-          className={`no-scrollbar flex gap-4 overflow-x-auto pb-2 pt-1 select-none focus:outline-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
+          className={`no-scrollbar flex gap-4 overflow-x-auto px-0.5 pb-2 pt-1.5 select-none focus:outline-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
             dragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
@@ -103,8 +101,8 @@ export function StoryRecommendations({
                 className="group relative w-[44%] max-w-[11.5rem] shrink-0 snap-start sm:w-[29%] md:w-[21%] lg:w-[17.5%]"
               >
                 <div
-                  className={`relative aspect-[2/3] overflow-hidden rounded-xl bg-surface shadow-cozy transition-transform duration-200 ease-out ${
-                    dragging ? '' : 'group-hover:-translate-y-0.5'
+                  className={`relative aspect-[2/3] overflow-hidden rounded-lg bg-surface shadow-[0_10px_24px_-12px_rgba(0,0,0,0.42)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 transition-transform duration-200 ease-out after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-[3px] after:bg-[linear-gradient(90deg,var(--scrim-soft),transparent)] ${
+                    dragging ? '' : 'group-hover:-translate-y-1'
                   }`}
                 >
                   <Link href={`/story/${item.id}`} className="block h-full w-full">
@@ -112,6 +110,7 @@ export function StoryRecommendations({
                       src={item.coverImage}
                       alt={item.title}
                       mediaType={item.mediaType}
+                      variant="poster"
                       className="h-full w-full object-cover"
                     />
                   </Link>
@@ -125,17 +124,8 @@ export function StoryRecommendations({
                       e.stopPropagation();
                       if (saved) {
                         removeEntry(item.id);
-                        showToast({
-                          message: `Removed "${item.title}" from My Shelf`,
-                          actionLabel: 'Undo',
-                          onAction: undoRemove,
-                        });
                       } else {
                         upsertFromStory(item, 'plan_to');
-                        showToast({
-                          message: `Saved "${item.title}" to My Shelf`,
-                          tone: 'success',
-                        });
                       }
                     }}
                     className={`pk-touch-target absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-150 ${
@@ -152,11 +142,11 @@ export function StoryRecommendations({
                   </button>
                 </div>
 
-                <Link href={`/story/${item.id}`} className="mt-2.5 block space-y-1">
-                  <h3 className="line-clamp-2 text-sm font-medium leading-snug text-ink transition-colors duration-150 group-hover:text-accent">
+                <Link href={`/story/${item.id}`} className="mt-3 block space-y-1.5 px-0.5">
+                  <h3 className="line-clamp-2 font-display text-[15px] font-medium leading-[1.3] tracking-[-0.01em] text-ink transition-colors duration-150 group-hover:text-accent">
                     {item.title}
                   </h3>
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted">
                     <span className="truncate">{metaLine}</span>
                     {typeof item.rating === 'number' && (
                       <span className="inline-flex shrink-0 items-center gap-0.5 font-medium tabular-nums text-accent">
