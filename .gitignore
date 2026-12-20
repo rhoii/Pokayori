@@ -5,6 +5,7 @@
 
 # Next.js build & cache
 /.next/
+/.next-dev/
 /out/
 /build
 tsconfig.tsbuildinfo

@@ -7,7 +7,7 @@ import { buttonClasses } from '@/components/ui/Button';
 import { QuickDetailsModal } from '@/components/catalog/QuickDetailsModal';
 import { ShelfBookmarkButton } from '@/components/ui/ShelfBookmarkButton';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
-import { defaultArtworkSizes, resolveArtworkSrcSet, resolveArtworkUrl } from '@/lib/utils/artwork';
+import { featuredArtworkSources, featuredPosterSource, isLandscapeArtwork } from '@/lib/utils/featuredArtwork';
 import { useShelf } from '@/lib/store/shelfStore';
 import type { MediaType, StoryItem } from '@/types/story';
 
@@ -31,54 +31,54 @@ function hasReliableRating(rating: number | null): rating is number {
  * Keeps base artwork visible until any dedicated backdrop finishes loading
  * and decoding, preventing blank frames or mid-transition flashes.
  */
-function GalleryArtwork({
-  story,
-  isExpanded,
-  priority,
-}: {
+type GalleryArtworkProps = {
   story: StoryItem;
   isExpanded: boolean;
   priority: boolean;
-}) {
-  const baseSrc = story.bannerImage || story.coverImage;
-  const backdropSrc = story.bannerImage;
-  const [backdropReady, setBackdropReady] = useState(false);
-  const [backdropFailed, setBackdropFailed] = useState(false);
+  prepare?: boolean;
+};
+
+function GalleryArtwork(props: GalleryArtworkProps) {
+  return <GalleryArtworkImage key={JSON.stringify([props.story.bannerImage, props.story.coverImage])} {...props} />;
+}
+
+function GalleryArtworkImage({ story, isExpanded, priority, prepare = false }: GalleryArtworkProps) {
+  const backdrop = featuredArtworkSources(story.bannerImage, story.coverImage);
+  const [usePoster, setUsePoster] = useState(!backdrop);
+
+  if (usePoster || !backdrop) {
+    return (
+      <div className={`featured-poster-art absolute inset-0 ${isExpanded ? '' : 'is-collapsed'}`} aria-hidden="true">
+        <SafeCoverImage
+          src={featuredPosterSource(story.coverImage || story.bannerImage)}
+          alt={story.title}
+          mediaType={story.mediaType}
+          priority={priority}
+          className="featured-poster-art-image"
+        />
+      </div>
+    );
+  }
 
   return (
-    <>
-      <SafeCoverImage
-        src={baseSrc}
-        fallbackSrc={story.coverImage}
-        alt={story.title}
-        mediaType={story.mediaType}
-        variant={isExpanded ? 'featured' : 'poster'}
-        priority={priority}
-        className={`absolute inset-0 h-full w-full object-cover object-[center_22%] transition-[filter] duration-500 ease-out ${
-          isExpanded
-            ? 'brightness-100'
-            : 'brightness-[0.76] group-hover:brightness-90'
-        }`}
-      />
-
-      {backdropSrc && !backdropFailed && backdropSrc !== baseSrc && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={resolveArtworkUrl(backdropSrc, 'backdrop') ?? backdropSrc}
-          srcSet={resolveArtworkSrcSet(backdropSrc, 'backdrop')}
-          sizes={defaultArtworkSizes('backdrop')}
-          alt=""
-          loading={priority ? 'eager' : 'lazy'}
-          decoding="async"
-          fetchPriority={priority ? 'high' : undefined}
-          onLoad={() => setBackdropReady(true)}
-          onError={() => setBackdropFailed(true)}
-          className={`absolute inset-0 h-full w-full object-cover object-[center_22%] transition-opacity duration-500 ease-out ${
-            isExpanded && backdropReady ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-      )}
-    </>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={backdrop.src}
+      srcSet={backdrop.srcSet}
+      sizes={isExpanded || prepare ? '(max-width: 767px) 92vw, 75vw' : '800px'}
+      alt=""
+      loading={priority || prepare ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchPriority={priority ? 'high' : prepare ? 'low' : undefined}
+      onLoad={e => {
+        const { naturalWidth, naturalHeight } = e.currentTarget;
+        if (!isLandscapeArtwork(naturalWidth, naturalHeight) || (!backdrop.srcSet && naturalWidth < 900)) {
+          setUsePoster(true);
+        }
+      }}
+      onError={() => setUsePoster(true)}
+      className="absolute inset-0 h-full w-full object-cover object-[center_22%]"
+    />
   );
 }
 
@@ -198,7 +198,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                 transitionDuration: '580ms',
                 transitionTimingFunction: 'var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1))',
               }}
-              className={`group relative cursor-pointer overflow-hidden rounded-xl bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`featured-story-panel group relative cursor-pointer overflow-hidden rounded-xl bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 isExpanded
                   ? 'md:flex-[6.4] lg:flex-[8]'
                   : 'min-w-[64px] md:flex-[1] lg:min-w-[76px] lg:flex-[1]'
@@ -212,32 +212,27 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                   cancelPendingExpand();
                   openDetails(story, e.currentTarget);
                 }}>
-                <GalleryArtwork story={story} isExpanded={isExpanded} priority={idx === 0} />
+                <GalleryArtwork story={story} isExpanded={isExpanded} priority={isExpanded} prepare={idx === (activeIndex + 1) % items.length} />
               </button>
 
               {/* Strengthened localized bottom-left scrim; upper/right artwork stays bright */}
               <div
                 aria-hidden="true"
-                style={{
-                  background: isExpanded
-                    ? 'radial-gradient(ellipse 88% 80% at 12% 96%, rgba(10,8,7,0.94) 0%, rgba(10,8,7,0.72) 48%, transparent 82%), linear-gradient(180deg, transparent 48%, rgba(10,8,7,0.76) 100%)'
-                    : 'linear-gradient(180deg, transparent 70%, rgba(10,8,7,0.45) 100%)',
-                }}
-                className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+                className={`featured-story-scrim pointer-events-none absolute inset-0 transition-opacity duration-500 ${isExpanded ? 'is-expanded' : ''}`}
               />
 
               {/* Staged Expanded Story Information (pauses fade-in until width opens; fades out fast) */}
               <div
                 aria-hidden={!isExpanded}
-                className={`absolute inset-x-0 bottom-0 z-10 p-9 lg:p-11 ${
+                className={`featured-story-overlay absolute inset-x-0 bottom-0 z-10 p-9 lg:p-11 ${
                   isExpanded
                     ? 'pointer-events-auto translate-y-0 opacity-100 transition-all duration-300 delay-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)]'
                     : 'pointer-events-none translate-y-2 opacity-0 transition-all duration-150 ease-out'
                 }`}
               >
                 <div className="w-[min(480px,48vw)] space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#f2ebe1]/90">
-                    <span className="text-accent">{FORMAT_LABEL[story.mediaType]}</span>
+                  <div className="flex items-center gap-2 featured-story-meta text-xs font-medium">
+                    <span className="featured-story-accent">{FORMAT_LABEL[story.mediaType]}</span>
                     {story.year && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -247,32 +242,32 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                     {hasReliableRating(story.rating) && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1 tabular-nums text-[#f8f3ea]">
-                          <Star size={12} className="fill-accent text-accent" aria-hidden="true" />
+                        <span className="featured-story-rating inline-flex items-center gap-1 tabular-nums">
+                          <Star size={12} className="fill-current" aria-hidden="true" />
                           {story.rating.toFixed(1)}
                         </span>
                       </>
                     )}
                   </div>
 
-                  <h2 className="line-clamp-2 font-display text-2xl font-semibold leading-[1.12] tracking-tight text-[#f8f3ea] lg:text-[2.15rem]">
+                  <h2 className="line-clamp-2 font-display text-2xl font-semibold leading-[1.12] tracking-tight featured-story-title lg:text-[2.15rem]">
                     {story.title}
                   </h2>
 
                   {story.synopsis && (
-                    <p className="line-clamp-2 max-w-[46ch] text-sm leading-relaxed text-[#f2ebe1]/88 sm:text-[15px]">
+                    <p className="line-clamp-2 max-w-[46ch] featured-story-synopsis text-sm leading-relaxed sm:text-[15px]">
                       {story.synopsis}
                     </p>
                   )}
 
                   <div
-                    className="flex items-center gap-2.5 pt-1.5"
+                    className="featured-story-actions flex items-center gap-2.5 pt-1.5"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Link
                       href={`/story/${story.id}?open=1`}
                       tabIndex={isExpanded ? 0 : -1}
-                      className={buttonClasses({ variant: 'primary', size: 'md' })}
+                      className={buttonClasses({ variant: 'primary', size: 'md', className: 'featured-story-action' })}
                     >
                       {watchable ? (
                         <Play size={14} fill="currentColor" aria-hidden="true" />
@@ -295,7 +290,16 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
       </div>
 
       {/* Mobile Scroll-Snap Gallery (88-92% width with adjacent story peek) */}
-      <div className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 md:hidden">
+      <div
+        className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 md:hidden"
+        onScroll={e => {
+          const track = e.currentTarget;
+          const first = track.children[0] as HTMLElement | undefined;
+          const second = track.children[1] as HTMLElement | undefined;
+          const step = first && second ? second.offsetLeft - first.offsetLeft : 0;
+          if (step > 0) setActiveIndex(Math.max(0, Math.min(items.length - 1, Math.round(track.scrollLeft / step))));
+        }}
+      >
         {items.map((story, idx) => {
           const entry = shelfMounted ? getEntry(story.id) : undefined;
           const saved = Boolean(entry);
@@ -310,31 +314,18 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
           return (
             <article
               key={story.id}
-              className="relative h-[430px] w-[89vw] shrink-0 snap-start overflow-hidden rounded-xl bg-surface sm:w-[86vw]"
+              className="featured-story-panel relative h-[430px] w-[89vw] shrink-0 snap-start overflow-hidden rounded-xl bg-surface sm:w-[86vw]"
             >
               <button type="button" aria-label={'Details for ' + story.title} className="block h-full w-full"
                 onClick={e => openDetails(story, e.currentTarget)}>
-                <SafeCoverImage
-                  src={story.coverImage || story.bannerImage}
-                  alt={story.title}
-                  mediaType={story.mediaType}
-                  priority={idx === 0}
-                  className="h-full w-full object-cover object-[center_20%]"
-                />
+                <GalleryArtwork story={story} isExpanded priority={idx === activeIndex} prepare={idx === (activeIndex + 1) % items.length} />
               </button>
 
-              <div
-                aria-hidden="true"
-                style={{
-                  background:
-                    'radial-gradient(ellipse 95% 80% at 14% 96%, rgba(10,8,7,0.94) 0%, rgba(10,8,7,0.68) 52%, transparent 86%), linear-gradient(180deg, transparent 52%, rgba(10,8,7,0.8) 100%)',
-                }}
-                className="pointer-events-none absolute inset-0"
-              />
+              <div aria-hidden="true" className="featured-story-scrim is-expanded pointer-events-none absolute inset-0" />
 
-              <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-2.5 p-6">
-                <div className="flex items-center gap-2 text-xs font-medium text-[#f2ebe1]/90">
-                  <span className="text-accent">{FORMAT_LABEL[story.mediaType]}</span>
+              <div className="featured-story-overlay absolute inset-x-0 bottom-0 z-10 flex flex-col gap-2.5 p-6">
+                <div className="flex items-center gap-2 featured-story-meta text-xs font-medium">
+                  <span className="featured-story-accent">{FORMAT_LABEL[story.mediaType]}</span>
                   {story.year && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -344,8 +335,8 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                   {hasReliableRating(story.rating) && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 tabular-nums text-[#f8f3ea]">
-                        <Star size={12} className="fill-accent text-accent" aria-hidden="true" />
+                      <span className="featured-story-rating inline-flex items-center gap-1 tabular-nums">
+                        <Star size={12} className="fill-current" aria-hidden="true" />
                         {story.rating.toFixed(1)}
                       </span>
                     </>
@@ -353,21 +344,21 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                 </div>
 
                 <Link href={`/story/${story.id}`}>
-                  <h2 className="line-clamp-2 font-display text-2xl font-semibold leading-tight text-[#f8f3ea]">
+                  <h2 className="line-clamp-2 font-display text-2xl font-semibold leading-tight featured-story-title">
                     {story.title}
                   </h2>
                 </Link>
 
                 {story.synopsis && (
-                  <p className="line-clamp-2 text-sm leading-snug text-[#f2ebe1]/88">
+                  <p className="line-clamp-2 featured-story-synopsis text-sm leading-snug">
                     {story.synopsis}
                   </p>
                 )}
 
-                <div className="flex items-center gap-2.5 pt-1">
+                <div className="featured-story-actions flex items-center gap-2.5 pt-1">
                   <Link
                     href={`/story/${story.id}?open=1`}
-                    className={buttonClasses({ variant: 'primary', size: 'sm', className: 'min-h-[40px] px-4' })}
+                    className={buttonClasses({ variant: 'primary', size: 'sm', className: 'featured-story-action min-h-[40px] px-4' })}
                   >
                     {watchable ? (
                       <Play size={13} fill="currentColor" aria-hidden="true" />
