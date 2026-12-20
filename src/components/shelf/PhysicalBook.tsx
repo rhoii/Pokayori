@@ -5,12 +5,13 @@ import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import type { ShelfEntry } from '@/types/story';
 import { displayBookDimensions, shelfProgress } from './shelfView';
 
-export function PhysicalBook({ entry, coverUrl, onSelect, readStorage, selected = false }: {
+export function PhysicalBook({ entry, coverUrl, onSelect, readStorage, selected = false, scale = 1 }: {
   entry: ShelfEntry;
   coverUrl: string | null;
   onSelect: (entry: ShelfEntry, anchor?: HTMLButtonElement, keyboard?: boolean) => void;
   readStorage: boolean;
   selected?: boolean;
+  scale?: number;
 }) {
   const progress = shelfProgress(entry, readStorage);
   const dimensions = displayBookDimensions(entry.storyId);
@@ -19,7 +20,7 @@ export function PhysicalBook({ entry, coverUrl, onSelect, readStorage, selected 
       aria-pressed={selected} aria-haspopup="dialog" aria-controls={selected ? 'shelf-selected-details' : undefined}
       data-binding={dimensions.binding} data-cloth={dimensions.cloth}
       data-selected={selected ? 'true' : undefined}
-      style={{ width: dimensions.width, height: dimensions.height }}
+      style={{ width: Math.round(dimensions.width * scale), height: Math.round(dimensions.height * scale) }}
       onClick={event => onSelect(entry, event.currentTarget, event.detail === 0)}>
       <span className="shelf-book-volume" aria-hidden="true">
         <span className="shelf-book-spine"><span>{entry.title}</span></span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compartmentSpan, compartmentWidth } from './ShelfBookcase';
+import { compartmentSpan } from './ShelfBookcase';
 import { hasResumeProgress, shelfPlaybackDetail, shelfProgress } from './shelfView';
 import type { ShelfEntry } from '@/types/story';
 
@@ -12,9 +12,8 @@ const entry: ShelfEntry = {
 describe('shelf layout and playback details', () => {
   it('gives larger collections more space and stacks narrow shelves', () => {
     const books = Array.from({ length: 8 }, (_, i) => ({ ...entry, storyId: 'book-' + i }));
-    expect(compartmentWidth(books)).toBeGreaterThan(compartmentWidth(books.slice(0, 1)));
-    expect(compartmentSpan(books, 1000, true)).toBeGreaterThan(compartmentSpan(books.slice(0, 1), 1000, true));
-    expect(compartmentSpan(books, 400, true)).toBe(12);
+    expect(compartmentSpan(books, 1200, true)).toBeGreaterThan(compartmentSpan(books.slice(0, 1), 1200, true));
+    expect(compartmentSpan(books, 400, true)).toBe(1);
   });
 
   it('shows the selected episode time and real percentage without mixing seasons', () => {

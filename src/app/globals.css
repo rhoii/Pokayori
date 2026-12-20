@@ -837,7 +837,7 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
   --walnut-grain: rgba(202, 151, 102, .13);
   --spine-gold: #d7b477;
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: 1px;
   grid-auto-flow: row dense;
   align-items: start;
@@ -909,6 +909,7 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
 .shelf-case-rows { min-width: 0; }
 .shelf-case-interior {
   display: flex;
+  min-height: 253px;
   align-items: flex-end;
   justify-content: flex-start;
   gap: 18px;
@@ -1301,7 +1302,7 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
   outline-offset: 2px;
 }
 @media (max-width: 600px) {
-  .shelf-compartment { border-left-width: 7px; }
+  .shelf-case-interior { gap: 8px; padding-inline: 12px; min-height: 240px; }
   .shelf-format-list { gap: 1.25rem; }
   .my-shelf .shelf-toolbar { align-items: flex-start; }
   .my-shelf .shelf-categories { width: 100%; }

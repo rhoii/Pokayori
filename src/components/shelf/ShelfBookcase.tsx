@@ -7,14 +7,40 @@ import { displayBookDimensions, packShelfRows, type ShelfFormat } from './shelfV
 
 type ShelfGroup = { id: ShelfFormat; label: string; entries: ShelfEntry[] };
 
-export function compartmentWidth(entries: ShelfEntry[]) {
-  return Math.min(960, Math.max(240, 44 + entries.reduce((sum, entry) => sum + displayBookDimensions(entry.storyId).width + 18, 0)));
+export function shelfColumns(width: number) {
+  return width >= 1100 ? 4 : width >= 850 ? 3 : width >= 580 ? 2 : 1;
 }
 
 export function compartmentSpan(entries: ShelfEntry[], available: number, hasOtherGroups = false) {
-  if (available < 500) return 12;
-  const limit = hasOtherGroups ? (available < 700 ? 6 : 8) : 12;
-  return Math.min(limit, Math.max(1, Math.round(compartmentWidth(entries) / available * 12)));
+  const columns = shelfColumns(available);
+  const needed = 42 + entries.reduce((sum, entry) => sum + displayBookDimensions(entry.storyId).width + 18, 0);
+  const limit = hasOtherGroups && columns > 1 ? columns - 1 : columns;
+  return Math.max(1, Math.min(limit, Math.ceil(needed / (available / columns))));
+}
+
+export function planShelfLayout<T extends { entries: ShelfEntry[] }>(groups: T[], width: number) {
+  const columns = shelfColumns(width);
+  if (groups.length <= 1) return groups.map(group => ({ group, span: compartmentSpan(group.entries, width) }));
+  const ordered = [...groups].sort((a, b) => b.entries.length - a.entries.length);
+  // Keep substantial collections at least two columns wide on desktop.
+  // Half-width bays can still fit side by side as the wall grows.
+  if (columns >= 4 && ordered.filter(group => group.entries.length >= 4).length >= 2) {
+    return ordered.map(group => ({
+      group, span: Math.min(Math.ceil(columns / 2), compartmentSpan(group.entries, width, true)),
+    }));
+  }
+  const rowCount = Math.ceil(ordered.length / columns);
+  const result: { group: T; span: number }[] = [];
+  let index = 0;
+  for (let row = 0; row < rowCount; row++) {
+    const count = Math.ceil((ordered.length - index) / (rowCount - row));
+    const base = Math.floor(columns / count);
+    const extra = columns % count;
+    for (let i = 0; i < count; i++) {
+      result.push({ group: ordered[index++], span: base + (i < extra ? 1 : 0) });
+    }
+  }
+  return result;
 }
 
 export function ShelfWall({ groups, getCover, onSelect, readStorage, selectedId }: {
@@ -36,11 +62,12 @@ export function ShelfWall({ groups, getCover, onSelect, readStorage, selectedId 
     window.addEventListener('resize', measure);
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
   }, []);
-  const wallWidth = Math.min(width, groups.reduce((sum, group) => sum + compartmentWidth(group.entries), 0));
+  const columns = shelfColumns(width);
+  const arranged = planShelfLayout(groups, width);
   return <div ref={host} className="shelf-wall-host">
-    <div className="shelf-wall" style={{ width: wallWidth }}>
-      {groups.map(group => <MeasuredCompartment key={group.id} label={group.label}
-        span={compartmentSpan(group.entries, wallWidth, groups.length > 1)}>
+    <div className="shelf-wall" style={{ gridTemplateColumns: 'repeat(' + columns + ', minmax(0, 1fr))' }}>
+      {arranged.map(({ group, span }) => <MeasuredCompartment key={group.id} label={group.label}
+        span={span}>
           <div className="shelf-compartment-heading">
             <div className="shelf-nameplate">
               <h2>{group.label}</h2><span>{group.entries.length} {group.entries.length === 1 ? 'story' : 'stories'}</span>
@@ -83,23 +110,33 @@ export function ShelfBookcase({ entries, getCover, onSelect, readStorage, select
 }) {
   const rowsRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
+  const [compact, setCompact] = useState(false);
   useLayoutEffect(() => {
     const element = rowsRef.current;
     if (!element) return;
-    const measure = () => { if (element.clientWidth > 32) setWidth(element.clientWidth - 32); };
+    const measure = () => {
+      const mobile = window.innerWidth <= 600;
+      setCompact(mobile);
+      const padding = mobile ? 24 : 32;
+      if (element.clientWidth > padding) setWidth(element.clientWidth - padding);
+    };
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     observer?.observe(element);
     window.addEventListener('resize', measure);
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
   }, []);
-  const rows = useMemo(() => packShelfRows(entries, width, id => displayBookDimensions(id).width, 18), [entries, width]);
+  const gap = compact ? 8 : 18;
+  const fitScale = (width - gap) / (2 * 165);
+  const scale = compact && fitScale >= .84 ? Math.min(1, fitScale) : 1;
+  const rows = useMemo(() => packShelfRows(entries, width,
+    id => Math.round(displayBookDimensions(id).width * scale), gap), [entries, width, scale, gap]);
   return <div className="shelf-compartment-body">
     <div ref={rowsRef} className="shelf-case-rows">
       {rows.map((row, index) => <div key={index} className="shelf-case-row">
         <div className="shelf-case-interior">
           {row.map(entry => <PhysicalBook key={entry.storyId} entry={entry} coverUrl={getCover(entry)}
-            onSelect={onSelect} readStorage={readStorage} selected={selectedId === entry.storyId} />)}
+            onSelect={onSelect} readStorage={readStorage} scale={scale} selected={selectedId === entry.storyId} />)}
         </div>
         <div className="shelf-case-plank" aria-hidden="true" />
       </div>)}
