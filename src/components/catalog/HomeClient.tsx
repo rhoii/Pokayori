@@ -21,8 +21,6 @@ import { isDiscoveryEligible } from '@/lib/catalog/availability';
 import {
   baseTitleKey,
   dedupeCrossProviderStories,
-  isDonghua,
-  isJapaneseAnime,
   matchesDisplayCategory,
   type DisplayMediaCategory,
 } from '@/lib/catalog/classification';
@@ -878,6 +876,7 @@ export function HomeClient({
                         <div className="relative h-[90px] w-[60px] shrink-0 overflow-hidden rounded-lg bg-surface">
                           <SafeCoverImage
                             src={story.coverImage}
+                            fallbackSrc={story.coverFallbackImage}
                             alt={story.title}
                             mediaType={story.mediaType}
                             variant="thumbnail"

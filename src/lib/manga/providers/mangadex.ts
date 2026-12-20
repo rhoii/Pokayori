@@ -2,6 +2,8 @@ import { sortAndFormatChapters, parseChapterNumber } from '../chapters';
 import { selectBestSeriesMatch } from '../matcher';
 import type { StoryItem } from '@/types/story';
 import { fetchAniListArt } from '@/lib/catalog/coverEnricher';
+import { mangaDexCoverPath } from '@/lib/catalog/mangadexCoverPath';
+import { findMangaCoverMatches } from '@/lib/catalog/mangaCoverMatches';
 import {
   MangaProviderError,
   type MangaChapterProvider,
@@ -646,6 +648,19 @@ export async function fetchRecentMangaDexChapters(
       ? await fetchAniListArt(linkedIds.map(Number))
       : new Map<number, { coverImage: string | null }>();
 
+    const unmatched = mangaList.filter(m => {
+      const linked = m.attributes.links?.al;
+      return !linked || !/^\d+$/.test(linked) || !linkedArt.get(Number(linked))?.coverImage;
+    });
+    const matchedCovers = await findMangaCoverMatches(unmatched.map(m => ({
+      id: m.id,
+      country: originLang === 'ko' ? 'KR' : 'JP',
+      titles: [...new Set([
+        m.attributes.title.en, m.attributes.title['ja-ro'], m.attributes.title['ko-ro'],
+        ...Object.values(m.attributes.title), ...(m.attributes.altTitles ?? []).flatMap(Object.values),
+      ].filter((title): title is string => typeof title === 'string' && title.trim().length > 0))],
+    })));
+
     const items: StoryItem[] = [];
     for (const [mangaId, chInfo] of collected.entries()) {
       const m = byId.get(mangaId);
@@ -661,7 +676,10 @@ export async function fetchRecentMangaDexChapters(
       const fileName = coverRel?.attributes?.fileName;
       const alId = m.attributes.links?.al;
       const linkedCover = alId && /^\d+$/.test(alId) ? linkedArt.get(Number(alId))?.coverImage : null;
-      if (!fileName && !linkedCover) continue;
+      const sourceCover = fileName ? mangaDexCoverPath(mangaId, fileName) : null;
+      const matchedCover = matchedCovers.get(mangaId);
+      const cover = linkedCover ?? matchedCover ?? sourceCover;
+      if (!cover) continue;
       const storyId =
         alId && /^\d+$/.test(alId)
           ? `anilist-${mediaType}-${alId}`
@@ -691,8 +709,8 @@ export async function fetchRecentMangaDexChapters(
         latestChapter: chInfo.chapterLabel,
         status,
         rating: 7.8, // MangaDex chapter feed does not return aggregate score; verified hosted pages > 0
-        coverImage: linkedCover
-          ?? `${MANGADEX_UPLOADS_BASE}/covers/${mangaId}/${encodeURIComponent(fileName!)}.512.jpg`,
+        coverImage: cover,
+        coverFallbackImage: sourceCover && sourceCover !== cover ? sourceCover : null,
         bannerImage: null,
         synopsis: synopsis.slice(0, 400),
         genres: [mediaType === 'manhwa' ? 'Manhwa' : 'Manga'],

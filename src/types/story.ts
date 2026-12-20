@@ -76,6 +76,7 @@ export interface StoryItem {
   voteCount?: number | null;
   popularity?: number | null;
   coverImage: string | null;
+  coverFallbackImage?: string | null;
   bannerImage: string | null;
   synopsis: string;
   genres: string[];

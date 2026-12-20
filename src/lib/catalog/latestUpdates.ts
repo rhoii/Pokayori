@@ -30,7 +30,7 @@ const CACHE_TTL_MS = 10 * 60_000;
 
 const g = globalThis as typeof globalThis & {
   __pokayoriLatestUpdatesCache?: Map<
-    LatestUpdatesCategory,
+    string,
     { value: LatestUpdatesResponse; expiresAt: number }
   >;
 };
@@ -52,7 +52,8 @@ export async function fetchLatestUpdatesByCategory(
   category: LatestUpdatesCategory = 'all',
   limit = 27
 ): Promise<LatestUpdatesResponse> {
-  const cached = updatesCache.get(category);
+  const cacheKey = category + ':' + limit;
+  const cached = updatesCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value;
   }
@@ -147,7 +148,7 @@ export async function fetchLatestUpdatesByCategory(
       },
     };
 
-    updatesCache.set(category, {
+    updatesCache.set(cacheKey, {
       value: result,
       expiresAt: Date.now() + (eligible.length > 0 ? CACHE_TTL_MS : 60_000),
     });
