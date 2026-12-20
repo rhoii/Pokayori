@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -118,7 +119,7 @@ export function StoryCard({
     >
       {/* Unobstructed 2:3 artwork — restrained cover depth & dimensional shadow */}
       <div className="relative aspect-[2/3] w-full rounded-lg bg-surface shadow-[0_10px_24px_-12px_rgba(0,0,0,0.42)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 transition-all duration-300 ease-out after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-[3px] after:bg-[linear-gradient(90deg,var(--scrim-soft),transparent)] group-hover:-translate-y-1 group-hover:shadow-cozy">
-        <Link href={`/story/${story.id}`} className="block h-full w-full overflow-hidden rounded-lg">
+        <Link href={storyPath(story)} className="block h-full w-full overflow-hidden rounded-lg">
           <SafeCoverImage
             src={story.coverImage}
             alt={story.title}
@@ -137,7 +138,7 @@ export function StoryCard({
 
       {/* Natural 2-line editorial title & calm metadata */}
       <div className="mt-2.5 space-y-1 px-0.5">
-        <Link href={`/story/${story.id}`} className="block">
+        <Link href={storyPath(story)} className="block">
           <h3
             title={story.title}
             className="line-clamp-2 font-display text-base font-medium leading-[1.3] tracking-[-0.01em] text-ink transition-colors group-hover:text-accent"
@@ -216,7 +217,7 @@ export function StoryCard({
             {story.status !== 'upcoming' && (
               <div className="mt-2.5 flex items-center justify-between border-t border-border-subtle pt-2">
                 <Link
-                  href={`/story/${story.id}?open=1`}
+                  href={storyPath(story) + '?open=1'}
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-accent transition-opacity hover:opacity-80"
                 >
                   {watchable ? (

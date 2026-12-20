@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
@@ -152,7 +153,7 @@ export function TopStories({ stories }: { stories: StoryItem[] }) {
           }`}
         >
           {ranked.map((story,index)=><li key={story.id} className="w-[86%] max-w-[18.5rem] shrink-0 snap-start sm:w-[46%] md:w-[34%] lg:w-[calc(25%-15px)]">
-            <Link href={'/story/'+story.id} className="group flex items-center gap-3.5 rounded-2xl border border-border bg-surface p-3 sm:p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent hover:bg-elevated">
+            <Link href={storyPath(story)} className="group flex items-center gap-3.5 rounded-2xl border border-border bg-surface p-3 sm:p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent hover:bg-elevated">
               <span className="w-7 shrink-0 text-center font-display text-2xl font-bold tabular-nums text-accent transition-colors group-hover:text-accent">{String(index+1).padStart(2,'0')}</span>
               <div className="h-24 w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-white/5"><SafeCoverImage src={story.coverImage} alt={story.title} mediaType={story.mediaType} className="h-full w-full"/></div>
               <div className="min-w-0 flex-1 space-y-1">

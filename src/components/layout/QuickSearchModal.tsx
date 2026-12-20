@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -194,10 +195,10 @@ export function QuickSearchModal({
   const catalogRows = useMemo<SearchRow[]>(() => {
     const shelfStoryIds = new Set(shelfMatches.map((m) => m.href));
     return liveItems
-      .filter((item) => !shelfStoryIds.has(`/story/${item.id}`))
+      .filter((item) => !shelfStoryIds.has(storyPath(item)))
       .map((item) => ({
         id: `cat:${item.id}`,
-        href: `/story/${item.id}`,
+        href: storyPath(item),
         title: item.title,
         mediaType: item.mediaType,
         coverImage: item.coverImage,

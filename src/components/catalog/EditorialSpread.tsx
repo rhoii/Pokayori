@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React from 'react';
 import Link from 'next/link';
@@ -30,7 +31,7 @@ function LeadStory({ story }: { story: StoryItem }) {
   return (
     <article className="group flex flex-col">
       <div className="relative aspect-[2/3] w-full rounded-lg bg-surface shadow-[0_14px_34px_-14px_rgba(0,0,0,0.48)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 transition-all duration-300 ease-out after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-[4px] after:bg-[linear-gradient(90deg,var(--scrim-soft),transparent)] group-hover:-translate-y-1 group-hover:shadow-cozy">
-        <Link href={`/story/${story.id}`} className="block h-full w-full overflow-hidden rounded-lg">
+        <Link href={storyPath(story)} className="block h-full w-full overflow-hidden rounded-lg">
           <SafeCoverImage
             src={story.coverImage}
             alt={story.title}
@@ -73,7 +74,7 @@ function LeadStory({ story }: { story: StoryItem }) {
           )}
         </p>
 
-        <Link href={`/story/${story.id}`} className="block">
+        <Link href={storyPath(story)} className="block">
           <h3 className="font-display text-xl font-medium leading-[1.2] tracking-[-0.015em] text-ink transition-colors group-hover:text-accent sm:text-2xl">
             {story.title}
           </h3>
@@ -88,7 +89,7 @@ function LeadStory({ story }: { story: StoryItem }) {
         {story.status !== 'upcoming' && (
           <div className="pt-0.5">
             <Link
-              href={`/story/${story.id}?open=1`}
+              href={storyPath(story) + '?open=1'}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-accent transition-opacity hover:opacity-80"
             >
               {watchable ? (

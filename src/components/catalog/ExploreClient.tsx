@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -604,7 +605,7 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
                   }
                   setShuffling(true);
                   window.setTimeout(() => setShuffling(false), 320);
-                  router.push('/story/' + picked.id);
+                  router.push(storyPath(picked));
                 }}
                 className="group inline-flex min-h-8 items-center gap-1.5 text-xs font-medium text-accent transition-opacity duration-150 hover:opacity-80 disabled:opacity-40"
               >

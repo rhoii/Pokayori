@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -87,13 +88,13 @@ export function QuickDetailsModal({ story, onClose }: { story: StoryItem | null;
           {item.genres.slice(0, 6).map(genre => <li key={genre}>{genre}</li>)}
         </ul>}
         <div className="quick-details-actions">
-          <Link href={'/story/' + encodeURIComponent(item.id) + '?open=1'} onClick={onClose}
+          <Link href={storyPath(item) + '?open=1'} onClick={onClose}
             className={buttonClasses({ variant: 'primary', size: 'md' })}>
             {watchable ? <Play size={15} /> : <BookOpen size={15} />} {watchable ? 'Watch' : 'Read'}
           </Link>
           <button type="button" className={buttonClasses({ variant: 'secondary', size: 'md' })}
             aria-pressed={saved} onClick={toggle}><Bookmark size={15} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved' : 'Save'}</button>
-          <Link href={'/story/' + encodeURIComponent(item.id)} onClick={onClose}
+          <Link href={storyPath(item)} onClick={onClose}
             className="quick-details-story-link">View Story</Link>
         </div>
       </div>

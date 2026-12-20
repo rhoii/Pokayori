@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -84,7 +85,7 @@ export function ContinueCard({ entry, coverUrl, format, onComplete, onRemoveCont
         }
       }}>
       <Link role="menuitem" href={shelfResumeUrl(entry)} onClick={() => setOpen(false)}><Play size={15} /> Resume</Link>
-      <Link role="menuitem" href={'/story/' + encodeURIComponent(entry.storyId)} onClick={() => setOpen(false)}><Eye size={15} /> View story</Link>
+      <Link role="menuitem" href={storyPath({ id: entry.storyId, title: entry.title })} onClick={() => setOpen(false)}><Eye size={15} /> View story</Link>
       <button type="button" role="menuitem" onClick={() => { close(); onComplete(); }}><Check size={15} /> Mark as completed</button>
       <button type="button" role="menuitem" onClick={() => { close(); onRemoveContinue(); }}><ListMinus size={15} /> Remove from Continue</button>
       <button type="button" role="menuitem" onClick={() => { close(); onRemoveShelf(); }}><Trash2 size={15} /> Remove from My Shelf</button>

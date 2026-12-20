@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useId } from 'react';
 import Link from 'next/link';
@@ -104,7 +105,7 @@ export function StoryRecommendations({
                 <div
                   className={`story-recs-cover relative aspect-[2/3] rounded-md bg-surface ${dragging ? 'is-dragging' : ''}`}
                 >
-                  <Link href={`/story/${item.id}`} className="block h-full w-full overflow-hidden rounded-md">
+                  <Link href={storyPath(item)} className="block h-full w-full overflow-hidden rounded-md">
                     <SafeCoverImage
                       src={item.coverImage}
                       alt={item.title}
@@ -122,7 +123,7 @@ export function StoryRecommendations({
                   }} />
                 </div>
 
-                <Link href={`/story/${item.id}`} className="story-recs-caption block space-y-1">
+                <Link href={storyPath(item)} className="story-recs-caption block space-y-1">
                   <h3 className="line-clamp-2 font-display text-base font-medium leading-[1.3] tracking-[-0.01em] text-ink transition-colors duration-150 group-hover:text-accent">
                     {item.title}
                   </h3>

@@ -1,6 +1,8 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { storyPath, storyRouteId } from '@/lib/catalog/storyUrl';
+import { playbackTitle } from '@/lib/media/playbackTitle';
 import { getStoryById, getStoryDetail, registerDynamicStories } from '@/lib/catalog/catalog';
 import { extractAniListNumericId, fetchAniListMediaWithRelations } from '@/lib/api/anilist';
 import { extractTmdbId, fetchTmdbMovieCollectionRelations, fetchTmdbStoryById } from '@/lib/api/tmdb';
@@ -18,11 +20,13 @@ import { movieTvFeedConfig } from '@/lib/media/authorizedMovieTv';
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
-  params,
+  params, searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
-  const { id } = await params;
+  const { id: segment } = await params;
+  const id = storyRouteId(segment);
   let detail = getStoryDetail(id);
   if (!detail) {
     const aniId = extractAniListNumericId(id);
@@ -46,11 +50,17 @@ export async function generateMetadata({
   }
   const desc = detail.story.synopsis.slice(0, 155);
   const ogImage = detail.story.bannerImage || detail.story.coverImage;
+  const query = await searchParams;
+  const reading = query.open === '1' && (detail.story.mediaType === 'manga' || detail.story.mediaType === 'manhwa');
+  const watching = query.open === '1' && (detail.story.mediaType === 'movie' || detail.story.mediaType === 'tv' || detail.story.mediaType === 'anime');
+  const chapter = reading && typeof query.chapter === 'string' && /^\d+$/.test(query.chapter) ? query.chapter : undefined;
   return {
-    title: `${detail.story.title} (${detail.story.mediaType})`,
+    title: reading || watching
+      ? { absolute: playbackTitle(detail.story.title, chapter ? 'chapter' : undefined, chapter) }
+      : `${detail.story.title} (${detail.story.mediaType})`,
     description: desc,
     alternates: {
-      canonical: `/story/${detail.story.id}`,
+      canonical: storyPath(detail.story),
     },
     openGraph: {
       title: `${detail.story.title} · Pokayori`,
@@ -66,12 +76,13 @@ export default async function StoryHubPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ open?: string; chapter?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { id } = await params;
+  const { id: segment } = await params;
+  const id = storyRouteId(segment);
   const query = await searchParams;
   const mediaOpen = query.open === '1';
-  const initialChapter = query.chapter && /^\d+$/.test(query.chapter) && Number(query.chapter) > 0 ? query.chapter : undefined;
+  const initialChapter = typeof query.chapter === 'string' && /^\d+$/.test(query.chapter) && Number(query.chapter) > 0 ? query.chapter : undefined;
   let detail = getStoryDetail(id);
   const aniId = extractAniListNumericId(id) ?? (detail?.story.mediaType === "anime" ? anilistId(detail.story) : null);
   const tmdb = extractTmdbId(id);
@@ -112,6 +123,16 @@ export default async function StoryHubPage({
 
   if (!detail) {
     notFound();
+  }
+
+  const canonicalPath = storyPath(detail.story);
+  if (canonicalPath !== '/story/' + encodeURIComponent(segment)) {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (Array.isArray(value)) value.forEach(item => search.append(key, item));
+      else if (value !== undefined) search.set(key, value);
+    }
+    permanentRedirect(canonicalPath + (search.size ? '?' + search.toString() : ''));
   }
 
   const byId = new Map(enriched.map((s) => [s.id, s]));

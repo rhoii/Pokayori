@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -118,7 +119,7 @@ export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl
       {synopsis && <p className="line-clamp-3 max-w-2xl text-sm leading-relaxed text-muted">{synopsis}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Link href={shelfResumeUrl(entry)} className={buttonClasses({ variant: 'primary', size: 'md' })}>{action}</Link>
-        <Link href={'/story/' + encodeURIComponent(entry.storyId)} className={buttonClasses({ variant: 'secondary', size: 'md' })}>View story</Link>
+        <Link href={storyPath({ id: entry.storyId, title: entry.title })} className={buttonClasses({ variant: 'secondary', size: 'md' })}>View story</Link>
         <button type="button" onClick={onToggleFavorite} aria-pressed={isFavorite}
           aria-label={isFavorite ? 'Remove ' + entry.title + ' from favorites' : 'Add ' + entry.title + ' to favorites'}
           className="shelf-header-action pk-touch-target">

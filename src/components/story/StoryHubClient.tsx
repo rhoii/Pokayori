@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useEffect, useState } from 'react';
 
@@ -201,7 +202,7 @@ export function StoryHubClient({
       ? null
       : STATUS_DISPLAY[story.status] ?? story.status,
   ].filter(Boolean).join(' \u00b7 ');
-  const detailsUrl = '/story/' + story.id;
+  const detailsUrl = storyPath(story);
   const ActionIcon = isWatchable ? Play : BookOpen;
   const primaryActionLabel =
     entry && entry.progress > 0 && entry.status !== 'completed'
@@ -773,7 +774,7 @@ export function StoryHubClient({
                 return (
                   <Link
                     key={rel.id}
-                    href={`/story/${rel.id}`}
+                    href={storyPath(rel)}
                     className="group w-[40%] max-w-[10.5rem] shrink-0 snap-start sm:w-[25%] md:w-[19%] lg:w-[15.5%]"
                   >
                     <div

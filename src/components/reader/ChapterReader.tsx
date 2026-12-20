@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { playbackTitle } from '@/lib/media/playbackTitle';
+import { usePlaybackTitle } from '@/lib/media/usePlaybackTitle';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -1225,6 +1227,8 @@ export function ChapterReader({
   readingAdaptations?: ReadingAdaptation[];
 }) {
   const [chapter, setChapter] = useState<Chapter>();
+  usePlaybackTitle(playbackTitle(title || 'Reader', chapter?.chapterNumber ?? initialChapter ? 'chapter' : undefined,
+    chapter?.chapterNumber ?? initialChapter));
   const [prefs, setPrefs] = useState<ReaderPrefs>(DEFAULT_READER_PREFS);
   useEffect(() => {
     setPrefs(loadReaderPrefs());

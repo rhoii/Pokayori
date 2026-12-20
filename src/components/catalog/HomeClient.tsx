@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -519,7 +520,7 @@ export function HomeClient({
               return (
                 <Link
                   key={entry.storyId}
-                  href={`/story/${entry.storyId}?open=1`}
+                  href={storyPath({ id: entry.storyId, title: entry.title }) + '?open=1'}
                   className={`group flex shrink-0 flex-col overflow-hidden rounded-lg bg-surface/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy ${
                     watchable ? 'w-64 sm:w-72' : 'w-44 sm:w-48'
                   }`}
@@ -864,8 +865,8 @@ export function HomeClient({
                     const timeLine = formatReleaseDateLabel(story.releaseDate);
                     const directHref =
                       story.latestChapter || story.totalUnits
-                        ? `/story/${story.id}?open=1`
-                        : `/story/${story.id}`;
+                        ? storyPath(story) + '?open=1'
+                        : storyPath(story);
 
                     return (
                       <Link
@@ -931,7 +932,7 @@ export function HomeClient({
               >
                 <div className="flex shrink-0 items-end">
                   <Link
-                    href={`/story/${b.fromStory.id}`}
+                    href={storyPath(b.fromStory)}
                     className="relative z-0 h-28 w-[76px] overflow-hidden rounded-md bg-surface shadow-[var(--shadow-sm)] transition-transform duration-200 hover:-translate-y-1"
                   >
                     <SafeCoverImage
@@ -942,7 +943,7 @@ export function HomeClient({
                     />
                   </Link>
                   <Link
-                    href={`/story/${b.toStory.id}`}
+                    href={storyPath(b.toStory)}
                     className="relative z-10 -ml-4 h-32 w-[86px] overflow-hidden rounded-md bg-surface shadow-[0_10px_24px_rgba(0,0,0,0.45)] transition-transform duration-200 hover:-translate-y-1"
                   >
                     <SafeCoverImage
@@ -956,14 +957,14 @@ export function HomeClient({
 
                 <div className="w-48 space-y-1 sm:w-52">
                   <Link
-                    href={`/story/${b.fromStory.id}`}
+                    href={storyPath(b.fromStory)}
                     className="line-clamp-2 font-display text-base font-semibold leading-snug text-ink transition-colors hover:text-accent"
                   >
                     {b.fromStory.title}
                   </Link>
                   <p className="text-xs text-muted">{b.fromCheckpoint}</p>
                   <Link
-                    href={`/story/${b.toStory.id}?open=1`}
+                    href={storyPath(b.toStory) + '?open=1'}
                     className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-accent transition-colors hover:text-accent-hover hover:underline"
                   >
                     <span>{b.toCheckpoint}</span>
@@ -1029,7 +1030,7 @@ export function HomeClient({
           <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12 lg:gap-8">
             <div className="relative flex flex-col gap-5 sm:flex-row lg:col-span-5">
               <Link
-                href={`/story/${spotlight.id}`}
+                href={storyPath(spotlight)}
                 className="aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-lg bg-surface shadow-[var(--shadow-md)] transition-transform duration-300 hover:-translate-y-1 sm:w-44"
               >
                 <SafeCoverImage
@@ -1063,7 +1064,7 @@ export function HomeClient({
                     </button>
                   </div>
 
-                  <Link href={`/story/${spotlight.id}`}>
+                  <Link href={storyPath(spotlight)}>
                     <h3 className="font-display text-xl font-semibold leading-snug text-ink transition-colors hover:text-accent">
                       {spotlight.title}
                     </h3>
@@ -1078,13 +1079,13 @@ export function HomeClient({
 
                 <div className="flex items-center gap-3 pt-1">
                   <Link
-                    href={`/story/${spotlight.id}?open=1`}
+                    href={storyPath(spotlight) + '?open=1'}
                     className={buttonClasses({ variant: 'primary', size: 'sm' })}
                   >
                     {isWatchable(spotlight.mediaType) ? 'Watch' : 'Read'}
                   </Link>
                   <Link
-                    href={`/story/${spotlight.id}`}
+                    href={storyPath(spotlight)}
                     className="text-xs font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline"
                   >
                     View story

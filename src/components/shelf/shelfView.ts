@@ -1,3 +1,4 @@
+import { storyPath } from '@/lib/catalog/storyUrl';
 import { getEpisodeStates } from '@/lib/media/watched';
 import { formatPlaybackTime } from '@/lib/media/playerPrefs';
 import type { ShelfEntry } from '@/types/story';
@@ -89,7 +90,7 @@ export function shelfProgress(entry: ShelfEntry, readStorage = false): { label: 
 
 export function shelfResumeUrl(entry: ShelfEntry) {
   // The player and reader restore their own saved source, language and position.
-  return '/story/' + encodeURIComponent(entry.storyId) + '?open=1';
+  return storyPath({ id: entry.storyId, title: entry.title }) + '?open=1';
 }
 
 export function hasResumeProgress(entry: ShelfEntry, readStorage = true) {

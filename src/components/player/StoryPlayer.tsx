@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { playbackTitle } from '@/lib/media/playbackTitle';
+import { usePlaybackTitle } from '@/lib/media/usePlaybackTitle';
 import { ExternalLink, Lamp, Monitor, RotateCw, Settings2, SkipBack, SkipForward } from 'lucide-react';
 import { isBingePlayerMessage } from '@/lib/media/bingeSeek';
 import { STELLAR_ORIGIN, stellarMessage, stellarUrl, type StellarIdentity } from '@/lib/media/stellar';
@@ -148,6 +150,8 @@ export function StoryPlayer({
   const [episode, setEpisode] = useState(() => episodic
     ? Math.min(saved(key + ':episode') || 1, solo ? 12 : anime ? story.totalUnits || Infinity : Infinity)
     : 1);
+  usePlaybackTitle(playbackTitle(story.title, type === 'tv' ? 'tv' : anime && episodic ? 'anime' : undefined,
+    episodic ? episode : undefined, season));
   const [server, setServer] = useState(anime ? 'Episodes' : isAnimeLike ? 'Yorozuya' : 'BingeAPI');
   const nativeSource = NATIVE_SOURCES[server];
   const position = `${key}:${season}:${episode}`;

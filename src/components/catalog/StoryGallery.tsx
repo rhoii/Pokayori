@@ -1,4 +1,5 @@
 'use client';
+import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -265,7 +266,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Link
-                      href={`/story/${story.id}?open=1`}
+                      href={storyPath(story) + '?open=1'}
                       tabIndex={isExpanded ? 0 : -1}
                       className={buttonClasses({ variant: 'primary', size: 'md', className: 'featured-story-action' })}
                     >
@@ -343,7 +344,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                   )}
                 </div>
 
-                <Link href={`/story/${story.id}`}>
+                <Link href={storyPath(story)}>
                   <h2 className="line-clamp-2 font-display text-2xl font-semibold leading-tight featured-story-title">
                     {story.title}
                   </h2>
@@ -357,7 +358,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
 
                 <div className="featured-story-actions flex items-center gap-2.5 pt-1">
                   <Link
-                    href={`/story/${story.id}?open=1`}
+                    href={storyPath(story) + '?open=1'}
                     className={buttonClasses({ variant: 'primary', size: 'sm', className: 'featured-story-action min-h-[40px] px-4' })}
                   >
                     {watchable ? (
