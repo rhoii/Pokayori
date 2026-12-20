@@ -59,6 +59,8 @@ Open [localhost:3000](http://localhost:3000). Some external metadata and playbac
 
 Providers resolve content separately from the player and reader. Existing Watch choices include Yorozuya and Shinpachi. Movie and TV options vary by configuration and availability. The optional authorized HLS adapter appears when `AUTHORIZED_ANIME_HLS_FEED_URL` is configured. See [Authorized HLS configuration](AUTHORIZED_ANIME_HLS.md) for its request contract and limitations.
 
+For licensed movie and TV streams, see [Authorized movie and TV playback](AUTHORIZED_MOVIE_TV.md).
+
 Reading adapters are registered in `src/lib/manga/registry.ts`. Komga requires a configured server and credentials. Other adapters depend on external services and may change or fail. Use only sources you have permission to access and deliver to your audience. Metadata relationships do not establish streaming or reading rights.
 
 The app has an HLS proxy at `/api/hls`. For deployments using it, set `STREAM_PROXY_ALLOWED_HOSTS` to approved CDN hostnames and review deployment logging and network egress controls. See `.env.example` for configuration options. The proxy does not provide content rights or resolve missing streams.

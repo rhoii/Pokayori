@@ -1,4 +1,5 @@
 import { getEpisodeStates } from '@/lib/media/watched';
+import { formatPlaybackTime } from '@/lib/media/playerPrefs';
 import type { ShelfEntry } from '@/types/story';
 import type { DisplayMediaCategory } from '@/lib/catalog/classification';
 
@@ -18,36 +19,64 @@ export function matchesShelfCategory(entry: ShelfEntry, category: ShelfCategory,
   return unfinished;
 }
 
+function activeEpisode(entry: ShelfEntry) {
+  const states = getEpisodeStates(entry.storyId);
+  let current = '';
+  try {
+    const key = 'pokayori:play:' + entry.storyId;
+    current = (localStorage.getItem(key + ':season') || '1') + ':' + (localStorage.getItem(key + ':episode') || '1');
+  } catch {}
+  const key = states[current]?.status === 'in_progress' ? current :
+    Object.keys(states).filter(id => states[id].status === 'in_progress')
+      .sort((a, b) => (states[b].updatedAt ?? 0) - (states[a].updatedAt ?? 0))[0];
+  if (!key) return null;
+  const state = states[key];
+  let seconds = state.seconds;
+  if (seconds === undefined) {
+    try {
+      const raw = localStorage.getItem('pokayori:play:' + entry.storyId + ':' + key);
+      if (raw !== null && Number.isFinite(Number(raw)) && Number(raw) >= 0) seconds = Number(raw);
+    } catch {}
+  }
+  const fraction = state.progress ?? (seconds !== undefined && state.duration ? seconds / state.duration : undefined);
+  return { key, seconds, duration: state.duration, fraction };
+}
+
+export function shelfPlaybackDetail(entry: ShelfEntry) {
+  if (!isWatchableMedia(entry.mediaType) || entry.mediaType === 'movie' || typeof window === 'undefined') return null;
+  const active = activeEpisode(entry);
+  if (active?.seconds === undefined) return null;
+  return formatPlaybackTime(active.seconds) + (active.duration ? ' / ' + formatPlaybackTime(active.duration) : '');
+}
+
 export function shelfProgress(entry: ShelfEntry, readStorage = false): { label: string; percent: number | null } {
   if (entry.status === 'completed') return { label: 'Completed', percent: 100 };
   if (readStorage && isWatchableMedia(entry.mediaType) && entry.mediaType !== 'movie') {
-    const states = getEpisodeStates(entry.storyId);
-    let current = '';
-    try {
-      const key = 'pokayori:play:' + entry.storyId;
-      current = (localStorage.getItem(key + ':season') || '1') + ':' + (localStorage.getItem(key + ':episode') || '1');
-    } catch {}
-    const active = states[current]?.status === 'in_progress' ? current :
-      Object.keys(states).find(key => states[key].status === 'in_progress');
+    const active = activeEpisode(entry);
     if (active) {
-      const [season, episode] = active.split(':');
-      const fraction = states[active].progress;
-      return { label: (entry.mediaType === 'tv' ? 'Season ' + season + ' · ' : '') + 'Episode ' + episode,
-        percent: fraction === undefined ? null : Math.round(fraction * 100) };
+      const [season, episode] = active.key.split(':');
+      return { label: (entry.mediaType === 'tv' ? 'Season ' + season + ' \u00b7 ' : '') + 'Episode ' + episode,
+        percent: active.fraction === undefined ? null : Math.min(99, Math.max(0, Math.round(active.fraction * 100))) };
     }
   }
   if (readStorage && !isWatchableMedia(entry.mediaType)) {
     try {
       const key = 'pokayori:chapter:' + entry.storyId;
       const chapter = localStorage.getItem(key + ':resume-number');
-      if (chapter) return { label: 'Chapter ' + chapter, percent: null };
+      if (chapter) return { label: 'Chapter ' + chapter, percent: entry.totalUnits && entry.progress > 0
+        ? Math.min(100, Math.round(entry.progress / entry.totalUnits * 100)) : null };
       if (localStorage.getItem(key)) return { label: 'Chapter in progress', percent: null };
     } catch {}
   }
   if (readStorage && entry.mediaType === 'movie') {
     try {
-      const seconds = Number(localStorage.getItem('pokayori:play:' + entry.storyId + ':1:1'));
-      if (seconds > 0) return { label: Math.floor(seconds / 60) + ' min ' + Math.floor(seconds % 60) + ' sec', percent: null };
+      const state = getEpisodeStates(entry.storyId)['1:1'];
+      const seconds = state?.seconds ?? Number(localStorage.getItem('pokayori:play:' + entry.storyId + ':1:1'));
+      if (seconds > 0) {
+        const percent = state?.progress ?? (state?.duration ? seconds / state.duration : undefined);
+        return { label: formatPlaybackTime(seconds) + (state?.duration ? ' / ' + formatPlaybackTime(state.duration) : ''),
+          percent: percent === undefined ? null : Math.min(99, Math.round(percent * 100)) };
+      }
     } catch {}
   }
   if (entry.progress > 0) {
@@ -69,7 +98,11 @@ export function hasResumeProgress(entry: ShelfEntry, readStorage = true) {
   if (!readStorage || typeof window === 'undefined') return false;
   try {
     if (!isWatchableMedia(entry.mediaType)) return Boolean(localStorage.getItem('pokayori:chapter:' + entry.storyId));
-    if (entry.mediaType === 'movie') return Number(localStorage.getItem('pokayori:play:' + entry.storyId + ':1:1')) > 0;
+    if (entry.mediaType === 'movie') {
+      const state = getEpisodeStates(entry.storyId)['1:1'];
+      return (state?.status !== 'watched') && ((state?.seconds ?? 0) > 0 ||
+        (state?.progress ?? 0) > 0 || Number(localStorage.getItem('pokayori:play:' + entry.storyId + ':1:1')) > 0);
+    }
     return Object.entries(getEpisodeStates(entry.storyId)).some(([key, state]) =>
       state.status === 'in_progress' && ((state.progress ?? 0) > 0 ||
         Number(localStorage.getItem('pokayori:play:' + entry.storyId + ':' + key)) > 0));

@@ -436,7 +436,7 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
                   setTab('all');
                   setMedia(t.id);
                 }}
-                className={`relative shrink-0 pr-[18px] font-display text-[15px] font-medium tracking-[-0.01em] transition-colors duration-200 sm:text-base ${
+                className={`relative shrink-0 pr-[18px] font-sans text-[15px] font-medium tracking-[-0.01em] transition-colors duration-200 sm:text-base ${
                   isActive ? 'text-ink' : 'text-muted hover:text-ink'
                 }`}
               >

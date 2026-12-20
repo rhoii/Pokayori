@@ -22,6 +22,7 @@ interface TvSeasonPayload {
     runtime: number | null;
     still: string | null;
     airDate: string | null;
+    overview: string | null;
   }[];
 }
 
@@ -83,6 +84,7 @@ export async function GET(req: Request) {
       runtime: typeof ep.runtime === 'number' && ep.runtime > 0 ? ep.runtime : null,
       still: ep.still_path ? `https://image.tmdb.org/t/p/w500${ep.still_path}` : null,
       airDate: ep.air_date || null,
+      overview: ep.overview?.trim() || null,
     }));
 
     const payload: TvSeasonPayload = { seasons, episodes };

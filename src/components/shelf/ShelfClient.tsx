@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Download, Heart, MoreHorizontal, Search, Shuffle, Upload, X } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import { ContinueCard } from './ContinueCard';
+import { ContinueShelf } from './ContinueShelf';
 import { useToast } from '@/components/ui/Toast';
 import { getFavoriteIds, replaceFavoriteIds, toggleFavoriteStory } from '@/lib/store/personalization';
 import { useShelf } from '@/lib/store/shelfStore';
@@ -46,7 +46,7 @@ export function ShelfClient({
 }) {
   const { showToast } = useToast();
   const { entries, customLists, mounted, syncTotals, updateStatus, setProgress,
-    setRating, removeEntry, importShelfJson } = useShelf();
+    setRating, removeEntry, removeFromContinue, importShelfJson } = useShelf();
   const [category, setCategory] = useState<ShelfCategory>('all');
   const [format, setFormat] = useState<DisplayMediaCategory | 'all'>('all');
   const [sort, setSort] = useState<ShelfSort>('recent');
@@ -111,7 +111,7 @@ export function ShelfClient({
           b.updatedAt.localeCompare(a.updatedAt) : b.updatedAt.localeCompare(a.updatedAt));
   })();
   const shelves = groupShelfFormats(visible, formats).filter(shelf => format === 'all' || shelf.id === format);
-  const continuing = (mounted ? entries.filter(entry => hasResumeProgress(entry)) : [])
+  const continuing = (mounted ? entries.filter(entry => !entry.continueDismissed && hasResumeProgress(entry)) : [])
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const tabEntries = mounted ? entries.filter(entry => archived || entry.status !== 'dropped') : [];
   const tabCounts = { all: tabEntries.length, in_progress: tabEntries.filter(entry => hasResumeProgress(entry)).length };
@@ -178,13 +178,8 @@ export function ShelfClient({
       <button type="button" aria-label="Dismiss tonight's pick" onClick={() => setPick(null)} className="pk-touch-target ml-auto p-2 text-muted"><X size={16} /></button>
     </section>}
 
-    {mounted && continuing.length > 0 && <section aria-label="Continue watching and reading" className="shelf-continue">
-      <h2 className="font-display text-xl font-semibold text-ink">Continue</h2>
-      <div className="shelf-continue-list">
-        {continuing.map(entry => <ContinueCard key={entry.storyId} entry={entry} coverUrl={cover(entry)}
-          format={formats[entry.storyId]} />)}
-      </div>
-    </section>}
+    {mounted && continuing.length > 0 && <ContinueShelf entries={continuing} cover={cover} formats={formats}
+      onComplete={id => updateStatus(id, 'completed')} onRemoveContinue={removeFromContinue} onRemoveShelf={removeEntry} />}
 
     <section aria-label="Personal bookshelf" className="shelf-browser">
       <div className="shelf-toolbar">

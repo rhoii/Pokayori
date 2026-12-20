@@ -640,7 +640,7 @@ export function OnlineChapters({
           localStorage.setItem(key + ':offset', String(resolvedOffset));
           if (item.chapter) localStorage.setItem(key + ':resume-number', item.chapter);
           else localStorage.removeItem(key + ':resume-number');
-          notifyProgressChanged();
+          notifyProgressChanged(storyId);
         } catch {}
       } catch (err) {
         if ((err instanceof Error && err.name === 'AbortError') || reqId !== chapterReqIdRef.current) {

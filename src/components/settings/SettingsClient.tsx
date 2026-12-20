@@ -336,7 +336,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                     />
                   )}
                   <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-accent' : 'text-muted'}`} />
-                  <span className={active ? 'font-display text-[13px]' : ''}>{label}</span>
+                  <span className={active ? 'font-medium text-[13px]' : ''}>{label}</span>
                 </button>
               );
             })}
@@ -404,7 +404,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                       </div>
 
                       <div>
-                        <span className="block truncate font-display text-sm font-semibold text-ink">
+                        <span className="block truncate font-sans text-sm font-medium text-ink">
                           {item.label}
                         </span>
                         <p className="mt-0.5 text-[11px] text-muted">{item.description}</p>
@@ -530,6 +530,13 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                   hint="Expand player full-width with episodes below."
                   checked={prefs.theaterMode}
                   onChange={(theaterMode) => updatePrefs({ theaterMode })}
+                />
+                <SwitchRow
+                  id="pref-framextv"
+                  label="FrameXTV external player"
+                  hint="Offer FrameXTV for movies and TV. Ad-free playback is not documented."
+                  checked={prefs.externalFrameXtv}
+                  onChange={(externalFrameXtv) => updatePrefs({ externalFrameXtv })}
                 />
               </div>
 
@@ -671,7 +678,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                           <span className={`block h-3 rounded-sm ${opt.w} ${selected ? 'bg-accent opacity-75' : 'bg-muted opacity-30'}`} />
                         </div>
                         <div className="text-center">
-                          <p className="font-display text-xs font-semibold text-ink">{opt.label}</p>
+                          <p className="font-sans text-xs font-medium text-ink">{opt.label}</p>
                           <p className="text-xs text-muted">{opt.note}</p>
                         </div>
                       </button>
@@ -761,7 +768,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2.5">
                       <span className="text-sm font-medium text-ink">Viewing &amp; reading trail</span>
-                      <span className="font-display text-sm italic tabular-nums text-accent">
+                      <span className="font-sans text-sm font-medium tabular-nums text-accent">
                         {historyCount} {historyCount === 1 ? 'title' : 'titles'}
                       </span>
                     </div>
@@ -787,7 +794,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2.5">
                       <span className="text-sm font-medium text-ink">Starred favorites</span>
-                      <span className="font-display text-sm italic tabular-nums text-accent">
+                      <span className="font-sans text-sm font-medium tabular-nums text-accent">
                         {favoritesCount} {favoritesCount === 1 ? 'title' : 'titles'}
                       </span>
                     </div>
@@ -802,7 +809,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2.5">
                       <span className="text-sm font-medium text-ink">Hidden recommendations</span>
-                      <span className="font-display text-sm italic tabular-nums text-accent">
+                      <span className="font-sans text-sm font-medium tabular-nums text-accent">
                         {dismissedCount} {dismissedCount === 1 ? 'title' : 'titles'}
                       </span>
                     </div>
@@ -875,7 +882,7 @@ export function SettingsClient({ onClose }: { onClose?: () => void } = {}) {
               <div className="space-y-3 border-l-2 border-accent pl-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <p className="font-display text-sm font-semibold text-ink">Portable archive</p>
+                    <p className="font-sans text-sm font-medium text-ink">Portable archive</p>
                     <p className="mt-0.5 text-xs text-muted">
                       {entries.length} shelf {entries.length === 1 ? 'title' : 'titles'}, favorites, and player preferences in one JSON file.
                     </p>

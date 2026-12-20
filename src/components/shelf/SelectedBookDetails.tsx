@@ -105,7 +105,7 @@ export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl
       <PhysicalBookLarge entry={entry} coverUrl={coverUrl} />
       <div className="shelf-preview-heading">
         <p className="text-xs text-muted">{format}{year ? ' · ' + year : ''}</p>
-        <h2 className="font-display text-xl font-semibold leading-tight text-ink">{entry.title}</h2>
+        <h2 className="font-display text-xl font-medium leading-tight text-ink">{entry.title}</h2>
         {choices.find(choice => choice.value === entry.status)?.label !== progress.label &&
           <p className="text-sm text-muted">{choices.find(choice => choice.value === entry.status)?.label}</p>}
       </div>

@@ -2,9 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Bookmark, BookOpen, Check, Play, Star } from 'lucide-react';
+import { BookOpen, Info, Play, Star } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
+import { QuickDetailsModal } from '@/components/catalog/QuickDetailsModal';
+import { ShelfBookmarkButton } from '@/components/ui/ShelfBookmarkButton';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { defaultArtworkSizes, resolveArtworkSrcSet, resolveArtworkUrl } from '@/lib/utils/artwork';
 import { useShelf } from '@/lib/store/shelfStore';
@@ -82,7 +83,6 @@ function GalleryArtwork({
 }
 
 export function StoryGallery({ stories }: { stories: StoryItem[] }) {
-  const router = useRouter();
   const { getEntry, upsertFromStory, removeEntry, mounted: shelfMounted } = useShelf();
 
   const items = stories
@@ -91,6 +91,27 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
 
   const [activeIndex, setActiveIndex] = useState(0);
   const hoverTimerRef = useRef<number | null>(null);
+  const [detailsStory, setDetailsStory] = useState<StoryItem | null>(null);
+  const detailsTrigger = useRef<HTMLElement | null>(null);
+  const previousIndex = useRef(0);
+  const restoringFocus = useRef(false);
+  const artworkButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const openDetails = (story: StoryItem, trigger: HTMLElement) => {
+    if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    previousIndex.current = activeIndex;
+    detailsTrigger.current = trigger;
+    setDetailsStory(story);
+  };
+  const closeDetails = () => {
+    setDetailsStory(null);
+    setActiveIndex(previousIndex.current);
+    const trigger = detailsTrigger.current;
+    window.requestAnimationFrame(() => {
+      restoringFocus.current = true;
+      trigger?.focus({ preventScroll: true });
+      restoringFocus.current = false;
+    });
+  };
 
   useEffect(() => {
     return () => {
@@ -101,6 +122,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   if (items.length === 0) return null;
 
   const scheduleExpand = (idx: number) => {
+    if (detailsStory) return;
     if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
     if (idx === activeIndex) return;
     hoverTimerRef.current = window.setTimeout(() => {
@@ -119,11 +141,15 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       cancelPendingExpand();
-      setActiveIndex((idx + 1) % items.length);
+      const next = (idx + 1) % items.length;
+      setActiveIndex(next);
+      artworkButtons.current[next]?.focus({ preventScroll: true });
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       cancelPendingExpand();
-      setActiveIndex((idx - 1 + items.length) % items.length);
+      const next = (idx - 1 + items.length) % items.length;
+      setActiveIndex(next);
+      artworkButtons.current[next]?.focus({ preventScroll: true });
     }
   };
 
@@ -164,32 +190,9 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
           return (
             <div
               key={story.id}
-              role="button"
-              tabIndex={0}
-              aria-expanded={isExpanded}
-              aria-label={story.title}
               onMouseEnter={() => scheduleExpand(idx)}
               onMouseLeave={cancelPendingExpand}
-              onFocus={() => setActiveIndex(idx)}
-              onKeyDown={(e) => {
-                handleKeyDown(e, idx);
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  if (isExpanded) {
-                    router.push(`/story/${story.id}`);
-                  } else {
-                    setActiveIndex(idx);
-                  }
-                }
-              }}
-              onClick={() => {
-                cancelPendingExpand();
-                if (isExpanded) {
-                  router.push(`/story/${story.id}`);
-                } else {
-                  setActiveIndex(idx);
-                }
-              }}
+              onFocus={() => { if (!restoringFocus.current) setActiveIndex(idx); }}
               style={{
                 transitionProperty: 'flex-grow, flex-basis',
                 transitionDuration: '580ms',
@@ -201,7 +204,16 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                   : 'min-w-[64px] md:flex-[1] lg:min-w-[76px] lg:flex-[1]'
               }`}
             >
-              <GalleryArtwork story={story} isExpanded={isExpanded} priority={idx === 0} />
+              <button ref={el => { artworkButtons.current[idx] = el; }} type="button" className="absolute inset-0 h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                aria-label={'Details for ' + story.title}
+                onPointerDown={e => { if (!isExpanded) e.preventDefault(); }}
+                onKeyDown={e => handleKeyDown(e, idx)}
+                onClick={e => {
+                  cancelPendingExpand();
+                  openDetails(story, e.currentTarget);
+                }}>
+                <GalleryArtwork story={story} isExpanded={isExpanded} priority={idx === 0} />
+              </button>
 
               {/* Strengthened localized bottom-left scrim; upper/right artwork stays bright */}
               <div
@@ -216,6 +228,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
 
               {/* Staged Expanded Story Information (pauses fade-in until width opens; fades out fast) */}
               <div
+                aria-hidden={!isExpanded}
                 className={`absolute inset-x-0 bottom-0 z-10 p-9 lg:p-11 ${
                   isExpanded
                     ? 'pointer-events-auto translate-y-0 opacity-100 transition-all duration-300 delay-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)]'
@@ -269,21 +282,10 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                       {primaryLabel}
                     </Link>
 
-                    <button
-                      type="button"
-                      tabIndex={isExpanded ? 0 : -1}
-                      onClick={(e) => toggleSave(e, story, saved)}
-                      aria-label={saved ? `Remove ${story.title} from My Shelf` : `Save ${story.title} to My Shelf`}
-                      aria-pressed={saved}
-                      className={`pk-touch-target inline-flex h-[38px] items-center gap-1.5 rounded-[10px] px-3.5 text-sm font-medium transition-colors ${
-                        saved
-                          ? 'bg-sage/25 text-[#f8f3ea]'
-                          : 'bg-black/50 text-[#f8f3ea] hover:bg-black/70'
-                      }`}
-                    >
-                      {saved ? <Check size={14} aria-hidden="true" /> : <Bookmark size={14} aria-hidden="true" />}
-                      <span>{saved ? 'Saved' : 'Save'}</span>
-                    </button>
+                    <ShelfBookmarkButton title={story.title} saved={saved} inline tabIndex={isExpanded ? 0 : -1}
+                      onClick={(e) => toggleSave(e, story, saved)} />
+                    <button type="button" tabIndex={isExpanded ? 0 : -1} className="gallery-details-button"
+                      onClick={e => openDetails(story, e.currentTarget)}><Info size={15} /> Details</button>
                   </div>
                 </div>
               </div>
@@ -310,7 +312,8 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
               key={story.id}
               className="relative h-[430px] w-[89vw] shrink-0 snap-start overflow-hidden rounded-xl bg-surface sm:w-[86vw]"
             >
-              <Link href={`/story/${story.id}`} className="block h-full w-full">
+              <button type="button" aria-label={'Details for ' + story.title} className="block h-full w-full"
+                onClick={e => openDetails(story, e.currentTarget)}>
                 <SafeCoverImage
                   src={story.coverImage || story.bannerImage}
                   alt={story.title}
@@ -318,7 +321,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                   priority={idx === 0}
                   className="h-full w-full object-cover object-[center_20%]"
                 />
-              </Link>
+              </button>
 
               <div
                 aria-hidden="true"
@@ -374,19 +377,10 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                     {primaryLabel}
                   </Link>
 
-                  <button
-                    type="button"
-                    onClick={(e) => toggleSave(e, story, saved)}
-                    aria-label={saved ? `Remove ${story.title} from My Shelf` : `Save ${story.title} to My Shelf`}
-                    aria-pressed={saved}
-                    className={`pk-touch-target inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors ${
-                      saved
-                        ? 'bg-sage/25 text-[#f8f3ea]'
-                        : 'bg-black/50 text-[#f8f3ea]'
-                    }`}
-                  >
-                    {saved ? <Check size={13} aria-hidden="true" /> : <Bookmark size={13} aria-hidden="true" />}
-                    <span>{saved ? 'Saved' : 'Save'}</span>
+                  <ShelfBookmarkButton title={story.title} saved={saved} inline
+                    onClick={(e) => toggleSave(e, story, saved)} />
+                  <button type="button" className="gallery-details-button" onClick={e => openDetails(story, e.currentTarget)}>
+                    <Info size={15} /> Details
                   </button>
                 </div>
               </div>
@@ -394,6 +388,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
           );
         })}
       </div>
+      <QuickDetailsModal story={detailsStory} onClose={closeDetails} />
     </section>
   );
 }

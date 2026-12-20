@@ -171,6 +171,7 @@ export interface ShelfEntry {
   rating: number | null; // 1-5 cozy rating
   note: string;
   customListIds: string[];
+  continueDismissed?: boolean;
   updatedAt: string;
 }
 

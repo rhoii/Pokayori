@@ -49,14 +49,23 @@ export function LocalScreeningVideo({
   file,
   onNext,
   onClear,
+  onPlaybackProgress,
+  onPlaybackComplete,
+  resumeSeconds,
 }: {
   file: File;
   onNext?: () => void;
   onClear: () => void;
+  onPlaybackProgress?: (time: number, duration?: number) => void;
+  onPlaybackComplete?: (time: number, duration?: number) => void;
+  resumeSeconds?: number;
 }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState(false);
   const storageKey = `pokayori:video:${file.name}:${file.size}`;
+  const lastReported = React.useRef(0);
+  const report = (video: HTMLVideoElement) => onPlaybackProgress?.(video.currentTime,
+    Number.isFinite(video.duration) ? video.duration : undefined);
 
   useEffect(() => {
     const src = URL.createObjectURL(file);
@@ -77,7 +86,7 @@ export function LocalScreeningVideo({
         autoPlay
         onLoadedMetadata={(e) => {
           try {
-            const savedTime = Number(localStorage.getItem(storageKey));
+            const savedTime = resumeSeconds ?? Number(localStorage.getItem(storageKey));
             if (savedTime > 0 && savedTime < e.currentTarget.duration) {
               e.currentTarget.currentTime = savedTime;
             }
@@ -86,14 +95,21 @@ export function LocalScreeningVideo({
           }
         }}
         onTimeUpdate={(e) => {
+          if (Math.abs(e.currentTarget.currentTime - lastReported.current) >= 5) {
+            lastReported.current = e.currentTarget.currentTime;
+            report(e.currentTarget);
+          }
           try {
             localStorage.setItem(storageKey, String(Math.floor(e.currentTarget.currentTime)));
           } catch {
             // Private session
           }
         }}
+        onPause={e => report(e.currentTarget)}
+        onSeeked={e => report(e.currentTarget)}
         onError={() => setError(true)}
-        onEnded={() => {
+        onEnded={(e) => {
+          onPlaybackComplete?.(e.currentTarget.currentTime, Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : undefined);
           try {
             localStorage.removeItem(storageKey);
           } catch {

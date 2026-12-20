@@ -158,7 +158,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     }}
                     className={`relative inline-flex items-center gap-2 whitespace-nowrap px-3.5 text-sm transition-colors duration-150 ${
                       isHighlighted
-                        ? 'font-semibold text-ink'
+                        ? 'font-medium text-ink'
                         : 'font-medium text-muted hover:text-ink'
                     }`}
                   >

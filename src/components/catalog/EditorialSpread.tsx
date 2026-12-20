@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { BookOpen, Bookmark, Check, Play, Star } from 'lucide-react';
+import { BookOpen, Play, Star } from 'lucide-react';
+import { ShelfBookmarkButton } from '@/components/ui/ShelfBookmarkButton';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { StoryCard } from '@/components/catalog/StoryCard';
 import { classifyDisplayCategory, type DisplayMediaCategory } from '@/lib/catalog/classification';
@@ -28,8 +29,8 @@ function LeadStory({ story }: { story: StoryItem }) {
 
   return (
     <article className="group flex flex-col">
-      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-lg bg-surface shadow-[0_14px_34px_-14px_rgba(0,0,0,0.48)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 transition-all duration-300 ease-out after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-[4px] after:bg-[linear-gradient(90deg,var(--scrim-soft),transparent)] group-hover:-translate-y-1 group-hover:shadow-cozy">
-        <Link href={`/story/${story.id}`} className="block h-full w-full">
+      <div className="relative aspect-[2/3] w-full rounded-lg bg-surface shadow-[0_14px_34px_-14px_rgba(0,0,0,0.48)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 transition-all duration-300 ease-out after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-[4px] after:bg-[linear-gradient(90deg,var(--scrim-soft),transparent)] group-hover:-translate-y-1 group-hover:shadow-cozy">
+        <Link href={`/story/${story.id}`} className="block h-full w-full overflow-hidden rounded-lg">
           <SafeCoverImage
             src={story.coverImage}
             alt={story.title}
@@ -39,33 +40,11 @@ function LeadStory({ story }: { story: StoryItem }) {
           />
         </Link>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            if (entry) {
-              removeEntry(story.id);
-            } else {
-              upsertFromStory(story, 'plan_to');
-            }
-          }}
-          aria-label={
-            entry ? `Remove ${story.title} from My Shelf` : `Save ${story.title} to My Shelf`
-          }
-          aria-pressed={Boolean(entry)}
-          title={entry ? 'Remove from My Shelf' : 'Save to My Shelf'}
-          className={`pk-touch-target absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full backdrop-blur-sm transition-all duration-150 active:scale-90 ${
-            entry
-              ? 'bg-sage text-accent-ink opacity-100'
-              : 'bg-[var(--scrim-soft)] text-[var(--overlay-ink)] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-accent-ink'
-          }`}
-        >
-          {entry ? (
-            <Check size={14} strokeWidth={2.4} aria-hidden="true" />
-          ) : (
-            <Bookmark size={14} aria-hidden="true" />
-          )}
-        </button>
+        <ShelfBookmarkButton title={story.title} saved={Boolean(entry)} onClick={(e) => {
+          e.preventDefault();
+          if (entry) removeEntry(story.id);
+          else upsertFromStory(story, 'plan_to');
+        }} />
       </div>
 
       <div className="mt-3.5 space-y-2">

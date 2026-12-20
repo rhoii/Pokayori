@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
 import { episodeKey, type EpisodeWatchMap } from '@/lib/media/watched';
+import { formatPlaybackTime } from '@/lib/media/playerPrefs';
 
 export interface EpisodeInfo {
   number: number;
@@ -14,6 +15,7 @@ export interface EpisodeInfo {
   fallbackImage?: string | null;
   airDate: string | null;
   runtime?: number | null;
+  overview?: string | null;
 }
 
 export function isUpcomingEpisode(airDate: string | null | undefined) {
@@ -25,7 +27,7 @@ export function episodeTitle(title: string | null | undefined, number: number) {
   return title?.trim().replace(prefix, '').trim() || null;
 }
 
-function EpisodeStill({ episode }: { episode: EpisodeInfo }) {
+export function EpisodeStill({ episode }: { episode: EpisodeInfo }) {
   const [failures, setFailures] = useState<string[]>([]);
   const image = [episode.image, episode.fallbackImage].find((src): src is string => Boolean(src && !failures.includes(src)));
   if (image) {
@@ -45,9 +47,10 @@ function EpisodeStill({ episode }: { episode: EpisodeInfo }) {
 }
 
 export function EpisodePicker({
-  episodes, episode, season, seasonControl, watchStates, onSelect, onToggleWatched, children, sidebar = false,
+  episodes, episode, season, seasonControl, watchStates, onSelect, onToggleWatched, children, sidebar = false, detailedProgress = false,
 }: {
   sidebar?: boolean;
+  detailedProgress?: boolean;
   episodes: EpisodeInfo[];
   episode: number;
   season: number;
@@ -112,6 +115,8 @@ export function EpisodePicker({
             const watch = watchStates[episodeKey(season, entry.number)];
             const progress = watch?.status === 'in_progress' && watch.progress !== undefined
               ? Math.round(watch.progress * 100) : null;
+            const duration = watch?.duration ?? (entry.runtime && entry.runtime > 0 ? entry.runtime * 60 : undefined);
+            const percent = progress === null ? null : Math.min(99, progress);
             const label = `Episode ${entry.number}`;
             const title = episodeTitle(entry.title, entry.number);
             return (
@@ -124,7 +129,7 @@ export function EpisodePicker({
                   <span className={`relative block aspect-video w-full overflow-hidden rounded-lg bg-surface ring-1 ring-inset ${active ? 'ring-accent' : 'ring-border group-hover:ring-muted'}`}>
                     <EpisodeStill key={JSON.stringify([entry.image, entry.fallbackImage])} episode={entry} />
                     {active && <span className={sidebar ? "absolute bottom-1 left-1 grid h-5 w-5 place-items-center rounded-full bg-bg text-accent" : "absolute left-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-bg text-accent"} aria-hidden="true"><Play size={14} fill="currentColor" /></span>}
-                    {progress !== null && (
+                    {!detailedProgress && progress !== null && (
                       <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-bg">
                         <span className="block h-full bg-accent" style={{ width: `${progress}%` }} />
                       </span>
@@ -135,10 +140,19 @@ export function EpisodePicker({
                     {title && <span className="line-clamp-2 text-sm font-medium leading-snug text-ink">{title}</span>}
                     <span id={`${statusId}-${entry.number}`} className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
                       {upcoming && <span>Upcoming</span>}
-                      {sidebar && !upcoming && typeof entry.runtime === 'number' && entry.runtime > 0 && <span>{entry.runtime}m</span>}
+                      {!detailedProgress && sidebar && !upcoming && typeof entry.runtime === 'number' && entry.runtime > 0 && <span>{entry.runtime}m</span>}
                       {watch?.status === 'watched' && <span className="inline-flex items-center gap-1 text-sage"><Check size={13} aria-hidden="true" /> Watched</span>}
-                      {watch?.status === 'in_progress' && <span>{progress === null ? 'In progress' : `${progress}% watched`}</span>}
+                      {detailedProgress && !upcoming && watch?.status !== 'watched' && (watch?.seconds || 0) > 0 ? (
+                        <span>{formatPlaybackTime(watch!.seconds!)}{duration ? ` / ${formatPlaybackTime(duration)}` : ''}{percent !== null ? ` · ${percent}% watched` : ''}</span>
+                      ) : detailedProgress ? (!upcoming && watch?.status === 'in_progress' && percent !== null ? <span>{percent}% watched</span>
+                        : !upcoming && watch?.status !== 'watched' && duration ? <span>{formatPlaybackTime(duration)}</span> : null)
+                        : watch?.status === 'in_progress' && <span>{progress === null ? 'In progress' : `${progress}% watched`}</span>}
                     </span>
+                    {detailedProgress && watch?.status === 'in_progress' && percent !== null && (
+                      <span aria-hidden="true" className="block h-1 overflow-hidden rounded-full bg-border">
+                        <span className="block h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
+                      </span>
+                    )}
                   </span>
                 </button>
               </li>

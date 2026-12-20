@@ -30,31 +30,31 @@ colors:
   paper-accent: "#b85d19"
 typography:
   display:
-    fontFamily: "Newsreader, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif"
+    fontFamily: "Crimson Pro, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif"
     fontSize: "2rem"
     fontWeight: 600
     lineHeight: 1.18
     letterSpacing: "-0.02em"
   headline:
-    fontFamily: "Newsreader, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif"
+    fontFamily: "Crimson Pro, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif"
     fontSize: "1.5rem"
     fontWeight: 600
     lineHeight: 1.25
     letterSpacing: "-0.015em"
   title:
-    fontFamily: "Newsreader, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif"
+    fontFamily: "Crimson Pro, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif"
     fontSize: "1.0625rem"
-    fontWeight: 600
+    fontWeight: 500
     lineHeight: 1.35
     letterSpacing: "-0.005em"
   body:
-    fontFamily: "'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif"
+    fontFamily: "'DM Sans', 'Segoe UI', system-ui, -apple-system, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.55
     letterSpacing: "0em"
   label:
-    fontFamily: "'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif"
+    fontFamily: "'DM Sans', 'Segoe UI', system-ui, -apple-system, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.35
@@ -125,7 +125,7 @@ Use semantic variables such as --bg, --surface, --elevated, --border, --text-pri
 
 ## Typography and spacing
 
-Use Newsreader for story titles and section headings. Use Plus Jakarta Sans for controls, metadata and body copy. Keep metadata readable and give controls room to wrap on small screens. Prefer the shared page container and consistent gutters.
+Use Crimson Pro 600 for the wordmark, page titles and section headings, and 500 for story titles. Use DM Sans 400 for descriptions and 500 for controls, navigation and metadata. Keep metadata readable and give controls room to wrap on small screens. Prefer the shared page container and consistent gutters.
 
 ## Story Details
 

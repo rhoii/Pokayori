@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useToast } from '@/components/ui/Toast';
 import type { CustomList, ShelfEntry, ShelfStatus, StoryItem } from '@/types/story';
 import { classifyDisplayCategory } from '@/lib/catalog/classification';
+import { PROGRESS_CHANGED } from '@/lib/media/progressEvents';
 
 export const SHELF_STORAGE_KEY = 'pokayori_shelf_v1';
 
@@ -86,6 +87,7 @@ export function validateShelfPayload(raw: unknown): ShelfState | null {
       customListIds: Array.isArray(e.customListIds)
         ? e.customListIds.filter((id): id is string => typeof id === 'string')
         : [],
+      continueDismissed: e.continueDismissed === true || undefined,
       updatedAt:
         typeof e.updatedAt === 'string' ? e.updatedAt : new Date().toISOString(),
     });
@@ -129,6 +131,7 @@ interface ShelfContextValue {
   setRating: (storyId: string, rating: number | null) => void;
   setNote: (storyId: string, note: string) => void;
   removeEntry: (storyId: string) => void;
+  removeFromContinue: (storyId: string) => void;
   createCustomList: (name: string) => void;
   deleteCustomList: (listId: string) => void;
   toggleItemInList: (storyId: string, listId: string) => void;
@@ -195,6 +198,33 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     (storyId: string) => stateRef.current.entries.find((e) => e.storyId === storyId),
     []
   );
+
+  const setContinueDismissed = useCallback((storyId: string, dismissed: boolean) => {
+    return persist(prev => {
+      if (!prev.entries.some(e => e.storyId === storyId && Boolean(e.continueDismissed) !== dismissed)) return prev;
+      return { ...prev, entries: prev.entries.map(e => e.storyId === storyId ? { ...e, continueDismissed: dismissed || undefined } : e) };
+    });
+  }, [persist]);
+
+  useEffect(() => {
+    const onPlayback = (event: Event) => {
+      const storyId = (event as CustomEvent<string | undefined>).detail;
+      if (storyId && stateRef.current.entries.some(e => e.storyId === storyId && e.continueDismissed)) {
+        setContinueDismissed(storyId, false);
+      }
+    };
+    window.addEventListener(PROGRESS_CHANGED, onPlayback);
+    return () => window.removeEventListener(PROGRESS_CHANGED, onPlayback);
+  }, [setContinueDismissed]);
+
+  const removeFromContinue = useCallback((storyId: string) => {
+    const entry = stateRef.current.entries.find(e => e.storyId === storyId);
+    if (!entry || entry.continueDismissed) return;
+    if (setContinueDismissed(storyId, true)) {
+      showToast({ message: `Removed from Continue: ${entry.title}`, actionLabel: 'Undo',
+        onAction: () => { setContinueDismissed(storyId, false); } });
+    }
+  }, [setContinueDismissed, showToast]);
 
   const restoreEntry = useCallback((entry: ShelfEntry, index: number) => {
     if (stateRef.current.entries.some(e => e.storyId === entry.storyId)) return;
@@ -472,6 +502,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         setRating,
         setNote,
         removeEntry,
+        removeFromContinue,
         createCustomList,
         deleteCustomList,
         toggleItemInList,

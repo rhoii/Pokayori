@@ -369,10 +369,10 @@ export function VideoControls({
       }
       if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') {
         e.preventDefault();
-        seekBy(e.key === 'ArrowLeft' ? -5 : -skipStep);
+        seekBy(-skipStep);
       } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
         e.preventDefault();
-        seekBy(e.key === 'ArrowRight' ? 5 : skipStep);
+        seekBy(skipStep);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         const v = videoRef.current;
@@ -780,7 +780,7 @@ export function VideoControls({
               </div>
 
               <div className="space-y-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">J / L and double-tap step</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Seek interval</p>
                 <div className="grid grid-cols-4 gap-1">
                   {[5, 10, 15, 30].map((sec) => (
                     <button
@@ -1053,24 +1053,24 @@ export function VideoControls({
 
           <button
             type="button"
-            aria-label="Rewind 5 seconds"
-            title="Rewind 5s (←)"
-            onClick={() => seekBy(-5)}
+            aria-label={`Rewind ${skipStep} seconds`}
+            title={`Rewind ${skipStep}s (←)`}
+            onClick={() => seekBy(-skipStep)}
             className="pk-seek-step flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
           >
             <RotateCcw className="h-4 w-4" />
-            <span className="text-[10px] font-semibold">5</span>
+            <span className="text-[10px] font-semibold">{skipStep}</span>
           </button>
 
           <button
             type="button"
-            aria-label="Forward 5 seconds"
-            title="Forward 5s (→)"
-            onClick={() => seekBy(5)}
+            aria-label={`Forward ${skipStep} seconds`}
+            title={`Forward ${skipStep}s (→)`}
+            onClick={() => seekBy(skipStep)}
             className="pk-seek-step flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
           >
             <RotateCw className="h-4 w-4" />
-            <span className="text-[10px] font-semibold">5</span>
+            <span className="text-[10px] font-semibold">{skipStep}</span>
           </button>
 
           <button type="button" aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute} className="rounded p-1.5 hover:bg-white/15">

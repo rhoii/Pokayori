@@ -9,6 +9,9 @@ export interface EpisodeWatchState {
   status: EpisodeWatchStatus;
   /** Playback completion fraction between 0 and 1, when known. */
   progress?: number;
+  seconds?: number;
+  duration?: number;
+  updatedAt?: number;
 }
 
 export type EpisodeWatchMap = Record<string, EpisodeWatchState>;
@@ -39,6 +42,9 @@ export function getEpisodeStates(storyId: string): EpisodeWatchMap {
               typeof state.progress === 'number' && Number.isFinite(state.progress)
                 ? Math.max(0, Math.min(1, state.progress))
                 : undefined,
+            ...(typeof state.seconds === 'number' && Number.isFinite(state.seconds) && state.seconds >= 0 ? { seconds: state.seconds } : {}),
+            ...(typeof state.duration === 'number' && Number.isFinite(state.duration) && state.duration > 0 ? { duration: state.duration } : {}),
+            ...(typeof state.updatedAt === 'number' && Number.isFinite(state.updatedAt) ? { updatedAt: state.updatedAt } : {}),
           };
         }
       }
@@ -50,11 +56,21 @@ export function getEpisodeStates(storyId: string): EpisodeWatchMap {
   }
 }
 
-function saveEpisodeStates(storyId: string, states: EpisodeWatchMap): void {
+// Movie/TV completion is driven by the player's ended event or an explicit user action.
+export function saveEpisodePlayback(storyId: string, season: number, episode: number, state: EpisodeWatchState): EpisodeWatchMap {
+  const next = getEpisodeStates(storyId);
+  const key = episodeKey(season, episode);
+  if (next[key]?.status === 'watched' && state.status === 'in_progress') return next;
+  next[key] = state;
+  saveEpisodeStates(storyId, next, state.status === 'in_progress' && (state.seconds ?? 0) > 0);
+  return next;
+}
+
+function saveEpisodeStates(storyId: string, states: EpisodeWatchMap, playback = false): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_PREFIX + storyId, JSON.stringify(states));
-    notifyProgressChanged();
+    notifyProgressChanged(playback ? storyId : undefined);
   } catch {
     // Ignore storage errors (private browsing / quota)
   }
@@ -101,7 +117,7 @@ export function markEpisodeInProgress(
     status: 'in_progress',
     ...(bestProgress !== undefined ? { progress: bestProgress } : {}),
   };
-  saveEpisodeStates(storyId, next);
+  saveEpisodeStates(storyId, next, true);
   return next;
 }
 

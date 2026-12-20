@@ -1,54 +1,218 @@
 import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {CURATED_STORIES} from '@/data/curatedCatalog';
 import {StoryPlayer} from './StoryPlayer';
 import {EpisodePicker} from './EpisodePicker';
 import {ChapterReader} from '../reader/ChapterReader';
 import {ThemeProvider} from '../layout/ThemeProvider';
 import {ThemeSwitcher} from '../layout/ThemeSwitcher';
+import {ShelfProvider} from '@/lib/store/shelfStore';
+import {ToastProvider} from '@/components/ui/Toast';
 import {anilistId,bingeApiUrl,providerId,embedUrl,vidNestUrl} from '@/lib/media/providers';
+import { savePlayerPrefs } from '@/lib/media/playerPrefs';
 
 vi.mock('next/navigation', async (importOriginal) => ({
   ...await importOriginal<typeof import('next/navigation')>(),
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-beforeEach(()=>{vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{}))); vi.stubGlobal("scrollTo",vi.fn());});
-afterEach(()=>{vi.unstubAllGlobals();localStorage.clear();document.documentElement.removeAttribute('data-theme');});
+beforeEach(()=>{savePlayerPrefs({ bingebangNativeEpisodes: false }); vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{}))); vi.stubGlobal("scrollTo",vi.fn());});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();document.documentElement.removeAttribute('data-theme');});
 
 function choose(label: string, option: string) {
   fireEvent.click(screen.getByLabelText(label));
   fireEvent.click(screen.getByRole('option', { name: option }));
 }
 
-it('seeks Sadaharu only after trusted timing messages', () => {
+it('offers Stellar and keeps FrameXTV opt-in for movies', () => {
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-movie-157336', mediaType: 'movie' as const,
+    title: 'Interstellar', malId: null, originalLanguage: 'en', genres: ['Sci-Fi'] };
+  render(<StoryPlayer story={story} />);
+  fireEvent.click(screen.getByLabelText('Source'));
+  expect(screen.getByRole('option', { name: 'Stellar' })).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: /FrameXTV/ })).toBeNull();
+  expect(screen.getByRole('option', { name: 'Sadaharu' })).toBeInTheDocument();
+});
+
+it('keeps FrameXTV optional, validates messages, and restores per-episode progress', () => {
+  savePlayerPrefs({ externalFrameXtv: true });
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
+    title: 'Breaking Bad', malId: null, originalLanguage: 'en', genres: ['Drama'] };
+  render(<ToastProvider><ShelfProvider><StoryPlayer story={story} /></ShelfProvider></ToastProvider>);
+  expect(screen.getByTitle(story.title)).toHaveAttribute('src', expect.stringContaining('bingeapi.st'));
+  choose('Source', 'FrameXTV (external player)');
+  const frame = screen.getByTitle(story.title) as HTMLIFrameElement;
+  expect(frame.src).toContain('/embed/1396/1/1');
+  const player = frame.contentWindow!;
+  const post = vi.spyOn(player, 'postMessage').mockImplementation(() => {});
+  const send = (data: unknown, origin = 'https://framextv.app', source: Window | null = player) =>
+    fireEvent(window, new MessageEvent('message', { origin, source, data }));
+  send({ event: 'frameXTV:ready', id: 1396, mediaType: 'tv' });
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+  expect(post).toHaveBeenCalledWith({ action: 'seekBy', seconds: -5 }, 'https://framextv.app');
+  const progress = { event: 'frameXTV:progress', id: 1396, mediaType: 'tv', season: 1, episode: 1, currentTime: 42, duration: 100 };
+  send(progress, 'https://evil.example');
+  send(progress, 'https://framextv.app', window);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBeNull();
+  send(progress);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('42');
+  expect(localStorage.getItem('pokayori_shelf_v1')).toContain(story.id);
+  send({ event: 'frameXTV:episodechange', season: 2, episode: 1 });
+  expect(screen.getByTitle(story.title)).toBe(frame);
+  send({ ...progress, season: 2, currentTime: 20 });
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:2:1')).toBe('20');
+  fireEvent.click(screen.getByRole('button', { name: 'Next episode' }));
+  expect(screen.getByTitle(story.title)).not.toBe(frame);
+  fireEvent.click(screen.getByRole('button', { name: 'Previous episode' }));
+  choose('Source', 'Sadaharu');
+  expect(screen.getByTitle(story.title).getAttribute('src')).toContain('bingeapi.st');
+  choose('Source', 'FrameXTV (external player)');
+  expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toContain('t=20');
+});
+
+it('changes FrameXTV seek intervals without capturing form input', () => {
+  savePlayerPrefs({ externalFrameXtv: true });
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-movie-157336', mediaType: 'movie' as const,
+    title: 'Interstellar', malId: null, originalLanguage: 'en', genres: ['Sci-Fi'] };
+  render(<StoryPlayer story={story} />);
+  choose('Source', 'FrameXTV (external player)');
+  const frame = screen.getByTitle(story.title) as HTMLIFrameElement;
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
+  fireEvent(window, new MessageEvent('message', { origin: 'https://framextv.app', source: frame.contentWindow,
+    data: { event: 'frameXTV:ready', id: 157336, mediaType: 'movie' } }));
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
+  choose('Seek interval', '15 seconds');
+  fireEvent.keyDown(screen.getByLabelText('Seek interval'), { key: 'ArrowRight' });
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+  expect(post).toHaveBeenCalledWith({ action: 'seekBy', seconds: 15 }, 'https://framextv.app');
+});
+
+it('restores a saved episode when the FrameXTV drawer changes episodes', () => {
+  savePlayerPrefs({ externalFrameXtv: true });
+  localStorage.setItem('pokayori:play:tmdb-tv-1396:2:1', '63');
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
+    title: 'Breaking Bad', malId: null, originalLanguage: 'en', genres: ['Drama'] };
+  render(<StoryPlayer story={story} />);
+  choose('Source', 'FrameXTV (external player)');
+  const frame = screen.getByTitle(story.title) as HTMLIFrameElement;
+  const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {});
+  const send = (data: unknown) => fireEvent(window, new MessageEvent('message', {
+    origin: 'https://framextv.app', source: frame.contentWindow, data,
+  }));
+  send({ event: 'frameXTV:episodechange', season: 2, episode: 1 });
+  send({ event: 'frameXTV:play', season: 2, episode: 1, currentTime: 0 });
+  expect(screen.getByTitle(story.title)).toBe(frame);
+  expect(post).toHaveBeenCalledWith({ action: 'seek', time: 63 }, 'https://framextv.app');
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:2:1')).toBe('63');
+});
+
+it('keeps Sadaharu controls inside its iframe and accepts trusted progress', () => {
   const story = { ...CURATED_STORIES[0], id: 'tmdb-movie-157336', mediaType: 'movie' as const,
     title: 'Interstellar', malId: null, genres: ['Sci-Fi', 'Drama'] };
   const { container } = render(<StoryPlayer story={story} />);
-  const frame = container.querySelector('iframe')!;
+  const player = container.querySelector('iframe')!.contentWindow!;
+  expect(screen.queryByRole('button', { name: /Rewind .* seconds/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Forward .* seconds/ })).toBeNull();
+  fireEvent(window, new MessageEvent('message', { origin: 'https://evil.example', source: player,
+    data: { source: 'bingeapi_player', event: 'time', info: 42 } }));
+  expect(localStorage.getItem('pokayori:play:tmdb-movie-157336:1:1')).toBeNull();
+  fireEvent(window, new MessageEvent('message', { origin: 'https://bingeapi.st', source: player,
+    data: { source: 'bingeapi_player', event: 'time', info: 42 } }));
+  expect(localStorage.getItem('pokayori:play:tmdb-movie-157336:1:1')).toBe('42');
+});
+
+it('keeps Sadaharu TV seeking inside the embed while retaining episode navigation', () => {
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
+    title: 'Breaking Bad', malId: null, genres: ['Drama'] };
+  render(<StoryPlayer story={story} />);
+  const frame = screen.getByTitle(story.title);
+  expect(frame).toHaveAttribute('src', expect.stringContaining('/embed/tv/1396/1/1'));
+  expect(screen.queryByRole('button', { name: /Rewind .* seconds/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Forward .* seconds/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Next episode/i }));
+  expect(screen.getByTitle(story.title)).toHaveAttribute('src', expect.stringContaining('/embed/tv/1396/1/2'));
+});
+
+it('saves trusted Sadaharu TV seek events and episode progress', () => {
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
+    title: 'Breaking Bad', malId: null, genres: ['Drama'] };
+  render(<StoryPlayer story={story} />);
+  const player = (screen.getByTitle(story.title) as HTMLIFrameElement).contentWindow!;
+  const send = (event: string, info: number, origin = 'https://bingeapi.st') =>
+    fireEvent(window, new MessageEvent('message', { origin, source: player,
+      data: { source: 'bingeapi_player', event, info } }));
+  send('duration', 100);
+  send('seek', 40, 'https://evil.example');
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBeNull();
+  send('seek', 40);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('40');
+  expect(localStorage.getItem('pokayori:watch-progress:tmdb-tv-1396')).toContain('0.4');
+});
+
+it('shows real BingeBang progress, isolates episodes, resumes and completes on ended', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ seasons: [{ number: 1, name: 'Season 1', episodeCount: 3 }],
+    episodes: [{ number: 1, name: 'Pilot', runtime: 59 }, { number: 2, name: 'Second' }] })));
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
+    title: 'Breaking Bad', malId: null, originalLanguage: 'en', genres: ['Drama'] };
+  render(<StoryPlayer story={story} />);
+  await screen.findByRole('button', { name: 'Episode 1, Pilot' });
+  let player = (screen.getByTitle(story.title) as HTMLIFrameElement).contentWindow!;
+  const send = (event: string, info: number | null) => fireEvent(window, new MessageEvent('message', {
+    origin: 'https://bingeapi.st', source: player, data: { source: 'bingeapi_player', event, info },
+  }));
+  expect(localStorage.getItem('pokayori:watch-progress:tmdb-tv-1396')).toBeNull();
+  send('duration', 3522);
+  send('seek', 182);
+  expect(JSON.parse(localStorage.getItem('pokayori:watch-progress:tmdb-tv-1396') || '{}')['1:1']).toMatchObject({ seconds: 182, duration: 3522 });
+  expect(screen.getByText('3:02 / 58:42 · 5% watched')).toBeInTheDocument();
+  send('time', 184);
+  expect(screen.getByText('3:04 / 58:42 · 5% watched')).toBeInTheDocument();
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('182');
+  send('seek', 183);
+  send('pause', null);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('183');
+  fireEvent.click(screen.getByRole('button', { name: 'Next episode' }));
+  player = (screen.getByTitle(story.title) as HTMLIFrameElement).contentWindow!;
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:2')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Previous episode' }));
+  player = (screen.getByTitle(story.title) as HTMLIFrameElement).contentWindow!;
+  const post = vi.spyOn(player, 'postMessage').mockImplementation(() => {});
+  send('play', null);
+  expect(post).toHaveBeenCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 183 }, 'https://bingeapi.st');
+  send('seek', 183);
+  send('ended', null);
+  expect(localStorage.getItem('pokayori:watch-progress:tmdb-tv-1396')).toContain('"status":"watched"');
+  expect(screen.getByText('Watched')).toBeInTheDocument();
+});
+
+it('switches to Stellar TV, syncs trusted progress, and advances episodes', () => {
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
+    title: 'Breaking Bad', malId: null, originalLanguage: 'en', genres: ['Drama'] };
+  render(<ToastProvider><ShelfProvider><StoryPlayer story={story} /></ShelfProvider></ToastProvider>);
+  expect(screen.getByTitle(story.title)).toHaveAttribute('src', expect.stringContaining('bingeapi.st'));
+  choose('Source', 'Stellar');
+  const frame = screen.getByTitle(story.title) as HTMLIFrameElement;
+  expect(frame.src).toContain('/tv/1396-1-1');
   const player = frame.contentWindow!;
   const post = vi.spyOn(player, 'postMessage').mockImplementation(() => {});
-  const send = (event: string, info: number, origin = 'https://bingeapi.st') =>
-    fireEvent(window, new MessageEvent('message', { origin, source: player, data: { source: 'bingeapi_player', event, info } }));
-  const forward = screen.getByRole('button', { name: 'Forward 5 seconds' });
-  expect(forward.closest('.binge-player-frame')).toContainElement(frame);
-  expect(forward).toBeDisabled();
-  send('duration', 100, 'https://evil.example');
-  send('time', 98);
-  expect(forward).toBeDisabled();
-  send('duration', 100);
-  expect(forward).toBeEnabled();
-  fireEvent.click(forward);
-  expect(post).toHaveBeenLastCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 100 }, 'https://bingeapi.st');
-  expect(screen.getByText('+5s')).toBeInTheDocument();
-  fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
-  expect(post).toHaveBeenLastCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 95 }, 'https://bingeapi.st');
-  expect(screen.getByText('−5s')).toBeInTheDocument();
-  post.mockClear();
-  fireEvent.keyDown(document.body, { key: 'ArrowRight', ctrlKey: true });
-  expect(post).not.toHaveBeenCalled();
-  post.mockRestore();
+  const send = (data: unknown, origin = 'https://stellar.rip') =>
+    fireEvent(window, new MessageEvent('message', { origin, source: player, data }));
+  send({ type: 'STELLAR_EMBED_READY' });
+  expect(post).toHaveBeenCalledWith({ type: 'STELLAR_EMBED_INIT' }, 'https://stellar.rip');
+  const progress = { type: 'PLAYER_EVENT', data: { event: 'timeupdate', currentTime: 42, duration: 100,
+    tmdbId: 1396, mediaType: 'tv', season: 1, episode: 1 } };
+  send(progress, 'https://evil.example');
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBeNull();
+  send(progress);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('42');
+  expect(localStorage.getItem('pokayori_shelf_v1')).toContain('tmdb-tv-1396');
+  send({ type: 'PLAYER_EVENT', data: { ...progress.data, event: 'ended', currentTime: 100 } });
+  expect(screen.getByTitle(story.title).getAttribute('src')).toContain('/tv/1396-1-2');
+  choose('Source', 'Sadaharu');
+  expect(screen.getByTitle(story.title).getAttribute('src')).toContain('/tv/1396/1/2');
 });
 
 it('switches Watch themes without replacing the playback frame', () => {

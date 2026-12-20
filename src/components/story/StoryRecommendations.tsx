@@ -2,7 +2,8 @@
 
 import React, { useId } from 'react';
 import Link from 'next/link';
-import { Bookmark, Check, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { ShelfBookmarkButton } from '@/components/ui/ShelfBookmarkButton';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
@@ -113,35 +114,16 @@ export function StoryRecommendations({
                     />
                   </Link>
 
-                  <button
-                    type="button"
-                    aria-label={saved ? `Remove ${item.title} from My Shelf` : `Save ${item.title} to My Shelf`}
-                    aria-pressed={saved}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      if (saved) {
-                        removeEntry(item.id);
-                      } else {
-                        upsertFromStory(item, 'plan_to');
-                      }
-                    }}
-                    className={`pk-touch-target absolute top-2 right-2 flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-150 ${
-                      saved
-                        ? 'border-accent bg-accent text-accent-ink opacity-100'
-                        : 'border-border bg-surface text-ink hover:border-accent hover:text-accent'
-                    }`}
-                  >
-                    {saved ? (
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                  </button>
+                  <ShelfBookmarkButton title={item.title} saved={saved} onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (saved) removeEntry(item.id);
+                    else upsertFromStory(item, 'plan_to');
+                  }} />
                 </div>
 
                 <Link href={`/story/${item.id}`} className="story-recs-caption block space-y-1">
-                  <h3 className="line-clamp-2 font-display text-[15px] font-medium leading-[1.3] tracking-[-0.01em] text-ink transition-colors duration-150 group-hover:text-accent">
+                  <h3 className="line-clamp-2 font-display text-base font-medium leading-[1.3] tracking-[-0.01em] text-ink transition-colors duration-150 group-hover:text-accent">
                     {item.title}
                   </h3>
                   <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">

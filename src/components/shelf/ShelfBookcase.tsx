@@ -8,20 +8,13 @@ import { displayBookDimensions, packShelfRows, type ShelfFormat } from './shelfV
 type ShelfGroup = { id: ShelfFormat; label: string; entries: ShelfEntry[] };
 
 export function compartmentWidth(entries: ShelfEntry[]) {
-  return Math.min(560, Math.max(270, 44 + entries.reduce((sum, entry) => sum + displayBookDimensions(entry.storyId).width + 18, 0)));
+  return Math.min(960, Math.max(240, 44 + entries.reduce((sum, entry) => sum + displayBookDimensions(entry.storyId).width + 18, 0)));
 }
 
-export function compartmentSpan(entries: ShelfEntry[], available: number, hasWideGroup = false) {
-  const desired = compartmentWidth(entries);
-  if (available < 540) return 12;
-  if (!hasWideGroup) return available >= 810 ? 4 : 6;
-  if (desired >= 420 && available < 648) return 12;
-  if (available < 810) {
-    if (available < 648) return 6;
-    const wideSpan = 7;
-    return desired >= 420 ? wideSpan : 12 - wideSpan;
-  }
-  return desired >= 420 ? 8 : 4;
+export function compartmentSpan(entries: ShelfEntry[], available: number, hasOtherGroups = false) {
+  if (available < 500) return 12;
+  const limit = hasOtherGroups ? (available < 700 ? 6 : 8) : 12;
+  return Math.min(limit, Math.max(1, Math.round(compartmentWidth(entries) / available * 12)));
 }
 
 export function ShelfWall({ groups, getCover, onSelect, readStorage, selectedId }: {
@@ -44,13 +37,10 @@ export function ShelfWall({ groups, getCover, onSelect, readStorage, selectedId 
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
   }, []);
   const wallWidth = Math.min(width, groups.reduce((sum, group) => sum + compartmentWidth(group.entries), 0));
-  const hasWideGroup = groups.some(group => compartmentWidth(group.entries) >= 420);
-  const allWide = groups.every(group => compartmentWidth(group.entries) >= 420);
   return <div ref={host} className="shelf-wall-host">
     <div className="shelf-wall" style={{ width: wallWidth }}>
       {groups.map(group => <MeasuredCompartment key={group.id} label={group.label}
-        span={groups.length === 1 ? 12 : allWide && wallWidth >= 540 ? 6 :
-          compartmentSpan(group.entries, wallWidth, hasWideGroup)}>
+        span={compartmentSpan(group.entries, wallWidth, groups.length > 1)}>
           <div className="shelf-compartment-heading">
             <div className="shelf-nameplate">
               <h2>{group.label}</h2><span>{group.entries.length} {group.entries.length === 1 ? 'story' : 'stories'}</span>

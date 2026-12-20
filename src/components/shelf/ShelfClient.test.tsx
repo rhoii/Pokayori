@@ -64,14 +64,14 @@ describe('ShelfClient', () => {
     renderShelf();
 
     expect(screen.getByRole('region', { name: 'Personal bookshelf' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Solo Leveling/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Frieren: Beyond Journey's End/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Solo Leveling -/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/i })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
-    expect(screen.getByRole('button', { name: /Solo Leveling/i })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Frieren: Beyond Journey's End/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Solo Leveling -/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Frieren: Beyond Journey's End -/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
-    expect(screen.getByRole('button', { name: /Frieren: Beyond Journey's End/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/i })).toBeTruthy();
   });
 
   it('includes both watching and reading in In Progress and supports arrow navigation', () => {
@@ -85,12 +85,12 @@ describe('ShelfClient', () => {
     const progress = screen.getByRole('button', { name: 'In Progress' });
     expect(document.activeElement).toBe(progress);
     fireEvent.click(progress);
-    expect(screen.getByRole('button', { name: /Solo Leveling/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Frieren: Beyond Journey's End/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Solo Leveling -/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Solo Leveling/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Solo Leveling -/ })).toBeTruthy();
   });
 
   it('shows saved stories with playback progress in both Continue and In Progress, and refreshes on updates', () => {
@@ -103,16 +103,16 @@ describe('ShelfClient', () => {
       .toHaveAttribute('href', '/story/one-piece?open=1');
     fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
     expect(within(screen.getByRole('region', { name: 'Personal bookshelf' }))
-      .getByRole('button', { name: /ONE PIECE/ })).toBeTruthy();
+      .getByRole('button', { name: /^ONE PIECE -/ })).toBeTruthy();
     act(() => { markEpisodeWatched('one-piece', 1, 4); });
     expect(screen.getByText('No stories match this view')).toBeTruthy();
     act(() => { markEpisodeInProgress('one-piece', 1, 5, 0.2); });
     expect(within(screen.getByRole('region', { name: 'Personal bookshelf' }))
-      .getByRole('button', { name: /ONE PIECE/ })).toBeTruthy();
+      .getByRole('button', { name: /^ONE PIECE -/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
     expect(screen.getByText('No stories match this view')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getByRole('button', { name: /ONE PIECE/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^ONE PIECE -/ })).toBeTruthy();
   });
 
   it('clears status, format, search and favorites together', () => {
@@ -135,11 +135,11 @@ describe('ShelfClient', () => {
     const search = screen.getByLabelText('Search your shelf');
     fireEvent.change(search, { target: { value: 'Frieren' } });
 
-    expect(screen.getByRole('button', { name: /Frieren: Beyond Journey's End/i })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Solo Leveling/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Solo Leveling -/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear shelf search' }));
-    expect(screen.getByRole('button', { name: /Solo Leveling/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Solo Leveling -/i })).toBeTruthy();
   });
 
   it('separates anime and donghua and filters formats without duplicating books', () => {
@@ -181,7 +181,7 @@ describe('ShelfClient', () => {
     renderShelf();
 
     // Click Solo Leveling book to open its preview
-    fireEvent.click(screen.getByRole('button', { name: /Solo Leveling/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Solo Leveling -/i }));
     expect(screen.getByRole('dialog', { name: 'Story selection for Solo Leveling' })).toBeTruthy();
 
     // Toggle favorite from the selection
@@ -191,11 +191,11 @@ describe('ShelfClient', () => {
     // Open management menu in preview modal and remove Solo Leveling
     fireEvent.click(screen.getByRole('button', { name: 'Manage Solo Leveling' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Solo Leveling from shelf' }));
-    expect(screen.queryByRole('button', { name: /Solo Leveling/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Solo Leveling -/i })).toBeNull();
 
     // Restore via Undo toast
     fireEvent.click(screen.getAllByRole('button', { name: /Undo/i })[0]);
-    expect(screen.getByRole('button', { name: /Solo Leveling/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Solo Leveling -/i })).toBeTruthy();
 
     // Tonight's Pick open and dismiss
     fireEvent.click(screen.getByRole('button', { name: /Tonight's Pick/i }));
@@ -207,8 +207,8 @@ describe('ShelfClient', () => {
   it('keeps one preview and closes it without scrolling', () => {
     renderShelf();
     const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    const solo = screen.getByRole('button', { name: /Solo Leveling/i });
-    const frieren = screen.getByRole('button', { name: /Frieren: Beyond Journey's End/i });
+    const solo = screen.getByRole('button', { name: /^Solo Leveling -/i });
+    const frieren = screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/i });
     fireEvent.click(solo);
     expect(solo).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(frieren);
@@ -224,7 +224,7 @@ describe('ShelfClient', () => {
 
   it('dismisses the preview with Escape and outside interaction', () => {
     renderShelf();
-    const book = screen.getByRole('button', { name: /Solo Leveling/i });
+    const book = screen.getByRole('button', { name: /^Solo Leveling -/i });
     fireEvent.click(book);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -232,5 +232,45 @@ describe('ShelfClient', () => {
     fireEvent.click(book);
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('hides Continue without deleting progress, persists it, and supports Undo and resumed playback', () => {
+    const view = renderShelf();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue options for Solo Leveling' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from Continue' }));
+    expect(screen.queryByRole('region', { name: 'Continue watching and reading' })).toBeNull();
+    const saved = JSON.parse(localStorage.getItem(SHELF_STORAGE_KEY)!);
+    expect(saved.entries[0]).toMatchObject({ progress: 12, continueDismissed: true });
+    expect(screen.getAllByText(/Removed from Continue: Solo Leveling/)).toHaveLength(1);
+    view.unmount();
+    render(<ToastProvider><ShelfProvider><ShelfClient /></ShelfProvider></ToastProvider>);
+    expect(screen.queryByRole('region', { name: 'Continue watching and reading' })).toBeNull();
+    act(() => { window.dispatchEvent(new CustomEvent('pokayori:progress-changed', { detail: 'solo-leveling-manhwa' })); });
+    expect(screen.getByRole('link', { name: /Resume reading Solo Leveling/ })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(SHELF_STORAGE_KEY)!).entries[0].continueDismissed).toBeUndefined();
+  });
+
+  it('undoes Continue removal and marks a story completed', () => {
+    renderShelf();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue options for Solo Leveling' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('link', { name: /Resume reading Solo Leveling/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue options for Solo Leveling' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mark as completed' }));
+    expect(screen.queryByRole('region', { name: 'Continue watching and reading' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem(SHELF_STORAGE_KEY)!).entries[0].status).toBe('completed');
+  });
+
+  it('removes a shelf entry with one Undo restoring its progress', () => {
+    renderShelf();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue options for Solo Leveling' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from My Shelf' }));
+    expect(screen.queryByRole('region', { name: 'Continue watching and reading' })).toBeNull();
+    expect(screen.getAllByText(/Removed from My Shelf: Solo Leveling/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(JSON.parse(localStorage.getItem(SHELF_STORAGE_KEY)!).entries[0]).toMatchObject({
+      storyId: 'solo-leveling-manhwa', progress: 12,
+    });
+    expect(screen.getByRole('link', { name: /Resume reading Solo Leveling/ })).toBeTruthy();
   });
 });

@@ -37,6 +37,17 @@ interface CineProPlayerProps {
   onSelect: (season: number, episode: number) => void;
   onSwitchServer?: () => void;
   hideEpisodeBar?: boolean;
+  movieTvSeeking?: boolean;
+  onPlaybackProgress?: (time: number, duration?: number, force?: boolean) => void;
+  onPlaybackComplete?: (time: number, duration?: number) => void;
+  resumeAt?: number;
+  onPlaybackEnded?: () => void;
+  onPlaybackReady?: () => void;
+  onPlaybackPause?: () => void;
+  autoplayOnMount?: boolean;
+  onToggleFullscreen?: () => void;
+  onOpenEpisodes?: () => void;
+  screeningFullscreen?: boolean;
 }
 
 const RESOLUTION_TIMEOUT_MS = 10_000;
@@ -50,6 +61,17 @@ export function CineProPlayer({
   onSelect,
   onSwitchServer,
   hideEpisodeBar = false,
+  movieTvSeeking = false,
+  onPlaybackProgress,
+  onPlaybackComplete,
+  resumeAt,
+  onPlaybackEnded,
+  onPlaybackReady,
+  onPlaybackPause,
+  autoplayOnMount,
+  onToggleFullscreen,
+  onOpenEpisodes,
+  screeningFullscreen,
 }: CineProPlayerProps) {
   const shelf = useOptionalShelf();
   const [state, setState] = useState<PlaybackState>('resolving');
@@ -189,10 +211,11 @@ export function CineProPlayer({
   }, [story, shelf]);
 
   const handleEnded = useCallback(() => {
+    if (onPlaybackEnded) { onPlaybackEnded(); return; }
     if (isTv && episode < maxEpisode) {
       onSelect(season, episode + 1);
     }
-  }, [isTv, episode, maxEpisode, onSelect, season]);
+  }, [isTv, episode, maxEpisode, onSelect, season, onPlaybackEnded]);
 
   const handleManualRetry = () => {
     clearTimeout(fallbackTimerRef.current);
@@ -279,7 +302,8 @@ export function CineProPlayer({
           </div>
         </div>
       ) : data && data.sources.length > 0 ? (
-        <ArtHlsPlayer
+    <ArtHlsPlayer screeningFullscreen={screeningFullscreen}
+          movieTvSeeking={movieTvSeeking}
           title={isTv ? `${story.title} · S${season}E${episode}` : story.title}
           poster={story.bannerImage ?? story.coverImage}
           sources={data.sources}
@@ -287,6 +311,14 @@ export function CineProPlayer({
           resumeKey={resumeKey}
           autoNext={autoNext}
           onEnded={handleEnded}
+          onPlaybackProgress={onPlaybackProgress}
+          onPlaybackComplete={onPlaybackComplete}
+          resumeAt={resumeAt}
+          onPlaybackReady={onPlaybackReady}
+          onPlaybackPause={onPlaybackPause}
+          autoplayOnMount={autoplayOnMount}
+          onToggleFullscreen={onToggleFullscreen}
+          onOpenEpisodes={onOpenEpisodes}
           onWatchStarted={handleWatchStarted}
           onRetry={handleManualRetry}
         />

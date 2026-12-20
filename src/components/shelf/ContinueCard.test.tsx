@@ -12,10 +12,10 @@ const entry: ShelfEntry = {
 };
 
 it('keeps material stable and links to the saved story with actual progress', () => {
-  render(<ContinueCard entry={entry} coverUrl={null} format="manga" />);
+  render(<ContinueCard entry={entry} coverUrl={null} format="manga" onComplete={() => {}} onRemoveContinue={() => {}} onRemoveShelf={() => {}} />);
   const link = screen.getByRole('link', { name: 'Resume reading Example, Chapter 5, 25%' });
   expect(link).toHaveAttribute('href', '/story/example?open=1');
-  expect(link).toHaveAttribute('data-material', continueMaterial(entry.storyId));
+  expect(link.closest('.shelf-continue-item')).toHaveAttribute('data-material', continueMaterial(entry.storyId));
   expect(continueMaterial(entry.storyId)).toBe(continueMaterial(entry.storyId));
   expect(screen.getByText('Manga')).toBeTruthy();
 });

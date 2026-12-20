@@ -1,23 +1,23 @@
 import type { Metadata } from 'next';
-import { Newsreader, Plus_Jakarta_Sans } from 'next/font/google';
+import { Crimson_Pro, DM_Sans } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/components/layout/ThemeProvider';
 import { ShelfProvider } from '@/lib/store/shelfStore';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AppShell } from '@/components/layout/AppShell';
 
-const newsreader = Newsreader({
+const crimsonPro = Crimson_Pro({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   style: ['normal', 'italic'],
-  variable: '--font-display',
+  variable: '--font-crimson-pro',
   display: 'swap',
 });
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+const dmSans = DM_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
-  variable: '--font-sans',
+  variable: '--font-dm-sans',
   display: 'swap',
 });
 
@@ -66,7 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-theme="midnight-lamp"
-      className={`${newsreader.variable} ${plusJakartaSans.variable}`}
+      className={`${crimsonPro.variable} ${dmSans.variable}`}
       suppressHydrationWarning
     >
       <head>

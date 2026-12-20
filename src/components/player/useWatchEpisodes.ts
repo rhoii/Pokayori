@@ -13,6 +13,7 @@ interface TvEpisode {
   still: string | null;
   airDate: string | null;
   runtime?: number | null;
+  overview?: string | null;
 }
 
 interface EpisodeMetadata {
@@ -62,7 +63,7 @@ export function useWatchEpisodes({
             const tvEpisodes: TvEpisode[] = Array.isArray(data?.episodes) ? data.episodes : [];
             const tvSeasons: TvSeason[] = Array.isArray(data?.seasons) ? data.seasons : [];
             if (tvSeasons.length) setSeasons(tvSeasons);
-            episodes = tvEpisodes.map(({ number, name, still, airDate, runtime }) => ({ number, title: name, image: still, airDate, runtime }));
+            episodes = tvEpisodes.map(({ number, name, still, airDate, runtime, overview }) => ({ number, title: name, image: still, airDate, runtime, overview }));
             total = tvSeasons.find((item) => item.number === season)?.episodeCount || null;
           }
         }
