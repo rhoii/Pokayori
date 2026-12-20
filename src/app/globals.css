@@ -1632,9 +1632,14 @@ body.watch-cinema nav[aria-label="Mobile navigation"] {
 .movie-tv-control-trigger { display: grid; place-items: center; width: 40px; height: 40px; color: inherit; }
 .movie-tv-episode-trigger-host {
   position: absolute; top: 12px; right: 12px; z-index: 70; display: flex; gap: 4px;
-  color: #f6e7d1; opacity: 0; pointer-events: none; transition: opacity .18s ease;
+  color: #f6e7d1; opacity: 1; pointer-events: auto; transition: opacity .18s ease;
+}
+.art-video-player.art-state-playing:not(.art-control-show) ~ .movie-tv-episode-trigger-host {
+  opacity: 0; pointer-events: none;
 }
 .art-video-player.art-control-show ~ .movie-tv-episode-trigger-host,
+.movie-tv-native-player:hover .movie-tv-episode-trigger-host,
+.movie-tv-native-player:focus-within .movie-tv-episode-trigger-host,
 .movie-tv-episode-trigger-host:focus-within { opacity: 1; pointer-events: auto; }
 .movie-tv-episode-trigger-host button {
   display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px;

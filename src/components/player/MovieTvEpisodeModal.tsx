@@ -64,7 +64,7 @@ export function MovieTvEpisodeModal({ season, seasons, tvId, episode, episodes, 
                   {percent !== null && <span className="movie-tv-modal-progress-track"><span style={{ width: `${percent}%` }} /></span>}
                 </span>}
             </span>
-            {duration && !watch && <span className="movie-tv-modal-duration">{formatPlaybackTime(duration)}</span>}
+            {duration && (!watch || watch.seconds == null) && <span className="movie-tv-modal-duration">{formatPlaybackTime(duration)}</span>}
           </button>;
         })}
       </div>

@@ -17,7 +17,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-beforeEach(()=>{savePlayerPrefs({ bingebangNativeEpisodes: false }); vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{}))); vi.stubGlobal("scrollTo",vi.fn());});
+beforeEach(()=>{savePlayerPrefs({ bingebangNativeEpisodes: false, bingebangManagedEpisodes: true }); vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{}))); vi.stubGlobal("scrollTo",vi.fn());});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();document.documentElement.removeAttribute('data-theme');});
 
 function choose(label: string, option: string) {

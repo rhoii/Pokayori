@@ -198,7 +198,7 @@ export function StoryPlayer({
   const exitCinema = useRef<HTMLButtonElement>(null);
   const cinemaTrigger = useRef<HTMLButtonElement>(null);
   const [auto, setAuto] = useState(() => loadPlayerPrefs().autoNext);
-  const [managedBingeEpisodes, setManagedBingeEpisodes] = useState(() => !loadPlayerPrefs().bingebangNativeEpisodes);
+  const [managedBingeEpisodes, setManagedBingeEpisodes] = useState(() => loadPlayerPrefs().bingebangManagedEpisodes);
   const [autoplay, setAutoplay] = useState(() => loadPlayerPrefs().autoplay);
   const [externalFrameXtv] = useState(() => loadPlayerPrefs().externalFrameXtv);
   const [prefsOpen, setPrefsOpen] = useState(false);
@@ -987,9 +987,9 @@ export function StoryPlayer({
                 {movieTv && type === 'tv' && server === 'BingeAPI' && <div className="space-y-1">
                   <ScreeningToggleSwitch checked={managedBingeEpisodes} label="Sync episodes with My Shelf" onChange={value => {
                     setManagedBingeEpisodes(value);
-                    savePlayerPrefs({ bingebangNativeEpisodes: !value });
+                    savePlayerPrefs({ bingebangNativeEpisodes: !value, bingebangManagedEpisodes: value });
                   }} />
-                  <p className="text-muted">{managedBingeEpisodes ? 'Choose episodes on the page to save progress.' : 'Sadaharu manages episode selection and resume inside its player.'}</p>
+                  <p className="text-muted">{managedBingeEpisodes ? 'Choose episodes on the page to save progress. The embedded episode button is hidden.' : 'Use the player’s episode browser in fullscreen. Sadaharu manages its own episode progress.'}</p>
                 </div>}
                 {(server === 'FrameXTV' || (movieTv && server === 'BingeAPI')) && <div className="space-y-1">
                   <p className="font-medium text-ink">Seek interval</p>

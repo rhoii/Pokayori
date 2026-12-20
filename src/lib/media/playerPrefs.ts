@@ -27,6 +27,7 @@ export interface PlayerPreferences {
   autoSkip: boolean;
   externalFrameXtv: boolean;
   bingebangNativeEpisodes: boolean;
+  bingebangManagedEpisodes: boolean;
   theaterMode: boolean;
   episodeLayout: 'below' | 'beside';
   subStyle: SubStylePrefs;
@@ -50,7 +51,8 @@ export const DEFAULT_PLAYER_PREFS: PlayerPreferences = {
   autoplay: false,
   autoSkip: false,
   externalFrameXtv: false,
-  bingebangNativeEpisodes: false,
+  bingebangNativeEpisodes: true,
+  bingebangManagedEpisodes: false,
   theaterMode: false,
   episodeLayout: 'beside',
   subStyle: DEFAULT_SUB_STYLE,
@@ -113,7 +115,8 @@ export function loadPlayerPrefs(): PlayerPreferences {
       skipStep,
       autoNext: typeof parsed.autoNext === 'boolean' ? parsed.autoNext : DEFAULT_PLAYER_PREFS.autoNext,
       externalFrameXtv: parsed.externalFrameXtv === true,
-      bingebangNativeEpisodes: parsed.bingebangNativeEpisodes === true,
+      bingebangNativeEpisodes: parsed.bingebangManagedEpisodes !== true,
+      bingebangManagedEpisodes: parsed.bingebangManagedEpisodes === true,
       autoplay: typeof parsed.autoplay === 'boolean' ? parsed.autoplay : DEFAULT_PLAYER_PREFS.autoplay,
       autoSkip:
         typeof parsed.autoSkip === 'boolean'

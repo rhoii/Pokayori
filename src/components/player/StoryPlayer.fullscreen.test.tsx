@@ -19,6 +19,7 @@ function changeFullscreen(element: Element | null) {
   document.dispatchEvent(new Event('fullscreenchange'));
 }
 beforeEach(() => {
+  savePlayerPrefs({ bingebangManagedEpisodes: true });
   fullscreen = null;
   Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreen });
   Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', { configurable: true, value: function (this: HTMLElement) {
@@ -41,6 +42,21 @@ afterEach(() => {
 
 const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
   title: 'Breaking Bad', malId: null, originalLanguage: 'en', genres: ['Drama'] };
+
+it('shows the provider episode browser for existing TV preferences and never for movies', () => {
+  localStorage.setItem('pokayori:player:prefs:v1', JSON.stringify({ bingebangNativeEpisodes: false }));
+  const view = render(<StoryPlayer story={story} />);
+  const tv = new URL((screen.getByTitle(story.title) as HTMLIFrameElement).src);
+  expect(tv.searchParams.has('episodes')).toBe(false);
+  expect(tv.searchParams.has('next')).toBe(false);
+  view.unmount();
+  const movie = { ...story, id: 'tmdb-movie-27205', mediaType: 'movie' as const };
+  render(<StoryPlayer story={movie} />);
+  const url = new URL((screen.getByTitle(movie.title) as HTMLIFrameElement).src);
+  expect(url.pathname).toContain('/embed/movie/');
+  expect(url.searchParams.has('episodes')).toBe(false);
+  expect(screen.queryByRole('button', { name: 'Episodes' })).toBeNull();
+});
 
 it('keeps BingeBang native fullscreen and saves progress when switching from the page', async () => {
   savePlayerPrefs({ bingebangNativeEpisodes: false });
@@ -91,7 +107,7 @@ it('flushes the latest position on exit and restores it after reopening', async 
 });
 
 it('enables the documented BingeBang picker without attributing unidentified progress', async () => {
-  savePlayerPrefs({ bingebangNativeEpisodes: true });
+  savePlayerPrefs({ bingebangNativeEpisodes: true, bingebangManagedEpisodes: false });
   render(<StoryPlayer story={story} />);
   await screen.findByRole('button', { name: 'Episode 1, Story 1' });
   const frame = screen.getByTitle(story.title) as HTMLIFrameElement;

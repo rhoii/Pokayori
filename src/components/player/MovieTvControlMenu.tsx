@@ -16,10 +16,10 @@ export function MovieTvEpisodeTrigger({ host, onOpen, onPip, pipSupported }: {
   host: HTMLElement; onOpen: () => void; onPip: () => void; pipSupported: boolean;
 }) {
   return createPortal(<>
-    {pipSupported && <button type="button" aria-label="Picture in picture" onClick={event => { event.stopPropagation(); onPip(); }}>
+    {pipSupported && <button type="button" aria-label="Picture in picture" title="Picture in picture" onClick={event => { event.stopPropagation(); onPip(); }}>
       <PictureInPicture2 size={21} />
     </button>}
     <button type="button" className="movie-tv-episode-trigger" aria-label="Episodes"
-      aria-haspopup="dialog" onClick={event => { event.stopPropagation(); onOpen(); }}><ListVideo size={21} /></button>
+      title="Episodes" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); onOpen(); }}><ListVideo size={21} /></button>
   </>, host);
 }
