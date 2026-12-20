@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Lamp, Monitor, RotateCcw, RotateCw, Settings2, SkipBack, SkipForward } from 'lucide-react';
+import { ExternalLink, Lamp, Maximize, Monitor, RotateCcw, RotateCw, Settings2, SkipBack, SkipForward } from 'lucide-react';
 import { BINGE_PLAYER_ORIGIN, bingeSeekTarget, isBingePlayerMessage } from '@/lib/media/bingeSeek';
 import { useRouter } from 'next/navigation';
 import type { AnimeSeasonEntry, StoryItem, StoryRelation } from '@/types/story';
@@ -154,6 +154,8 @@ export function StoryPlayer({
   const prefsButton = useRef<HTMLButtonElement>(null);
   const prefsId = useId();
   const frame = useRef<HTMLIFrameElement>(null);
+  const bingeFrame = useRef<HTMLDivElement>(null);
+  const [bingeFeedback, setBingeFeedback] = useState<{ label: string; id: number } | null>(null);
   const lastIframeSaveRef = useRef(-1);
   const bingeTiming = useRef<{ time: number | null; duration: number | null }>({ time: null, duration: null });
   const [bingeReadyKey, setBingeReadyKey] = useState<string | null>(null);
@@ -375,14 +377,26 @@ export function StoryPlayer({
     if (target === null) return;
     player.postMessage({ source: 'bingeapi_player_command', command: 'seek', value: target }, BINGE_PLAYER_ORIGIN);
     timing.time = target;
+    setBingeFeedback({ label: delta < 0 ? '−5s' : '+5s', id: Date.now() });
   }, [server, showsEmbed]);
+
+  useEffect(() => {
+    if (!bingeFeedback) return;
+    const timer = window.setTimeout(() => setBingeFeedback(null), 650);
+    return () => window.clearTimeout(timer);
+  }, [bingeFeedback]);
+
+  useEffect(() => {
+    setBingeFeedback(null);
+  }, [url, reload, server]);
 
   useEffect(() => {
     if (server !== 'BingeAPI' || !showsEmbed || bingeReadyKey !== url + reload) return;
     const keydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
-      if (target !== document.body && target !== document.documentElement) return;
+      if (target !== document.body && target !== document.documentElement &&
+          !(target instanceof HTMLElement && target.closest('[data-binge-controls]'))) return;
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
       seekBinge(event.key === 'ArrowLeft' ? -5 : 5);
@@ -525,6 +539,32 @@ export function StoryPlayer({
           ) : server === 'CinePro' && id ? (
             <CineProPlayer hideEpisodeBar story={story} tmdbId={id} season={season}
               episode={episode} maxEpisode={max} onSelect={select} onSwitchServer={handleCineProFallback} />
+          ) : showsEmbed && server === 'BingeAPI' ? (
+            <div ref={bingeFrame} className="binge-player-frame relative overflow-hidden rounded-xl bg-black fullscreen:flex fullscreen:flex-col fullscreen:items-center fullscreen:justify-center fullscreen:rounded-none">
+              <div className="binge-player-picture relative w-full">
+                <iframe key={url + reload} ref={frame} title={story.title} src={url} referrerPolicy="strict-origin"
+                  allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen
+                  className="block aspect-video w-full bg-black" />
+                {bingeFeedback && <div key={bingeFeedback.id} aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 grid place-items-center">
+                  <span className="rounded-full bg-black/75 px-4 py-2 text-sm font-semibold text-white">{bingeFeedback.label}</span>
+                </div>}
+              </div>
+              <div data-binge-controls role="group" aria-label="Seek controls"
+                className="binge-player-controls flex w-full items-center gap-2 border-t border-white/10 bg-zinc-950 px-3 py-1 text-white">
+                <button type="button" aria-label="Rewind 5 seconds" disabled={bingeReadyKey !== url + reload}
+                  className="flex min-h-10 items-center gap-1 rounded px-2 text-sm hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-40"
+                  onClick={() => seekBinge(-5)}><RotateCcw size={17} aria-hidden="true" /> 5s</button>
+                <button type="button" aria-label="Forward 5 seconds" disabled={bingeReadyKey !== url + reload}
+                  className="flex min-h-10 items-center gap-1 rounded px-2 text-sm hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-40"
+                  onClick={() => seekBinge(5)}><RotateCw size={17} aria-hidden="true" /> 5s</button>
+                <button type="button" aria-label="Toggle fullscreen" className="ml-auto grid min-h-10 min-w-10 place-items-center rounded hover:bg-white/10 focus-visible:outline focus-visible:outline-2"
+                  onClick={() => {
+                    if (document.fullscreenElement === bingeFrame.current) void document.exitFullscreen().catch(() => {});
+                    else if (bingeFrame.current?.requestFullscreen) void bingeFrame.current.requestFullscreen().catch(() => {});
+                  }}><Maximize size={17} aria-hidden="true" /></button>
+              </div>
+            </div>
           ) : showsEmbed ? (
             <iframe key={url + reload} ref={frame} title={story.title} src={url} referrerPolicy="strict-origin"
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen
@@ -564,18 +604,6 @@ export function StoryPlayer({
         {!titleUnavailable && (sourceOptions.length > 0 || local) && (
           <div ref={prefsMenu} className={`watch-toolbar relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1 ${dimLights ? 'z-[70]' : ''}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              {server === 'BingeAPI' && showsEmbed && (
-                <div role="group" aria-label="Seek controls" className="flex items-center gap-1">
-                  <Button variant="ghost" size="sm" className="pk-touch-target" aria-label="Rewind 5 seconds"
-                    disabled={bingeReadyKey !== url + reload} onClick={() => seekBinge(-5)}>
-                    <RotateCcw size={15} aria-hidden="true" /> 5s
-                  </Button>
-                  <Button variant="ghost" size="sm" className="pk-touch-target" aria-label="Forward 5 seconds"
-                    disabled={bingeReadyKey !== url + reload} onClick={() => seekBinge(5)}>
-                    <RotateCw size={15} aria-hidden="true" /> 5s
-                  </Button>
-                </div>
-              )}
               {sourceOptions.length > 0 && (
                 <Select menuClassName="watch-select-menu" aria-label="Source" size="sm" variant="ghost" value={local ? 'local' : server}
                   className="pk-touch-target max-w-full"

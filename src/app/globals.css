@@ -1797,3 +1797,7 @@ body.watch-cinema nav[aria-label="Mobile navigation"] {
   .story-recs-cover { transition: none; }
   .story-recs-cover:not(.is-dragging):is(:hover, :focus-within) { transform: none; }
 }
+.binge-player-frame:fullscreen .binge-player-picture,
+.binge-player-frame:fullscreen .binge-player-controls {
+  width: min(100%, calc((100dvh - 3rem) * 16 / 9));
+}

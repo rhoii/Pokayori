@@ -32,6 +32,7 @@ it('seeks Sadaharu only after trusted timing messages', () => {
   const send = (event: string, info: number, origin = 'https://bingeapi.st') =>
     fireEvent(window, new MessageEvent('message', { origin, source: player, data: { source: 'bingeapi_player', event, info } }));
   const forward = screen.getByRole('button', { name: 'Forward 5 seconds' });
+  expect(forward.closest('.binge-player-frame')).toContainElement(frame);
   expect(forward).toBeDisabled();
   send('duration', 100, 'https://evil.example');
   send('time', 98);
@@ -40,8 +41,13 @@ it('seeks Sadaharu only after trusted timing messages', () => {
   expect(forward).toBeEnabled();
   fireEvent.click(forward);
   expect(post).toHaveBeenLastCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 100 }, 'https://bingeapi.st');
+  expect(screen.getByText('+5s')).toBeInTheDocument();
   fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
   expect(post).toHaveBeenLastCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 95 }, 'https://bingeapi.st');
+  expect(screen.getByText('−5s')).toBeInTheDocument();
+  post.mockClear();
+  fireEvent.keyDown(document.body, { key: 'ArrowRight', ctrlKey: true });
+  expect(post).not.toHaveBeenCalled();
   post.mockRestore();
 });
 
