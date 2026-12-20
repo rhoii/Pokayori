@@ -22,6 +22,29 @@ function choose(label: string, option: string) {
   fireEvent.click(screen.getByRole('option', { name: option }));
 }
 
+it('seeks Sadaharu only after trusted timing messages', () => {
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-movie-157336', mediaType: 'movie' as const,
+    title: 'Interstellar', malId: null, genres: ['Sci-Fi', 'Drama'] };
+  const { container } = render(<StoryPlayer story={story} />);
+  const frame = container.querySelector('iframe')!;
+  const player = frame.contentWindow!;
+  const post = vi.spyOn(player, 'postMessage').mockImplementation(() => {});
+  const send = (event: string, info: number, origin = 'https://bingeapi.st') =>
+    fireEvent(window, new MessageEvent('message', { origin, source: player, data: { source: 'bingeapi_player', event, info } }));
+  const forward = screen.getByRole('button', { name: 'Forward 5 seconds' });
+  expect(forward).toBeDisabled();
+  send('duration', 100, 'https://evil.example');
+  send('time', 98);
+  expect(forward).toBeDisabled();
+  send('duration', 100);
+  expect(forward).toBeEnabled();
+  fireEvent.click(forward);
+  expect(post).toHaveBeenLastCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 100 }, 'https://bingeapi.st');
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+  expect(post).toHaveBeenLastCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 95 }, 'https://bingeapi.st');
+  post.mockRestore();
+});
+
 it('switches Watch themes without replacing the playback frame', () => {
   const story = CURATED_STORIES.find(s => s.id === 'frieren-anime')!;
   const { container } = render(<ThemeProvider><ThemeSwitcher /><StoryPlayer story={story} /></ThemeProvider>);

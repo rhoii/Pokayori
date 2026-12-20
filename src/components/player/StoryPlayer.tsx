@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Lamp, Monitor, RotateCw, Settings2, SkipBack, SkipForward } from 'lucide-react';
+import { ExternalLink, Lamp, Monitor, RotateCcw, RotateCw, Settings2, SkipBack, SkipForward } from 'lucide-react';
+import { BINGE_PLAYER_ORIGIN, bingeSeekTarget, isBingePlayerMessage } from '@/lib/media/bingeSeek';
 import { useRouter } from 'next/navigation';
 import type { AnimeSeasonEntry, StoryItem, StoryRelation } from '@/types/story';
 import { anilistId, aniXoUrl, bingeApiUrl, cineSrcUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl, vixSrcUrl } from '@/lib/media/providers';
@@ -154,6 +155,8 @@ export function StoryPlayer({
   const prefsId = useId();
   const frame = useRef<HTMLIFrameElement>(null);
   const lastIframeSaveRef = useRef(-1);
+  const bingeTiming = useRef<{ time: number | null; duration: number | null }>({ time: null, duration: null });
+  const [bingeReadyKey, setBingeReadyKey] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState('');
   const [hardSub, setHardSub] = useState(false);
@@ -320,13 +323,27 @@ export function StoryPlayer({
   }, [episode, episodic, season, showsEmbed, story.id]);
 
   useEffect(() => {
+    bingeTiming.current = { time: null, duration: null };
+    setBingeReadyKey(null);
+  }, [url, reload, server]);
+
+  useEffect(() => {
     if (!usesIframeEvents || !showsEmbed) return;
     function receive(event: MessageEvent) {
       if (event.source !== frame.current?.contentWindow) return;
       const binge = server === 'BingeAPI';
-      if (binge ? event.origin !== 'https://bingeapi.st' || event.data?.source !== 'bingeapi_player'
+      if (binge ? !isBingePlayerMessage(event, frame.current?.contentWindow ?? null)
         : event.origin !== 'https://vidlink.pro' || event.data?.type !== 'PLAYER_EVENT') return;
       const data = binge ? event.data : event.data.data;
+      if (binge && data) {
+        if (data.event === 'duration' && typeof data.info === 'number' && Number.isFinite(data.info) && data.info > 0) {
+          bingeTiming.current.duration = data.info;
+        }
+        if (data.event === 'time' && typeof data.info === 'number' && Number.isFinite(data.info) && data.info >= 0) {
+          bingeTiming.current.time = data.info;
+        }
+        if (bingeTiming.current.time !== null && bingeTiming.current.duration !== null) setBingeReadyKey(url + reload);
+      }
       if (data?.event === 'ended') {
         remember(position, 0);
         if (episodic) setWatchStates(markEpisodeWatched(story.id, season, episode));
@@ -348,7 +365,31 @@ export function StoryPlayer({
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [auto, canAdvance, episode, episodic, position, season, select, server, showsEmbed, story.id, usesIframeEvents]);
+  }, [auto, canAdvance, episode, episodic, position, season, select, server, showsEmbed, story.id, usesIframeEvents, url, reload]);
+
+  const seekBinge = useCallback((delta: number) => {
+    const timing = bingeTiming.current;
+    const player = frame.current?.contentWindow;
+    if (server !== 'BingeAPI' || !showsEmbed || !player || timing.time === null || timing.duration === null) return;
+    const target = bingeSeekTarget(timing.time, timing.duration, delta);
+    if (target === null) return;
+    player.postMessage({ source: 'bingeapi_player_command', command: 'seek', value: target }, BINGE_PLAYER_ORIGIN);
+    timing.time = target;
+  }, [server, showsEmbed]);
+
+  useEffect(() => {
+    if (server !== 'BingeAPI' || !showsEmbed || bingeReadyKey !== url + reload) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target;
+      if (target !== document.body && target !== document.documentElement) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      seekBinge(event.key === 'ArrowLeft' ? -5 : 5);
+    };
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [server, showsEmbed, bingeReadyKey, url, reload, seekBinge]);
 
   function clearLocal() {
     if (!episodic) {
@@ -523,6 +564,18 @@ export function StoryPlayer({
         {!titleUnavailable && (sourceOptions.length > 0 || local) && (
           <div ref={prefsMenu} className={`watch-toolbar relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1 ${dimLights ? 'z-[70]' : ''}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {server === 'BingeAPI' && showsEmbed && (
+                <div role="group" aria-label="Seek controls" className="flex items-center gap-1">
+                  <Button variant="ghost" size="sm" className="pk-touch-target" aria-label="Rewind 5 seconds"
+                    disabled={bingeReadyKey !== url + reload} onClick={() => seekBinge(-5)}>
+                    <RotateCcw size={15} aria-hidden="true" /> 5s
+                  </Button>
+                  <Button variant="ghost" size="sm" className="pk-touch-target" aria-label="Forward 5 seconds"
+                    disabled={bingeReadyKey !== url + reload} onClick={() => seekBinge(5)}>
+                    <RotateCw size={15} aria-hidden="true" /> 5s
+                  </Button>
+                </div>
+              )}
               {sourceOptions.length > 0 && (
                 <Select menuClassName="watch-select-menu" aria-label="Source" size="sm" variant="ghost" value={local ? 'local' : server}
                   className="pk-touch-target max-w-full"
