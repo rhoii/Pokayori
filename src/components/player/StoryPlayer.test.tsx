@@ -435,9 +435,12 @@ it('defaults to Sadaharu for TV, loads TMDB episode metadata, and preserves ifra
   expect(await screen.findByText("Season 1 · Episode 2 · Cat's in the Bag...")).toBeInTheDocument();
   expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toBe('https://bingeapi.st/embed/tv/1396/1/2?autoplay=0&color=e59a52&bg=171310&title=0&pause_overlay=0&right_click=0&episodes=0&next=0&autonext=0');
   choose('Season', 'Season 2');
+  expect(screen.getByText("Season 1 · Episode 2 · Cat's in the Bag...")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: 'Episode 1, Seven Thirty-Seven' }));
   expect(await screen.findByText('Season 2 · Episode 1 · Seven Thirty-Seven')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Episode 1, Pilot' })).not.toBeInTheDocument();
   choose('Season', 'Season 1');
+  fireEvent.click(await screen.findByRole('button', { name: "Episode 2, Cat's in the Bag..." }));
   expect(screen.getByRole('button', { name: "Episode 2, Cat's in the Bag..." })).toHaveAttribute('aria-pressed', 'true');
   expect(fetchMock.mock.calls.filter(([url]) => url.includes('/api/tmdb/tv'))).toHaveLength(2);
 });

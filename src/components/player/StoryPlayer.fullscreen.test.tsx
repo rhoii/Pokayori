@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { CURATED_STORIES } from '@/data/curatedCatalog';
 import { savePlayerPrefs } from '@/lib/media/playerPrefs';
 import { StoryPlayer } from './StoryPlayer';
@@ -43,6 +43,116 @@ afterEach(() => {
 
 const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
   title: 'Breaking Bad', malId: null, originalLanguage: 'en', genres: ['Drama'] };
+
+it('commits the season and episode together only after choosing a popup episode', async () => {
+  window.history.replaceState(null, '', '/?open=1&season=6&episode=10');
+  savePlayerPrefs({ bingebangManagedEpisodes: true, autoNext: false });
+  const seasons = [{ number: 6, name: 'Season 6', episodeCount: 10 }, { number: 7, name: 'Season 7', episodeCount: 2 }];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const season = String(url).includes('season=7') ? 7 : 6;
+    return Response.json({ seasons, episodes: (season === 6 ? [{ number: 10, name: 'The Winds of Winter' }]
+      : [{ number: 1, name: 'Dragonstone' }, { number: 2, name: 'Stormborn' }]) });
+  }));
+  render(<StoryPlayer story={story} />);
+  await screen.findByRole('button', { name: 'Episode 10, The Winds of Winter' });
+  const old = (screen.getByTitle(story.title) as HTMLIFrameElement).contentWindow!;
+  const send = (source: Window, event: string, info: number | null) => fireEvent(window, new MessageEvent('message', {
+    origin: 'https://bingeapi.st', source, data: { source: 'bingeapi_player', event, info },
+  }));
+  send(old, 'duration', 100);
+  send(old, 'time', 80);
+  fireEvent.click(screen.getByRole('button', { name: 'Episodes' }));
+  const modal = screen.getByRole('dialog', { name: 'Episodes' });
+  fireEvent.change(within(modal).getByLabelText('Season'), { target: { value: '7' } });
+  const dragonstone = await within(modal).findByRole('button', { name: /Dragonstone/ });
+  expect(window.location.search).toContain('season=6');
+  expect(screen.getByText(/Season 6 · Episode 10 · The Winds of Winter/)).toBeInTheDocument();
+  fireEvent.click(dragonstone);
+  expect(await screen.findByRole('button', { name: 'Episode 1, Dragonstone' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText(/Season 7 · Episode 1 · Dragonstone/)).toBeInTheDocument();
+  expect(window.location.search).toContain('season=7');
+  expect(document.title).toContain('S07E01');
+  expect(screen.getByLabelText('Season')).toHaveTextContent('Season 7');
+  expect(screen.getByTitle(story.title)).toHaveAttribute('src', expect.stringContaining('/1396/7/1?'));
+  send(old, 'time', 90);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:6:10')).toBe('80');
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:7:1')).toBeNull();
+});
+
+it('synchronizes manual and automatic TV season transitions with delayed episode metadata', async () => {
+  window.history.replaceState(null, '', '/?open=1&season=6&episode=9');
+  savePlayerPrefs({ bingebangManagedEpisodes: true, autoNext: true });
+  const seasons = [{ number: 6, name: 'Season 6', episodeCount: 10 }, { number: 7, name: 'Season 7', episodeCount: 2 }];
+  const payload = (season: number) => ({ seasons, episodes: (season === 6 ? [9, 10] : [1, 2])
+    .map(number => ({ number, name: `Story ${season}-${number}` })) });
+  let resolveSeason: (response: Response) => void = () => {};
+  const pending = new Promise<Response>(resolve => { resolveSeason = resolve; });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).includes('season=7')
+    ? pending : Response.json(payload(6))));
+  render(<StoryPlayer story={story} />);
+  await screen.findByRole('button', { name: 'Episode 9, Story 6-9' });
+  fireEvent.click(screen.getByRole('button', { name: 'Next episode' }));
+  await screen.findByRole('button', { name: 'Episode 10, Story 6-10' });
+  const frame = () => (screen.getByTitle(story.title) as HTMLIFrameElement).contentWindow!;
+  const send = (source: Window, event: string, info: number | null) => fireEvent(window, new MessageEvent('message', {
+    origin: 'https://bingeapi.st', source, data: { source: 'bingeapi_player', event, info },
+  }));
+  const old = frame();
+  send(old, 'duration', 100);
+  send(old, 'time', 80);
+  fireEvent.click(screen.getByRole('button', { name: 'Next episode' }));
+  expect(window.location.search).toContain('season=7');
+  expect(window.location.search).toContain('episode=1');
+  expect(document.title).toContain('S07E01');
+  expect(screen.getByLabelText('Season')).toHaveTextContent('Season 7');
+  expect(screen.getByTitle(story.title)).toHaveAttribute('src', expect.stringContaining('/1396/7/1?'));
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:6:10')).toBe('80');
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:7:1')).toBeNull();
+  send(old, 'ended', null);
+  await act(async () => { resolveSeason(Response.json(payload(7))); });
+  expect(await screen.findByRole('button', { name: 'Episode 1, Story 7-1' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText(/Season 7 · Episode 1 · Story 7-1/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Previous episode' }));
+  expect(await screen.findByRole('button', { name: 'Episode 10, Story 6-10' })).toHaveAttribute('aria-pressed', 'true');
+  expect(window.location.search).toContain('season=6');
+  expect(document.title).toContain('S06E10');
+  expect(screen.getByLabelText('Season')).toHaveTextContent('Season 6');
+  const previous = frame();
+  send(previous, 'duration', 100);
+  send(previous, 'time', 100);
+  send(previous, 'ended', null);
+  expect(await screen.findByRole('button', { name: 'Episode 1, Story 7-1' })).toHaveAttribute('aria-pressed', 'true');
+  expect(window.location.search).toContain('season=7');
+  fireEvent.click(screen.getByRole('button', { name: 'Next episode' }));
+  expect(screen.getByRole('button', { name: 'Episode 2, Story 7-2' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Next episode' })).toBeDisabled();
+});
+
+it('syncs a native BingeBang next across a TV season boundary', async () => {
+  window.history.replaceState(null, '', '/?open=1&season=6&episode=10');
+  savePlayerPrefs({ bingebangManagedEpisodes: false, autoNext: false });
+  const seasons = [{ number: 6, name: 'Season 6', episodeCount: 10 }, { number: 7, name: 'Season 7', episodeCount: 7 }];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const season = String(url).includes('season=7') ? 7 : 6;
+    return Response.json({ seasons, episodes: (season === 6 ? [10] : [1])
+      .map(number => ({ number, name: `Story ${season}-${number}` })) });
+  }));
+  render(<StoryPlayer story={story} />);
+  await screen.findByRole('button', { name: 'Episode 10, Story 6-10' });
+  const old = (screen.getByTitle(story.title) as HTMLIFrameElement).contentWindow!;
+  const send = (event: string, info: number) => fireEvent(window, new MessageEvent('message', {
+    origin: 'https://bingeapi.st', source: old, data: { source: 'bingeapi_player', event, info },
+  }));
+  send('duration', 100);
+  send('time', 90);
+  send('duration', 120);
+  send('time', 1);
+  expect(await screen.findByRole('button', { name: 'Episode 1, Story 7-1' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText(/Season 7 · Episode 1 · Story 7-1/)).toBeInTheDocument();
+  expect(window.location.search).toContain('season=7');
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:6:10')).toBe('90');
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:7:1')).toBeNull();
+});
 
 it('syncs an internal Binge next transition, sidebar, address and episode progress', async () => {
   window.history.replaceState(null, '', '/?open=1&season=1&episode=4');

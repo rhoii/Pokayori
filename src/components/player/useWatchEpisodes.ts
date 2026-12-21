@@ -16,13 +16,13 @@ interface TvEpisode {
   overview?: string | null;
 }
 
-interface EpisodeMetadata {
+export interface EpisodeMetadata {
   episodes: EpisodeInfo[];
   total: number | null;
 }
 
 export function useWatchEpisodes({
-  anime, animeFormat, tvId, aniId, malId, season, enabled,
+  anime, animeFormat, tvId, aniId, malId, season, enabled, cache,
 }: {
   anime: boolean;
   animeFormat?: string | null;
@@ -31,6 +31,7 @@ export function useWatchEpisodes({
   malId: number | null;
   season: number;
   enabled: boolean;
+  cache?: Map<string, EpisodeMetadata>;
 }) {
   const params = new URLSearchParams();
   if (aniId) params.set('anilistId', String(aniId));
@@ -46,7 +47,7 @@ export function useWatchEpisodes({
   const [seasons, setSeasons] = useState<TvSeason[]>([]);
 
   useEffect(() => {
-    if (!url || metadata[url]) return;
+    if (!url || metadata[url] || cache?.has(url)) return;
     const controller = new AbortController();
     async function load(requestUrl: string) {
       let episodes: EpisodeInfo[] = [];
@@ -74,15 +75,17 @@ export function useWatchEpisodes({
       const valid = episodes.filter((entry) => Number.isSafeInteger(entry.number) && entry.number > 0);
       if (!Number.isSafeInteger(total) || (total ?? 0) < 1) total = null;
       for (const entry of valid) total = Math.max(total ?? 0, entry.number);
-      setMetadata((current) => ({ ...current, [requestUrl]: { episodes: valid, total } }));
+      const result = { episodes: valid, total };
+      cache?.set(requestUrl, result);
+      setMetadata((current) => ({ ...current, [requestUrl]: result }));
     }
     void load(url);
     return () => controller.abort();
-  }, [anime, metadata, season, url]);
+  }, [anime, cache, metadata, season, url]);
 
   return {
     seasons,
-    episodeMetadata: url ? metadata[url] : undefined,
-    metadataLoading: Boolean(url && !metadata[url]),
+    episodeMetadata: url ? metadata[url] ?? cache?.get(url) : undefined,
+    metadataLoading: Boolean(url && !metadata[url] && !cache?.has(url)),
   };
 }

@@ -23,7 +23,7 @@ import { useStreamingProviders } from '@/hooks/useStreamingSources';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { EpisodePicker, episodeTitle, isUpcomingEpisode } from './EpisodePicker';
-import { useWatchEpisodes } from './useWatchEpisodes';
+import { useWatchEpisodes, type EpisodeMetadata } from './useWatchEpisodes';
 import { AnimePahe, type AnimePlaybackSnapshot } from './AnimePahe';
 import { CineProPlayer } from './CineProPlayer';
 import { AuthorizedMovieTvPlayer } from './AuthorizedMovieTvPlayer';
@@ -33,6 +33,7 @@ import { MovieTvScreeningOverlay } from './MovieTvScreeningOverlay';
 import { EmbeddedEpisodeTrigger } from './MovieTvControlMenu';
 import { LocalScreeningVideo, OtherWaysAccordion, ScreeningToggleSwitch } from './ScreeningControls';
 import { tvSeasonOption } from './seasonOptions';
+import { adjacentTvEpisode } from '@/lib/media/tvEpisodeNavigation';
 import { seasonEntryLabel, seasonSelectOptions } from '@/lib/catalog/animeSeasons';
 
 const SERVER_LABELS: Record<string, string> = {
@@ -244,15 +245,24 @@ export function StoryPlayer({
   const [seekStep, setSeekStep] = useState(loadMovieTvSeekStep);
   const [hardSub, setHardSub] = useState(false);
   const [range, setRange] = useState<number | null>(null);
+  const [browsedTvSeason, setBrowsedTvSeason] = useState<number | null>(null);
+  const sidebarSeason = browsedTvSeason ?? season;
   const [bingeTheme] = useState<'midnight-lamp' | 'warm-sepia' | 'sunlit-paper'>(() => {
     const theme = typeof document === 'undefined' ? null : document.documentElement.getAttribute('data-theme');
     return theme === 'warm-sepia' || theme === 'sunlit-paper' ? theme : 'midnight-lamp';
   });
 
   const { providers } = useStreamingProviders(type === 'movie' || type === 'tv' ? type : 'anime');
+  const tvMetadataCache = useRef(new Map<string, EpisodeMetadata>());
   const { seasons, episodeMetadata, metadataLoading } = useWatchEpisodes({
     anime, animeFormat: story.animeFormat, tvId: type === 'tv' ? id : null, aniId, malId: anime ? id : null, season,
     enabled: episodic && story.status !== 'upcoming',
+    cache: movieTv && type === 'tv' ? tvMetadataCache.current : undefined,
+  });
+  const { episodeMetadata: browsedMetadata, metadataLoading: browsingLoading } = useWatchEpisodes({
+    anime: false, tvId: movieTv && type === 'tv' ? id : null, aniId: null, malId: null,
+    season: sidebarSeason, enabled: movieTv && type === 'tv' && sidebarSeason !== season,
+    cache: tvMetadataCache.current,
   });
   const knownTotal = solo ? 12 : anime
     ? nativeTotal ?? story.totalUnits ?? episodeMetadata?.total
@@ -260,9 +270,14 @@ export function StoryPlayer({
   const fallbackTotal = type === 'tv' ? 12 : 24;
   const max = episodic ? knownTotal || Math.max(fallbackTotal, episode) : 1;
   const active = episodeMetadata?.episodes.find((item) => item.number === episode);
-  const canAdvance = episodic && episode < max &&
+  const movieTvSeries = movieTv && type === 'tv';
+  const nextTv = useMemo(() => movieTvSeries ? adjacentTvEpisode(1, { season, episode }, knownTotal ?? max, knownTotal ? seasons : []) : null,
+    [movieTvSeries, season, episode, knownTotal, max, seasons]);
+  const previousTv = useMemo(() => movieTvSeries ? adjacentTvEpisode(-1, { season, episode }, knownTotal, seasons) : null,
+    [movieTvSeries, season, episode, knownTotal, seasons]);
+  const canAdvance = episodic && (movieTvSeries ? Boolean(nextTv) : episode < max) &&
     !isUpcomingEpisode(episodeMetadata?.episodes.find((item) => item.number === episode + 1)?.airDate);
-  const previousAvailable = episodic && episode > 1 &&
+  const previousAvailable = episodic && (movieTvSeries ? Boolean(previousTv) : episode > 1) &&
     !isUpcomingEpisode(episodeMetadata?.episodes.find((item) => item.number === episode - 1)?.airDate);
   const upcoming = episodic && isUpcomingEpisode(active?.airDate);
   const local = episodic ? localFiles[episodeKey(season, episode)] : localMovieFile;
@@ -272,13 +287,20 @@ export function StoryPlayer({
   const rangeSize = 60;
   const rangeStart = (range ?? Math.floor((episode - 1) / rangeSize)) * rangeSize + 1;
   const episodes = useMemo(() => {
-    if (!episodic || (metadataLoading && type === 'tv' && !knownTotal)) return [];
+    if (!episodic || (metadataLoading && type === 'tv' && (movieTvSeries || !knownTotal))) return [];
     const byNumber = new Map(episodeMetadata?.episodes.map((item) => [item.number, item]));
     return Array.from({ length: Math.max(0, Math.min(rangeSize, max - rangeStart + 1)) }, (_, index) => {
       const number = rangeStart + index;
       return byNumber.get(number) ?? { number, image: null, title: null, airDate: null };
     });
-  }, [episodeMetadata, episodic, knownTotal, max, metadataLoading, rangeStart, type]);
+  }, [episodeMetadata, episodic, knownTotal, max, metadataLoading, movieTvSeries, rangeStart, type]);
+  const browsingOtherSeason = movieTvSeries && sidebarSeason !== season;
+  const sidebarMax = browsingOtherSeason
+    ? browsedMetadata?.total ?? seasons.find(item => item.number === sidebarSeason)?.episodeCount ?? 0 : max;
+  const sidebarRangeStart = browsingOtherSeason ? (range ?? 0) * rangeSize + 1 : rangeStart;
+  const sidebarEpisodes = browsingOtherSeason
+    ? (browsedMetadata?.episodes ?? []).filter(item => item.number >= sidebarRangeStart && item.number < sidebarRangeStart + rangeSize)
+    : episodes;
 
   const notePlayback = useCallback((time: number, duration?: number) => {
     if (!movieTv || currentPosition.current !== position || currentSource.current !== server || !Number.isFinite(time) || time < 0) return;
@@ -311,6 +333,7 @@ export function StoryPlayer({
     }
     setSeason(s);
     setEpisode(e);
+    setBrowsedTvSeason(null);
     setRange(null);
     setStart(resumeAt(s, e));
     setSnapshot(null);
@@ -326,6 +349,18 @@ export function StoryPlayer({
       window.history.replaceState(window.history.state, '', address);
     }
   }, [key, resumeAt, movieTv, id, type, story.id, season, episode, position, screeningActive, startLoading]);
+
+  const selectNext = useCallback(() => {
+    if (movieTvSeries) {
+      if (nextTv) select(nextTv.season, nextTv.episode);
+    } else select(season, episode + 1);
+  }, [movieTvSeries, nextTv, select, season, episode]);
+
+  const selectPrevious = useCallback(() => {
+    if (movieTvSeries) {
+      if (previousTv) select(previousTv.season, previousTv.episode);
+    } else select(season, episode - 1);
+  }, [movieTvSeries, previousTv, select, season, episode]);
 
   const recordMovieTv = useCallback((time: number, duration?: number, ended = false, force = false) => {
     if (!movieTv || currentPosition.current !== position || currentSource.current !== server || !id || (type !== 'movie' && type !== 'tv')) return;
@@ -602,6 +637,7 @@ export function StoryPlayer({
     if (!usesIframeEvents || !showsEmbed) return;
     function receive(event: MessageEvent) {
       if (event.source !== frame.current?.contentWindow) return;
+      if (movieTv && (currentPosition.current !== position || currentSource.current !== server)) return;
       if (server === 'FrameXTV') {
         if (!stellarIdentity) return;
         const message = frameXtvMessage(event, frame.current?.contentWindow ?? null, stellarIdentity);
@@ -622,7 +658,7 @@ export function StoryPlayer({
         if (message.kind === 'ended') {
           recordMovieTv(message.time ?? message.duration ?? 0, message.duration, true);
           if (auto && canAdvance && canAutoAdvance()) {
-            select(season, episode + 1);
+            selectNext();
             setFrameXtvNextPlay(true);
           }
           return;
@@ -668,7 +704,7 @@ export function StoryPlayer({
         if (message.name === 'ended') {
           recordMovieTv(message.time, message.duration, true);
           if (auto && canAdvance && canAutoAdvance()) {
-            select(season, episode + 1);
+            selectNext();
             setStellarNextPlay(true);
           }
           return;
@@ -716,7 +752,7 @@ export function StoryPlayer({
         }
         if (nativeBingeNextDuration.current && data?.event === 'time' && typeof data.info === 'number' &&
           data.info >= 0 && data.info <= 5 && canAdvance) {
-          select(season, episode + 1);
+          selectNext();
           setMovieTvNextPlay(true);
           return;
         }
@@ -760,7 +796,8 @@ export function StoryPlayer({
         }
         if (nativeBingeTv) nativeBingeIdentityUncertain.current = true;
         if (auto && canAdvance && (!movieTv || canAutoAdvance())) {
-          select(season, episode + 1);
+          if (movieTv) selectNext();
+          else select(season, episode + 1);
           if (movieTv) setMovieTvNextPlay(true);
         }
       } else if (binge && data?.event === 'error') {
@@ -808,7 +845,7 @@ export function StoryPlayer({
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [auto, canAdvance, canAutoAdvance, episode, episodic, id, isAnimeLike, key, loaded, managedBingeEpisodes, movieTv, notePlayback, pause, position, recordMovieTv, resumeAt, season, select, server, showsEmbed, story,
+  }, [auto, canAdvance, canAutoAdvance, episode, episodic, id, isAnimeLike, key, loaded, managedBingeEpisodes, movieTv, notePlayback, pause, position, recordMovieTv, resumeAt, season, select, selectNext, server, showsEmbed, story,
     stellarIdentity, type, usesIframeEvents]);
 
   function clearLocal() {
@@ -878,15 +915,19 @@ export function StoryPlayer({
   const seasonOptions = type === 'tv'
     ? seasons.map((item) => tvSeasonOption(item.number, item.name))
     : seasonSelectOptions(animeSeasons);
-  const seasonValue = anime ? story.id : String(season);
+  const seasonValue = anime ? story.id : String(sidebarSeason);
   const seasonControl = seasonOptions.length > 1 ? (
     <Select menuClassName="watch-select-menu" aria-label="Season" size="sm" variant="ghost" value={seasonValue}
       className="pk-touch-target" options={seasonOptions} menuWidth={340} searchable={false}
-      triggerLabel={currentSeasonLabel}
+      triggerLabel={browsingOtherSeason ? seasonLabel(sidebarSeason) : currentSeasonLabel}
       onValueChange={(value) => {
         if (value === seasonValue) return;
         if (anime) router.push(`/story/${value}?open=1`);
-        else {
+        else if (movieTvSeries) {
+          const nextSeasonNumber = Number(value);
+          setBrowsedTvSeason(nextSeasonNumber === season ? null : nextSeasonNumber);
+          setRange(null);
+        } else {
           const nextSeasonNumber = Number(value);
           remember(key + ':' + season + ':episode', episode);
           select(nextSeasonNumber, saved(key + ':' + nextSeasonNumber + ':episode') || 1);
@@ -942,7 +983,8 @@ export function StoryPlayer({
               onNext={episodic ? () => {
                 if (!movieTv) setWatchStates(markEpisodeWatched(story.id, season, episode));
                 if (movieTv && (!auto || !canAutoAdvance())) return;
-                if (canAdvance && localFiles[episodeKey(season, episode + 1)]) select(season, episode + 1);
+                if (canAdvance && movieTv && nextTv && localFiles[episodeKey(nextTv.season, nextTv.episode)]) selectNext();
+                else if (!movieTv && canAdvance && localFiles[episodeKey(season, episode + 1)]) select(season, episode + 1);
               } : undefined} />
           ) : isNative ? (
             <AnimePahe key={position} onlineEnabled={onlineEnabled} authorizedEnabled={authorizedEnabled} preferredSource={nativeSource}
@@ -964,7 +1006,7 @@ export function StoryPlayer({
               onOpenEpisodes={movieTv && episodic ? () => void openNativeEpisodes() : undefined}
               autoplayOnMount={movieTv && movieTvNextPlay}
               onPlaybackEnded={movieTv ? () => {
-                if (auto && canAdvance && canAutoAdvance()) { select(season, episode + 1); setMovieTvNextPlay(true); }
+                if (auto && canAdvance && canAutoAdvance()) { selectNext(); setMovieTvNextPlay(true); }
               } : undefined}
               onPlaybackProgress={movieTv ? (time, duration, force) => recordMovieTv(time, duration, false, force) : undefined}
               onPlaybackComplete={movieTv ? (time, duration) => recordMovieTv(time, duration, true) : undefined}
@@ -983,7 +1025,7 @@ export function StoryPlayer({
               onPlaybackProgress={(time, duration, force) => recordMovieTv(time, duration, false, force)}
               onPlaybackComplete={(time, duration) => recordMovieTv(time, duration, true)}
               onEnded={() => {
-                if (canAdvance && canAutoAdvance()) { select(season, episode + 1); setMovieTvNextPlay(true); }
+                if (canAdvance && canAutoAdvance()) { selectNext(); setMovieTvNextPlay(true); }
               }}
               onFallback={() => handleSelectServer('BingeAPI')} />
           ) : showsEmbed && server === 'FrameXTV' ? (
@@ -1030,7 +1072,7 @@ export function StoryPlayer({
             season={season} seasons={seasons.length ? seasons : [{ number: season, name: seasonLabel(season) }]}
             tvId={type === 'tv' ? id : null} episode={episode} watchStates={displayWatchStates}
             canAdvance={canAdvance} auto={auto} error={notice || undefined}
-            onNext={() => { screening.closeEpisodes(); select(season, episode + 1); }}
+            onNext={() => { screening.closeEpisodes(); selectNext(); }}
             onSelect={(s, n) => { if (s !== season || n !== episode) select(s, n); }}
             onRetry={() => { setNotice(''); startLoading(); setReload(n => n + 1); }} />}
           </div>
@@ -1048,11 +1090,11 @@ export function StoryPlayer({
           {episodic && !titleUnavailable && (
             <div className="flex shrink-0 gap-1">
               <Button variant="ghost" size="sm" className="pk-touch-target" aria-label="Previous episode"
-                disabled={!previousAvailable} onClick={() => select(season, episode - 1)}>
+                disabled={!previousAvailable} onClick={selectPrevious}>
                 <SkipBack size={15} aria-hidden="true" /> Previous
               </Button>
               <Button variant="secondary" size="sm" className="pk-touch-target" disabled={!canAdvance}
-                onClick={() => select(season, episode + 1)}>
+                onClick={selectNext}>
                 Next episode <SkipForward size={15} aria-hidden="true" />
               </Button>
             </div>
@@ -1171,18 +1213,21 @@ export function StoryPlayer({
 
         {episodic && !titleUnavailable && (
           <div className="watch-episodes pt-3 sm:pt-5">
-            <EpisodePicker detailedProgress={movieTv && type === 'tv'} sidebar={episodeLayout === "beside" && desktop} episodes={episodes} episode={episode} season={season} seasonControl={seasonControl}
-              watchStates={movieTv ? displayWatchStates : watchStates} onSelect={(n) => { if (n !== episode) select(season, n); }}
-              onToggleWatched={toggleWatched}>
-              {metadataLoading && type === 'tv' && !episodes.length && <p role="status" className="text-sm text-muted">Loading episodes…</p>}
+            <EpisodePicker detailedProgress={movieTv && type === 'tv'} sidebar={episodeLayout === "beside" && desktop} episodes={sidebarEpisodes} episode={browsingOtherSeason ? 0 : episode} season={sidebarSeason} seasonControl={seasonControl}
+              watchStates={movieTv ? displayWatchStates : watchStates} onSelect={(n) => { if (browsingOtherSeason || n !== episode) select(sidebarSeason, n); }}
+              onToggleWatched={n => {
+                if (browsingOtherSeason && id) setWatchStates(toggleMovieTvWatched({ type: 'tv', id, storyId: story.id, season: sidebarSeason, episode: n }));
+                else toggleWatched(n);
+              }}>
+              {(browsingOtherSeason ? browsingLoading : metadataLoading) && type === 'tv' && !sidebarEpisodes.length && <p role="status" className="text-sm text-muted">Loading episodes…</p>}
               {!metadataLoading && !knownTotal && episodes.length > 0 && (
                 <p className="text-xs text-muted">Episode information is unavailable. Availability varies by source.</p>
               )}
-              {max > rangeSize && (
-                <Select menuClassName="watch-select-menu" aria-label="Episode range" size="sm" variant="ghost" value={String(Math.floor((rangeStart - 1) / rangeSize))}
+              {sidebarMax > rangeSize && (
+                <Select menuClassName="watch-select-menu" aria-label="Episode range" size="sm" variant="ghost" value={String(Math.floor((sidebarRangeStart - 1) / rangeSize))}
                   className="pk-touch-target" onValueChange={(value) => setRange(Number(value))}
-                  options={Array.from({ length: Math.ceil(max / rangeSize) }, (_, i) => ({
-                    value: String(i), label: `Episodes ${i * rangeSize + 1}–${Math.min(max, (i + 1) * rangeSize)}`,
+                  options={Array.from({ length: Math.ceil(sidebarMax / rangeSize) }, (_, i) => ({
+                    value: String(i), label: `Episodes ${i * rangeSize + 1}–${Math.min(sidebarMax, (i + 1) * rangeSize)}`,
                   }))} />
               )}
               {episode >= max && nextSeason && (
