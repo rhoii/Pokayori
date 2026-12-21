@@ -25,6 +25,7 @@ import { Select } from '@/components/ui/Select';
 import { MediaTypeBadge } from '@/components/ui/MediaTypeBadge';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { StoryRecommendations } from '@/components/story/StoryRecommendations';
+import { StoryMediaLoading } from '@/components/story/StoryMediaLoading';
 import {
   CrossMediaContinuation,
   WatchContinuation,
@@ -65,29 +66,7 @@ export function formatLanguageName(code: string): string {
 
 const StoryPlayer = dynamic(() => import('../player/StoryPlayer').then(m => m.StoryPlayer), {
   ssr: false,
-  loading: () => (
-    <div
-      role="status"
-      aria-label="Loading player"
-      className="animate-pk-fade rounded-2xl border border-border bg-surface p-4"
-    >
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-xl border border-border bg-bg p-6 text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
-          <span className="font-display text-xs tracking-wide text-muted">Loading player…</span>
-        </div>
-        <div className="hidden space-y-3 rounded-2xl bg-bg p-4 lg:block">
-          <div className="pk-shimmer h-4 w-28 rounded-md bg-elevated" />
-          <div className="pk-shimmer h-9 w-full rounded-xl bg-elevated" />
-          <div className="grid grid-cols-6 gap-1.5">
-            {Array.from({ length: 18 }).map((_, i) => (
-              <div key={i} className="pk-shimmer h-9 rounded-lg bg-elevated" />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  ),
+  loading: () => <StoryMediaLoading mode="watch" />,
 });
 
 function getStatusLabels(isWatchable: boolean): Record<ShelfStatus, string> {

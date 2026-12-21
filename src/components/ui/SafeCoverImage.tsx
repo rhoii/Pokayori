@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   defaultArtworkSizes,
   resolveArtworkSrcSet,
@@ -74,6 +74,17 @@ function CoverImage({
   const [useOriginal, setUseOriginal] = useState(false);
   const [useFallback, setUseFallback] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
+  const handleFailure = useCallback(() => {
+    if (!useFallback && resolvedSrc && !useOriginal && src && (src !== resolvedSrc || srcSet)) {
+      setLoaded(false);
+      setUseOriginal(true);
+    } else if (!useFallback && resolvedSrc && fallbackSrc && fallbackSrc !== src) {
+      setLoaded(false);
+      setUseFallback(true);
+    } else {
+      setFailed(true);
+    }
+  }, [useFallback, resolvedSrc, useOriginal, src, srcSet, fallbackSrc]);
 
   useEffect(() => {
     setFailed(false);
@@ -83,6 +94,22 @@ function CoverImage({
       setLoaded(false);
     }
   }, [resolvedSrc, useOriginal, useFallback]);
+
+  useEffect(() => {
+    const image = imgRef.current;
+    if (!image || loaded || failed) return;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const start = () => { timeout ??= setTimeout(handleFailure, 15000); };
+    // Lazy images should receive their timeout only once they enter view.
+    const observer = !priority && typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) { start(); observer?.disconnect(); }
+      }, { rootMargin: '300px' })
+      : null;
+    if (observer) observer.observe(image);
+    else start();
+    return () => { observer?.disconnect(); clearTimeout(timeout); };
+  }, [loaded, failed, priority, handleFailure]);
 
   if ((!resolvedSrc && !fallbackSrc) || failed) {
     const palette = POSTER_PALETTES[mediaType];
@@ -139,19 +166,7 @@ function CoverImage({
         decoding="async"
         fetchPriority={priority ? 'high' : undefined}
         onLoad={() => setLoaded(true)}
-        onError={() => {
-          // A responsive or resized CDN variant can be unavailable even when
-          // the supplied original exists. Try it once without srcSet.
-          if (!useFallback && resolvedSrc && !useOriginal && src && (src !== resolvedSrc || srcSet)) {
-            setLoaded(false);
-            setUseOriginal(true);
-          } else if (!useFallback && resolvedSrc && fallbackSrc && fallbackSrc !== src) {
-            setLoaded(false);
-            setUseFallback(true);
-          } else {
-            setFailed(true);
-          }
-        }}
+        onError={handleFailure}
         className={`h-full w-full object-cover transition-[opacity,transform] duration-300 ease-out ${
           loaded ? 'scale-100 opacity-100' : 'scale-[1.02] opacity-0'
         }`}

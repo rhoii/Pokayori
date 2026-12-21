@@ -281,7 +281,6 @@ export function ArtHlsPlayer({
               let recovered = false;
               hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
                 if (cancelled) return;
-                setLoading(false);
                 setFallbackNotice(null);
 
                 // Only show Quality selector when multiple levels exist
@@ -394,7 +393,7 @@ export function ArtHlsPlayer({
       art.on('ready', () => {
         if (cancelled) return;
         readyRef.current?.();
-        setLoading(false);
+        if ((art.video?.readyState ?? 0) >= 2) setLoading(false);
         const savedPrefs = loadPlayerPrefs();
         if (savedPrefs.speed !== 1) {
           art.playbackRate = savedPrefs.speed;
@@ -418,6 +417,10 @@ export function ArtHlsPlayer({
           }
         } catch {}
       });
+
+      art.on('video:waiting', () => { if (!cancelled) setLoading(true); });
+      art.on('video:canplay', () => { if (!cancelled) setLoading(false); });
+      art.on('video:playing', () => { if (!cancelled) setLoading(false); });
 
       art.on('video:volumechange', () => {
         savePlayerPrefs({ volume: art.volume, muted: art.muted });
@@ -473,7 +476,7 @@ export function ArtHlsPlayer({
       });
     }
 
-    void mountPlayer();
+    void mountPlayer().catch(() => tryFallbackOrFail('Could not load the video player.'));
 
     return () => {
       cancelled = true;

@@ -228,6 +228,8 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
       return;
     }
     const controller = new AbortController();
+    let timedOut = false;
+    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 15000);
     setLoading(true);
     setFetchError(null);
 
@@ -245,12 +247,12 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
         setLoading(false);
       })
       .catch((err) => {
-        if ((err instanceof Error && err.name === 'AbortError') || reqId !== requestSeqRef.current) return;
+        if ((!timedOut && err instanceof Error && err.name === 'AbortError') || reqId !== requestSeqRef.current) return;
         setFetchError('Could not reach the catalog right now. Please try again.');
         setLoading(false);
-      });
+      }).finally(() => window.clearTimeout(timeout));
 
-    return () => controller.abort();
+    return () => { window.clearTimeout(timeout); controller.abort(); };
   }, [catalogQuery, retryCount, initialStories]);
 
   const loadNextPage = React.useCallback(() => {
@@ -263,6 +265,8 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     loadMoreAbortRef.current?.abort();
     const controller = new AbortController();
     loadMoreAbortRef.current = controller;
+    let timedOut = false;
+    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 15000);
 
     const apiParams = new URLSearchParams(catalogQuery);
     apiParams.set('page', String(nextPage));
@@ -283,10 +287,10 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
         setLoadingMore(false);
       })
       .catch((err) => {
-        if ((err instanceof Error && err.name === 'AbortError') || reqId !== requestSeqRef.current) return;
+        if ((!timedOut && err instanceof Error && err.name === 'AbortError') || reqId !== requestSeqRef.current) return;
         setLoadMoreError('Could not load more titles.');
         setLoadingMore(false);
-      });
+      }).finally(() => window.clearTimeout(timeout));
   }, [catalogQuery, hasMore, loading, loadingMore, page]);
 
   // Automatic infinite scroll near bottom

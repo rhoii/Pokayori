@@ -175,6 +175,21 @@ it('keeps BingeBang native fullscreen and saves progress when switching from the
   expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toContain('/1396/1/2');
 });
 
+it('keeps the new episode loading until its own iframe loads', async () => {
+  render(<StoryPlayer story={story} />);
+  await screen.findByRole('button', { name: 'Episode 1, Story 1' });
+  const old = screen.getByTitle(story.title);
+  fireEvent.load(old);
+  fireEvent.click(screen.getByRole('button', { name: 'Next episode' }));
+  const current = screen.getByTitle(story.title);
+  expect(current).not.toBe(old);
+  expect(screen.getByText('Loading episode…')).toBeInTheDocument();
+  fireEvent.load(old);
+  expect(screen.getByText('Loading episode…')).toBeInTheDocument();
+  fireEvent.load(current);
+  expect(screen.queryByText('Loading episode…')).toBeNull();
+});
+
 it('advances BingeBang on ended without enabling duplicate controls', async () => {
   savePlayerPrefs({ bingebangNativeEpisodes: false });
   render(<StoryPlayer story={story} />);

@@ -1,9 +1,21 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { SafeCoverImage } from './SafeCoverImage';
 
 describe('cover image recovery', () => {
+  it('falls back when an image request stalls', () => {
+    vi.useFakeTimers();
+    try {
+      render(<SafeCoverImage src="https://example.com/stalled.jpg" alt="Story" priority />);
+      act(() => { vi.advanceTimersByTime(15000); });
+      expect(screen.getByRole('img', { name: 'Story' })).toBeInTheDocument();
+      expect(screen.queryByAltText('Story')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('tries the supplied original once, then falls back and resets for a new cover', () => {
     const original = 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/test.jpg';
     const { rerender } = render(<SafeCoverImage src={original} alt="Story" variant="thumbnail" />);

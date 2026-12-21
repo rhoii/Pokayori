@@ -128,6 +128,7 @@ export function QuickSearchModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [liveItems, setLiveItems] = useState<StoryItem[]>([]);
+  const [liveQuery, setLiveQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [retryTick, setRetryTick] = useState(0);
 
@@ -152,6 +153,7 @@ export function QuickSearchModal({
 
     const controller = new AbortController();
     let cancelled = false;
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     setLoading(true);
     setError(null);
 
@@ -160,18 +162,20 @@ export function QuickSearchModal({
         .then((items) => {
           if (cancelled) return;
           setLiveItems(items);
+          setLiveQuery(q);
           setLoading(false);
         })
-        .catch((err) => {
-          if (cancelled || (err instanceof Error && err.name === 'AbortError')) return;
+        .catch(() => {
+          if (cancelled) return;
           setLoading(false);
           setError('Unable to reach the catalog right now.');
-        });
+        }).finally(() => window.clearTimeout(timeout));
     }, 220);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      window.clearTimeout(timeout);
       controller.abort();
     };
   }, [query, open, retryTick]);
@@ -194,7 +198,7 @@ export function QuickSearchModal({
 
   const catalogRows = useMemo<SearchRow[]>(() => {
     const shelfStoryIds = new Set(shelfMatches.map((m) => m.href));
-    return liveItems
+    return (liveQuery === query.trim() ? liveItems : [])
       .filter((item) => !shelfStoryIds.has(storyPath(item)))
       .map((item) => ({
         id: `cat:${item.id}`,
@@ -205,7 +209,7 @@ export function QuickSearchModal({
         year: item.year,
         rating: item.rating,
       }));
-  }, [liveItems, shelfMatches]);
+  }, [liveItems, liveQuery, query, shelfMatches]);
 
   const combinedRows = useMemo(
     () => [...shelfMatches, ...catalogRows],

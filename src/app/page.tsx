@@ -1,4 +1,6 @@
 import React from 'react';
+import { Suspense } from 'react';
+import { HomeLoading } from '@/components/catalog/HomeLoading';
 import { CURATED_BRIDGES } from '@/data/curatedCatalog';
 import { fetchAniListTrending } from '@/lib/api/anilist';
 import { fetchTmdbTrending } from '@/lib/api/tmdb';
@@ -107,7 +109,11 @@ function selectDynamicFeatured(stories: StoryItem[]): StoryItem[] {
   return chosen.slice(0, 5);
 }
 
-export default async function HomePage() {
+export default function HomePage() {
+  return <Suspense fallback={<HomeLoading />}><ResolvedHomePage /></Suspense>;
+}
+
+async function ResolvedHomePage() {
   const [rawStories, animeTrend, mangaTrend, manhwaTrend, movieTrend, tvTrend, latestAll] = await Promise.all([
     queryCatalog({ includeLive: true }),
     fetchAniListTrending('day', 'anime').catch(() => [] as StoryItem[]),

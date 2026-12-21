@@ -16,6 +16,10 @@ import type { ReadingAdaptation } from '@/types/story';
 import { rankRecommendations } from '@/lib/catalog/recommendations';
 import { authorizedFeedUrl } from '@/lib/streaming/providers/authorized-hls';
 import { movieTvFeedConfig } from '@/lib/media/authorizedMovieTv';
+import { Suspense } from 'react';
+import { StoryDetailsLoading } from '@/components/story/StoryDetailsLoading';
+import { StoryMediaLoading } from '@/components/story/StoryMediaLoading';
+import { storyLoadingMode } from '@/lib/catalog/storyLoadingMode';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,6 +76,24 @@ export async function generateMetadata({
 }
 
 export default async function StoryHubPage({
+  params, searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [route, query] = await Promise.all([params, searchParams]);
+  const id = storyRouteId(route.id);
+  const type = getStoryDetail(id)?.story.mediaType;
+  const mode = storyLoadingMode(id, query.open, type);
+  const fallback = mode === 'details' ? <StoryDetailsLoading /> : <StoryMediaLoading mode={mode} />;
+  return (
+    <Suspense key={`${route.id}:${query.open ?? ''}`} fallback={fallback}>
+      <ResolvedStoryHubPage params={Promise.resolve(route)} searchParams={Promise.resolve(query)} />
+    </Suspense>
+  );
+}
+
+async function ResolvedStoryHubPage({
   params,
   searchParams,
 }: {

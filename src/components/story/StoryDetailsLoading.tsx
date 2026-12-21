@@ -1,7 +1,7 @@
 import React from 'react';
 import { Skeleton } from '@/components/ui/Skeleton';
 
-export default function StoryLoading() {
+export function StoryDetailsLoading() {
   return (
     <div
       role="status"

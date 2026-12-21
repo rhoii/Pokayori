@@ -350,6 +350,11 @@ input:-webkit-autofill:focus {
   animation: pk-shimmer 1.6s var(--ease-in-out) infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .pk-shimmer::after { animation: none; }
+  .animate-spin { animation: none; }
+}
+
 [data-theme='sunlit-paper'] .pk-shimmer::after {
   background: linear-gradient(
     90deg,

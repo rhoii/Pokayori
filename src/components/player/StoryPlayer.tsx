@@ -512,6 +512,21 @@ export function StoryPlayer({
     : id ? embedUrl(type, id, season, episode, dub, server === 'VidSrc', start) : '';
 
   const showsEmbed = !nativeSource && server !== 'CinePro' && server !== 'AuthorizedMovieTv' && !local && !upcoming && Boolean(url);
+  const embedKey = url + reload;
+  const screeningEmbed = movieTv && server === 'BingeAPI' && type === 'tv';
+  const [loadedEmbed, setLoadedEmbed] = useState('');
+  const [pendingEmbed, setPendingEmbed] = useState('');
+  const [slowEmbed, setSlowEmbed] = useState('');
+  useEffect(() => {
+    if (!showsEmbed || server === 'FrameXTV') return;
+    if (screeningEmbed) {
+      startLoading();
+      return () => loaded();
+    }
+    const pending = window.setTimeout(() => setPendingEmbed(embedKey), 250);
+    const slow = window.setTimeout(() => setSlowEmbed(embedKey), 12000);
+    return () => { window.clearTimeout(pending); window.clearTimeout(slow); };
+  }, [showsEmbed, server, screeningEmbed, embedKey, startLoading, loaded]);
   const nativeScreening = movieTv && !local && !upcoming && (server === 'CinePro' || server === 'AuthorizedMovieTv');
   const openNativeEpisodes = () => screening.setEpisodesOpen(true);
 
@@ -977,9 +992,16 @@ export function StoryPlayer({
           ) : showsEmbed ? (
             <iframe key={url + reload} ref={frame} title={story.title} src={url}
               referrerPolicy={server === 'Stellar' ? 'strict-origin-when-cross-origin' : 'strict-origin'}
-              onLoad={() => {
+              onLoad={(event) => {
+                if (event.currentTarget !== frame.current || currentPosition.current !== position || currentSource.current !== server) return;
+                setLoadedEmbed(embedKey);
                 if (movieTv) loaded();
                 if (server === 'Stellar') frame.current?.contentWindow?.postMessage({ type: 'STELLAR_EMBED_INIT' }, STELLAR_ORIGIN);
+              }}
+              onError={(event) => {
+                if (event.currentTarget !== frame.current) return;
+                setPendingEmbed(embedKey);
+                setSlowEmbed(embedKey);
               }}
               allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
               allowFullScreen
@@ -988,6 +1010,13 @@ export function StoryPlayer({
             <div role="status" className="grid aspect-video w-full place-content-center rounded-xl bg-surface p-5 text-center">
               <p className="font-display text-xl font-semibold">No player available</p>
               {externalLinks.length > 0 && <p className="mt-1 text-sm text-muted">Check the other ways to watch below.</p>}
+            </div>
+          )}
+          {showsEmbed && !screeningEmbed && server !== 'FrameXTV' && pendingEmbed === embedKey && loadedEmbed !== embedKey && (
+            <div role="status" className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-surface text-sm text-muted">
+              {slowEmbed === embedKey ? 'Player is taking longer than expected.' : 'Loading player…'}
+              {slowEmbed === embedKey && <button type="button" className="pointer-events-auto rounded-md border border-border px-3 py-1 text-ink"
+                onClick={() => setReload(n => n + 1)}>Retry</button>}
             </div>
           )}
           {movieTv && server === 'BingeAPI' && type === 'tv' && showsEmbed && !titleUnavailable && <>

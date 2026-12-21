@@ -591,7 +591,9 @@ function ReadingCanvas({
         }));
         clearTimeout(retryTimersRef.current[idx]);
         retryTimersRef.current[idx] = setTimeout(() => {
-          void chapterRef.current.refreshPages?.().then((fresh) => {
+          const bookmark = chapterRef.current.bookmark;
+          void chapterRef.current.refreshPages?.().catch(() => null).then((fresh) => {
+            if (chapterRef.current.bookmark !== bookmark) return;
             if (fresh?.pages?.length) {
               onUpdateUrls(fresh.pages, fresh.dataSaverPages, fresh.expiresAt);
               const freshUrl =
@@ -663,6 +665,7 @@ function ReadingCanvas({
 
   const retrySinglePage = useCallback(
     async (idx: number) => {
+      const bookmark = chapterRef.current.bookmark;
       setEntries((prev) => ({
         ...prev,
         [idx]: {
@@ -675,7 +678,8 @@ function ReadingCanvas({
       }));
 
       if (chapterRef.current.refreshPages) {
-        const fresh = await chapterRef.current.refreshPages();
+        const fresh = await chapterRef.current.refreshPages().catch(() => null);
+        if (chapterRef.current.bookmark !== bookmark) return;
         if (fresh?.pages?.length) {
           onUpdateUrls(fresh.pages, fresh.dataSaverPages, fresh.expiresAt);
           const freshUrl =
@@ -861,6 +865,10 @@ function ReadingCanvas({
       >
         {activeSrc ? (
           <>
+            {status !== 'loaded' && (
+              <div role="status" aria-label={`Loading page ${idx + 1}`}
+                className="pk-shimmer pointer-events-none absolute inset-0 bg-elevated" />
+            )}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               ref={(imgEl) => {
@@ -874,9 +882,13 @@ function ReadingCanvas({
               loading="eager"
               decoding="async"
               fetchPriority={isHighPriority ? 'high' : 'auto'}
-              onLoad={(e) => handleImageLoad(idx, e.currentTarget)}
-              onError={() => handleImageError(idx)}
-              className={`block select-none ${effectiveMode !== 'vertical' && prefs.fit === 'screen'
+              onLoad={(e) => {
+                if (entriesRef.current[idx]?.src === e.currentTarget.getAttribute('src')) handleImageLoad(idx, e.currentTarget);
+              }}
+              onError={(e) => {
+                if (entriesRef.current[idx]?.src === e.currentTarget.getAttribute('src')) handleImageError(idx);
+              }}
+              className={`block select-none ${status !== 'loaded' ? 'opacity-0' : ''} ${effectiveMode !== 'vertical' && prefs.fit === 'screen'
                 ? 'h-auto max-h-[75dvh] w-auto max-w-full object-contain' : 'h-auto w-full'}`}
             />
             {status === 'retrying' && (

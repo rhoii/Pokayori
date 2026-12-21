@@ -93,6 +93,21 @@ describe('ArtHlsPlayer with public HLS test stream', () => {
     vi.clearAllMocks();
   });
 
+  it('keeps loading until playable and shows buffering again until playback resumes', async () => {
+    render(<ArtHlsPlayer title="Video" sources={[{ id: 's1', url: PUBLIC_HLS_TEST_STREAM, type: 'hls', label: 'HLS' }]}
+      resumeKey="test:loading" />);
+    await waitFor(() => expect(artInstances).toHaveLength(1));
+    expect(screen.getByRole('status')).toHaveTextContent('Loading HLS');
+    act(() => { hlsInstances[0].handlers.hlsManifestParsed('hlsManifestParsed'); });
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    act(() => { artInstances[0].handlers['video:canplay'](); });
+    expect(screen.queryByRole('status')).toBeNull();
+    act(() => { artInstances[0].handlers['video:waiting'](); });
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    act(() => { artInstances[0].handlers['video:playing'](); });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('adds the episode trigger and one fullscreen control without rebuilding for callback changes', async () => {
     const open = vi.fn();
     const fullscreen = vi.fn();

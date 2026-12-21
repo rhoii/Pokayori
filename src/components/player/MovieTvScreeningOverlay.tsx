@@ -12,7 +12,7 @@ export function MovieTvScreeningOverlay({ screening, episodic, episodes, season,
   auto: boolean; error?: string; onNext: () => void; onSelect: (season: number, episode: number) => void;
   onRetry: () => void;
 }) {
-  if (!screening.active && !screening.episodesOpen) return null;
+  if (!screening.active && !screening.episodesOpen && !screening.loading) return null;
   return <>
     {screening.episodesOpen && <MovieTvEpisodeModal season={season} seasons={seasons} tvId={tvId} episode={episode}
       episodes={episodes} watchStates={watchStates} onClose={screening.closeEpisodes}

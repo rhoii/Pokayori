@@ -392,10 +392,23 @@ export function OnlineChapters({
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
       const qs = new URLSearchParams({ chapter: chapterId });
       if (activeProviderId !== 'mangakatana') qs.set('provider', activeProviderId);
-      const response = await fetch('/api/chapters?' + qs.toString(), {
-        signal,
-      });
-      const data = await response.json();
+      const request = new AbortController();
+      const abort = () => request.abort();
+      if (signal?.aborted) abort();
+      else signal?.addEventListener('abort', abort, { once: true });
+      const timeout = window.setTimeout(abort, 30000);
+      let response: Response;
+      let data;
+      try {
+        response = await fetch('/api/chapters?' + qs.toString(), { signal: request.signal });
+        data = await response.json();
+      } catch (error) {
+        if (request.signal.aborted && !signal?.aborted) throw new Error('Chapter request timed out. Please try again.');
+        throw error;
+      } finally {
+        window.clearTimeout(timeout);
+        signal?.removeEventListener('abort', abort);
+      }
       if (!response.ok || !Array.isArray(data.pages) || !data.pages.length) {
         throw new Error(data?.error || 'Could not load this chapter.');
       }
@@ -667,6 +680,8 @@ export function OnlineChapters({
   useEffect(() => {
     const controller = new AbortController();
     const reqId = ++catalogReqIdRef.current;
+    let timedOut = false;
+    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 30000);
     setCatalogLoading(true);
     setBusy(false);
     setUnavailableEmpty(false);
@@ -821,16 +836,17 @@ export function OnlineChapters({
         }
       })
       .catch((err) => {
-        if (!controller.signal.aborted && reqId === catalogReqIdRef.current) {
+        if ((!controller.signal.aborted || timedOut) && reqId === catalogReqIdRef.current) {
           setCatalogLoading(false);
           setStatus('');
           setLoadError(
             err instanceof Error && err.message ? err.message : 'Could not reach chapter source.'
           );
         }
-      });
+      }).finally(() => window.clearTimeout(timeout));
 
     return () => {
+      window.clearTimeout(timeout);
       controller.abort();
     };
   }, [

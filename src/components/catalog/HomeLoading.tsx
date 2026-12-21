@@ -1,7 +1,7 @@
 import React from 'react';
 import { PokayoriLogo } from '@/components/layout/PokayoriLogo';
 
-export default function Loading() {
+export function HomeLoading() {
   return (
     <div
       role="status"
