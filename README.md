@@ -1,6 +1,9 @@
 ![Pokayori, a cozy home for stories](docs/bookshop-banner.svg)
 
-[Visit Pokayori](https://pokayori.vercel.app/) · [Inside Pokayori](#inside-pokayori) · [Architecture](#architecture) · [Getting started](#getting-started)
+[![Visit Pokayori](docs/nav-visit.svg)](https://pokayori.vercel.app/)
+[![Inside Pokayori](docs/nav-inside.svg)](#inside-pokayori)
+[![Architecture](docs/nav-architecture.svg)](#architecture)
+[![Getting started](docs/nav-start.svg)](#getting-started)
 
 ## Inside Pokayori
 
@@ -18,7 +21,7 @@ Pokayori brings movies, TV, anime, donghua, manga and manhwa into a local-first 
 - **Themes** include Midnight Lamp, Warm Sepia and Sunlit Paper.
 
 <details>
-<summary>More views from the bookshop</summary>
+<summary><img src="docs/nav-views.svg" alt="More views from the bookshop" /></summary>
 
 Screenshots use a sample shelf.
 

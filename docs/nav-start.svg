@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="158" height="36" viewBox="0 0 158 36" role="img" aria-label="Getting started">
+  <rect x=".5" y=".5" width="157" height="35" rx="7" fill="#30231a" stroke="#785535"/>
+  <g transform="translate(11 9) scale(.75)" fill="none" stroke="#e3b877" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l6 6-6 6M13 18h7"/></g>
+  <text x="36" y="23" fill="#f3dfbc" font-family="Arial, sans-serif" font-size="13" font-weight="600">Getting started</text>
+</svg>

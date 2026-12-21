@@ -31,6 +31,7 @@ next-env.d.ts
 /docs/*
 !/docs/architecture.svg
 !/docs/bookshop-banner.svg
+!/docs/nav-*.svg
 !/docs/screenshots/
 /docs/screenshots/*
 !/docs/screenshots/*.png
