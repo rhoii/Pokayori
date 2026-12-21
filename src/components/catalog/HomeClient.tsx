@@ -863,15 +863,10 @@ export function HomeClient({
                     const watchable = isWatchable(story.mediaType);
                     const unitLine = formatUpdateUnit(story);
                     const timeLine = formatReleaseDateLabel(story.releaseDate);
-                    const directHref =
-                      story.latestChapter || story.totalUnits
-                        ? storyPath(story) + '?open=1'
-                        : storyPath(story);
-
                     return (
                       <Link
                         key={story.id}
-                        href={directHref}
+                        href={storyPath(story)}
                         className="group flex items-center gap-4 rounded-lg p-1 transition-colors hover:bg-surface/65"
                       >
                         <div className="relative h-[90px] w-[60px] shrink-0 overflow-hidden rounded-lg bg-surface">

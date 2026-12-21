@@ -97,6 +97,26 @@ describe('HomeClient discovery, trending & independent navigation', () => {
     expect(formatChapterLabel(formatChapterLabel('Chapter 25.5'))).toBe('Chapter 25.5');
   });
 
+  it('links every Latest Updates format to details without opening playback or reading', () => {
+    const updates = [
+      story({ id: 'manga-test', title: 'Manga update', mediaType: 'manga', latestChapter: 'Chapter 12', unitLabel: 'ch' }),
+      story({ id: 'manhwa-test', title: 'Manhwa update', mediaType: 'manhwa', latestChapter: 'Chapter 8', unitLabel: 'ch' }),
+      story({ id: 'anime-test', title: 'Anime update', mediaType: 'anime' }),
+      story({ id: 'tmdb-movie-123', title: 'Movie update', mediaType: 'movie' }),
+      story({ id: 'tmdb-tv-456', title: 'TV update', mediaType: 'tv' }),
+    ];
+    render(<ToastProvider><ShelfProvider><HomeClient stories={updates} featuredStories={[updates[0]]}
+      bridges={[]} trendingIds={[]} initialLatestUpdates={updates} /></ShelfProvider></ToastProvider>);
+    const section = within(screen.getByRole('region', { name: 'Latest Updates' }));
+    for (const item of updates) {
+      expect(section.getByRole('link', { name: new RegExp(item.title) })).toHaveAttribute(
+        'href', item.id === 'tmdb-movie-123' ? '/story/movie-update-movie-123' :
+          item.id === 'tmdb-tv-456' ? '/story/tv-update-tv-456' : '/story/' + item.id,
+      );
+    }
+    expect(section.getByText(/Chapter 12/)).toBeInTheDocument();
+  });
+
   it('synchronizes Latest Updates prev/next arrows, incomplete final page alignment, and category switching', async () => {
     const updates = Array.from({ length: 13 }, (_, idx) =>
       story({
