@@ -65,14 +65,30 @@ npm test
 
 Run focused tests with `npx vitest run <test-path>`. `npm run build` creates a production build and `npm run start` serves it. Use HTTPS for public deployments and configure environment variables in the host's server settings.
 
-## Project guide
+## Design
 
-- `src/app/` contains routes and API handlers.
-- `src/components/player/`, `reader/`, and `shelf/` contain the viewing, reading and library interfaces.
-- `src/lib/streaming/` and `src/lib/manga/` contain media integration contracts and resolution logic.
-- `src/lib/store/` and `src/lib/media/` contain local state and playback helpers.
-- [DESIGN.md](DESIGN.md) describes the visual system.
-- [PRODUCT.md](PRODUCT.md) describes product scope and constraints.
+Pokayori uses a Midnight Bookshop theme with warm gold accents, walnut shelves and readable typography. Crimson Pro is used for headings and DM Sans for controls and body text. Choose Midnight Lamp, Warm Sepia or Sunlit Paper in settings. See [DESIGN.md](DESIGN.md) for details.
+
+## Architecture
+
+Pokayori uses Next.js and React for the interface and server routes. Pages use shared components for browsing, watching and reading. API routes and library modules handle catalog data and media integrations. Shelf and progress preferences are stored in the browser.
+
+## Folder structure
+
+```text
+src/
+  app/          # Pages and API routes
+  components/   # Shared UI, player, reader and shelf
+  data/         # Curated catalog data
+  hooks/        # React hooks
+  lib/          # Catalog, media and storage logic
+  types/        # TypeScript types
+public/         # Static assets
+scripts/        # Development utilities
+docs/           # Documentation assets
+```
+
+See [PRODUCT.md](PRODUCT.md) for product scope.
 
 ## Data and licensing
 
