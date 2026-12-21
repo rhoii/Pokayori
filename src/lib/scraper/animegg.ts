@@ -1,4 +1,4 @@
-// Adapted from Yorumi backend/src/scraper/animegg.ts. See Yorumi-LICENSE.txt.
+// Adapted from Yorumi backend/src/scraper/animegg.ts. See THIRD_PARTY_NOTICES.txt.
 import {load} from 'cheerio';
 import {compliantFetch} from './httpClient';
 

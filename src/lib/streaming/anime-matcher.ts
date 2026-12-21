@@ -2,7 +2,7 @@
  * Anime title, season, prequel-offset, and episode matching utilities.
  *
  * Attribution:
- * - Season extraction adapted from Yorumi (MIT License — see src/lib/scraper/Yorumi-LICENSE.txt).
+ * - Season extraction adapted from Yorumi (MIT License — see THIRD_PARTY_NOTICES.txt).
  * - Dice-coefficient similarity, movie/TV penalties, and prequel episode-offset traversal
  *   adapted from Kuhi API v3.0 `src/providers/_match.py` (MIT License, github.com/aryaniiil/anime-api).
  */
