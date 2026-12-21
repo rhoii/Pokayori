@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="250" viewBox="0 0 960 250" role="img" aria-labelledby="title">
+  <title id="title">Pokayori, the Midnight Bookshop</title>
+  <defs>
+    <linearGradient id="wall" x2="1" y2="1"><stop stop-color="#352317"/><stop offset="1" stop-color="#1b1510"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#d99642" stop-opacity=".28"/><stop offset="1" stop-color="#d99642" stop-opacity="0"/></radialGradient>
+    <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#9b6639"/><stop offset=".35" stop-color="#674225"/><stop offset="1" stop-color="#3d291b"/></linearGradient>
+  </defs>
+  <rect width="960" height="250" rx="14" fill="url(#wall)"/>
+  <ellipse cx="773" cy="105" rx="210" ry="155" fill="url(#light)"/>
+  <rect x="12" y="12" width="936" height="226" rx="8" fill="none" stroke="#755334"/>
+  <path d="M43 62 H98 M43 188 H407" stroke="#a87b49"/>
+  <text x="43" y="113" fill="#f4dfba" font-family="Georgia, serif" font-size="51">Pokayori</text>
+  <text x="45" y="148" fill="#d7b98c" font-family="Arial, sans-serif" font-size="17">A cozy home for stories</text>
+  <g stroke="#ad814c" stroke-width="2" fill="none">
+    <path d="M612 207 H924 M622 207 V53 M922 207 V53"/>
+    <path d="M638 201 V105 Q638 100 643 100 H662 V201 M667 201 V82 H689 V201 M694 201 V116 H714 V201"/>
+    <path d="M832 201 L820 111 L838 108 L851 201 M855 201 V90 H876 V201 M881 201 V104 H902 V201"/>
+  </g>
+  <g fill="#64402b" stroke="#a57948"><rect x="640" y="103" width="20" height="97" rx="2"/><rect x="669" y="85" width="18" height="115" rx="2"/></g>
+  <rect x="696" y="118" width="16" height="82" rx="2" fill="#39483b" stroke="#77816a"/>
+  <rect x="857" y="92" width="17" height="108" rx="2" fill="#39454a" stroke="#73818a"/>
+  <rect x="883" y="106" width="17" height="94" rx="2" fill="#673b35" stroke="#a06a51"/>
+  <g stroke="#c09355" stroke-width="3" fill="none" stroke-linejoin="round">
+    <circle cx="769" cy="66" r="8"/>
+    <path d="M750 84 Q769 71 788 84 L787 88 H751 Z M753 90 Q742 102 740 139 Q739 154 754 158 H784 Q799 154 798 139 Q796 102 785 90 Z"/>
+    <path d="M754 161 H784 L790 170 H748 Z" fill="#ad814c"/>
+  </g>
+  <path d="M769 100 Q754 122 755 138 Q756 151 769 153 Q782 151 783 138 Q784 122 769 100" fill="#efd09b"/>
+  <path d="M770 119 Q758 138 769 145 Q782 138 770 119" fill="#d79236"/>
+  <rect x="602" y="201" width="332" height="17" rx="3" fill="url(#wood)" stroke="#a77949"/>
+</svg>

@@ -29,6 +29,8 @@ next-env.d.ts
 
 # Local planning & audit docs
 /docs/*
+!/docs/architecture.svg
+!/docs/bookshop-banner.svg
 !/docs/screenshots/
 /docs/screenshots/*
 !/docs/screenshots/*.png

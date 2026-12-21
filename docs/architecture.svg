@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="390" viewBox="0 0 960 390" role="img" aria-labelledby="title desc">
+  <title id="title">Pokayori architecture</title>
+  <desc id="desc">The browser runs shared React pages and stores shelf data locally. Next.js API routes connect the interface to catalog and media integrations.</desc>
+  <rect width="960" height="390" rx="16" fill="#211810"/>
+  <rect x="12" y="12" width="936" height="366" rx="10" fill="none" stroke="#63472d"/>
+  <g font-family="Georgia, serif" fill="#f1d9ad">
+    <text x="40" y="50" font-size="24">Inside the library</text>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="12" letter-spacing="1.6" fill="#c8a57b">
+    <text x="42" y="83">BROWSER</text>
+    <text x="535" y="83">SERVER</text>
+  </g>
+  <rect x="40" y="96" width="410" height="245" rx="10" fill="#302218" stroke="#745436"/>
+  <rect x="510" y="96" width="410" height="245" rx="10" fill="#302218" stroke="#745436"/>
+  <g fill="#47301f" stroke="#9b7148">
+    <rect x="62" y="119" width="366" height="79" rx="7"/>
+    <rect x="62" y="237" width="366" height="79" rx="7"/>
+    <rect x="532" y="119" width="366" height="79" rx="7"/>
+    <rect x="532" y="237" width="174" height="79" rx="7"/>
+    <rect x="724" y="237" width="174" height="79" rx="7"/>
+  </g>
+  <g stroke="#d4a461" stroke-width="2" fill="none">
+    <path d="M245 198 V237 M428 158 H532 M715 198 V218 H619 V237 M715 218 H811 V237"/>
+  </g>
+  <g fill="#d4a461">
+    <path d="M240 229 L245 237 L250 229 Z M524 153 L532 158 L524 163 Z M614 229 L619 237 L624 229 Z M806 229 L811 237 L816 229 Z"/>
+  </g>
+  <g font-family="Georgia, serif" font-size="20" fill="#fae7c5">
+    <text x="80" y="150">Pages &amp; components</text>
+    <text x="80" y="268">Local library</text>
+    <text x="550" y="150">Next.js API routes</text>
+    <text x="548" y="268">Catalog</text>
+    <text x="740" y="268">Media</text>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="13" fill="#d3bb9a">
+    <text x="80" y="175">Browse, Watch, Reader, My Shelf</text>
+    <text x="80" y="293">Shelf, progress and theme preferences</text>
+    <text x="550" y="175">Request handling and server-side logic</text>
+    <text x="548" y="293">Story metadata</text>
+    <text x="740" y="293">Media requests</text>
+  </g>
+  <text x="42" y="363" font-family="Arial, sans-serif" font-size="12" fill="#c8a57b">Pokayori · Next.js &amp; React</text>
+</svg>
