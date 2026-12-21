@@ -1,4 +1,4 @@
-import { episodeKey, getEpisodeStates, saveEpisodePlayback, toggleEpisodeWatched, WATCHED_THRESHOLD, type EpisodeWatchMap, type EpisodeWatchState } from './watched';
+import { episodeKey, getEpisodeStates, saveEpisodePlayback, toggleEpisodeWatched, type EpisodeWatchMap, type EpisodeWatchState } from './watched';
 
 export type MovieTvProgressIdentity = { type: 'movie' | 'tv'; id: number; storyId: string; season: number; episode: number };
 const prefix = (type: 'movie' | 'tv', id: number) => `pokayori:movie-tv:progress:v1:${type}:${id}:`;
@@ -53,7 +53,7 @@ export function movieTvResume(id: MovieTvProgressIdentity): number {
     const legacy = localStorage.getItem(`pokayori:play:${id.storyId}:${id.season}:${id.episode}`);
     const raw = localStorage.getItem(prefix(id.type, id.id) + episodeKey(id.season, id.episode));
     const state = raw ? JSON.parse(raw) as EpisodeWatchState : null;
-    if (state) return valid(state.seconds) && (!state.duration || state.seconds < state.duration) ? Math.floor(state.seconds) : 0;
+    if (state) return state.status !== 'watched' && valid(state.seconds) && (!state.duration || state.seconds < state.duration) ? Math.floor(state.seconds) : 0;
     return legacy !== null && valid(Number(legacy)) ? Math.floor(Number(legacy)) : 0;
   } catch { return 0; }
 }
@@ -66,12 +66,18 @@ export function saveMovieTvProgress(id: MovieTvProgressIdentity, time: number, d
       getEpisodeStates(id.storyId)[episodeKey(id.season, id.episode)];
     if (old?.updatedAt && old.updatedAt > observedAt) return movieTvEpisodeStates(id.storyId, id.type, id.id);
     const length = duration && Number.isFinite(duration) && duration > 0 ? duration : old?.duration;
-    const sample = playbackProgress(ended && time === 0 ? old?.seconds ?? 0 : time, length);
+    const sample = playbackProgress(time, length);
     if (!sample || (sample.seconds === 0 && !old)) return null;
+    if (sample.seconds === 0 && old?.status === 'watched') return movieTvEpisodeStates(id.storyId, id.type, id.id);
+    // An ended event far from the reported duration is unreliable for embeds.
+    // Embed time updates can lag the ended event by several seconds.
+    const completed = ended && sample.seconds > 0 && Boolean(length && length - sample.seconds <= Math.min(15, length * 0.05));
+    const previouslyWatched = old?.status === 'watched' || old?.previouslyWatched === true;
     const state: EpisodeWatchState = { ...sample, updatedAt: observedAt,
-      status: old?.status === 'watched' || (sample.progress ?? 0) >= WATCHED_THRESHOLD ? 'watched' : 'in_progress' };
+      status: completed ? 'watched' : 'in_progress',
+      ...(!completed && previouslyWatched ? { previouslyWatched: true } : {}) };
     localStorage.setItem(key, JSON.stringify(state));
-    localStorage.setItem(`pokayori:play:${id.storyId}:${id.season}:${id.episode}`, String(ended ? 0 : sample.seconds));
+    localStorage.setItem(`pokayori:play:${id.storyId}:${id.season}:${id.episode}`, String(completed ? 0 : sample.seconds));
     saveEpisodePlayback(id.storyId, id.season, id.episode, state);
     return movieTvEpisodeStates(id.storyId, id.type, id.id);
   } catch { return null; }

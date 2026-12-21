@@ -23,14 +23,32 @@ describe('movie and TV playback progress', () => {
     expect(movieTvResume(first)).toBe(0);
   });
 
-  it('uses the watched threshold and supports unmarking', () => {
+  it('completes only on a genuine end and supports unmarking', () => {
     expect(saveMovieTvProgress(first, 84, 100)?.['1:4'].status).toBe('in_progress');
-    expect(saveMovieTvProgress(first, 85, 100)?.['1:4'].status).toBe('watched');
+    expect(saveMovieTvProgress(first, 85, 100)?.['1:4'].status).toBe('in_progress');
     expect(movieTvResume(first)).toBe(85);
     expect(saveMovieTvProgress(first, 100, 100, true)?.['1:4'].status).toBe('watched');
     expect(movieTvResume(first)).toBe(0);
     expect(toggleMovieTvWatched(first)['1:4']).toBeUndefined();
     expect(movieTvEpisodeStates(first.storyId, 'tv', first.id)['1:4']).toBeUndefined();
+  });
+
+  it('keeps a near-finished episode in progress and never creates the next episode', () => {
+    expect(saveMovieTvProgress(first, 3142, 3223)?.['1:4']).toMatchObject({
+      status: 'in_progress', seconds: 3142, duration: 3223,
+    });
+    expect(movieTvEpisodeStates(first.storyId, 'tv', first.id)['1:5']).toBeUndefined();
+    expect(saveMovieTvProgress(first, 3223, 3223, true)?.['1:4'].status).toBe('watched');
+    expect(movieTvEpisodeStates(first.storyId, 'tv', first.id)['1:5']).toBeUndefined();
+  });
+
+  it('tracks a replay separately from historical completion', () => {
+    saveMovieTvProgress(first, 100, 100, true);
+    expect(saveMovieTvProgress(first, 12, 100)?.['1:4']).toMatchObject({
+      status: 'in_progress', seconds: 12, previouslyWatched: true,
+    });
+    expect(movieTvResume(first)).toBe(12);
+    expect(saveMovieTvProgress(first, 100, 100, true)?.['1:4'].status).toBe('watched');
   });
 
   it('does not complete an episode on an early ended event or without a duration', () => {

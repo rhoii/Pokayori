@@ -18,7 +18,7 @@ vi.mock('next/navigation', async (importOriginal) => ({
 }));
 
 beforeEach(()=>{savePlayerPrefs({ bingebangNativeEpisodes: false, bingebangManagedEpisodes: true }); vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{}))); vi.stubGlobal("scrollTo",vi.fn());});
-afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();document.documentElement.removeAttribute('data-theme');});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();document.documentElement.removeAttribute('data-theme');window.history.replaceState(null, '', '/');});
 
 function choose(label: string, option: string) {
   fireEvent.click(screen.getByLabelText(label));
@@ -184,6 +184,7 @@ it('shows real BingeBang progress, isolates episodes, resumes and completes on e
   expect(post).toHaveBeenCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 183 }, 'https://bingeapi.st');
   send('seek', 183);
   send('seek', 3000);
+  send('time', 3522);
   send('ended', null);
   expect(localStorage.getItem('pokayori:watch-progress:tmdb-tv-1396')).toContain('"status":"watched"');
   expect(screen.getByText('Watched')).toBeInTheDocument();

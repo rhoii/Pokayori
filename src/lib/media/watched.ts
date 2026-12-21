@@ -12,6 +12,8 @@ export interface EpisodeWatchState {
   seconds?: number;
   duration?: number;
   updatedAt?: number;
+  /** A previous viewing completed before the current replay began. */
+  previouslyWatched?: boolean;
 }
 
 export type EpisodeWatchMap = Record<string, EpisodeWatchState>;
@@ -45,6 +47,7 @@ export function getEpisodeStates(storyId: string): EpisodeWatchMap {
             ...(typeof state.seconds === 'number' && Number.isFinite(state.seconds) && state.seconds >= 0 ? { seconds: state.seconds } : {}),
             ...(typeof state.duration === 'number' && Number.isFinite(state.duration) && state.duration > 0 ? { duration: state.duration } : {}),
             ...(typeof state.updatedAt === 'number' && Number.isFinite(state.updatedAt) ? { updatedAt: state.updatedAt } : {}),
+            ...(state.previouslyWatched === true ? { previouslyWatched: true } : {}),
           };
         }
       }
@@ -60,7 +63,7 @@ export function getEpisodeStates(storyId: string): EpisodeWatchMap {
 export function saveEpisodePlayback(storyId: string, season: number, episode: number, state: EpisodeWatchState): EpisodeWatchMap {
   const next = getEpisodeStates(storyId);
   const key = episodeKey(season, episode);
-  if (next[key]?.status === 'watched' && state.status === 'in_progress') return next;
+  if (next[key]?.status === 'watched' && state.status === 'in_progress' && !state.previouslyWatched) return next;
   next[key] = state;
   saveEpisodeStates(storyId, next, state.status === 'in_progress' && (state.seconds ?? 0) > 0);
   return next;

@@ -16,7 +16,7 @@ import { useOptionalShelf } from '@/lib/store/shelfStore';
 import { useRouter } from 'next/navigation';
 import type { AnimeSeasonEntry, StoryItem, StoryRelation } from '@/types/story';
 import { anilistId, aniXoUrl, bingeApiUrl, cineSrcUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl, vixSrcUrl } from '@/lib/media/providers';
-import { episodeKey, getEpisodeStates, markEpisodeInProgress, markEpisodeWatched, toggleEpisodeWatched, WATCHED_THRESHOLD, type EpisodeWatchMap } from '@/lib/media/watched';
+import { episodeKey, getEpisodeStates, markEpisodeInProgress, markEpisodeWatched, toggleEpisodeWatched, type EpisodeWatchMap } from '@/lib/media/watched';
 import { notifyProgressChanged } from '@/lib/media/progressEvents';
 import { loadPlayerPrefs, savePlayerPrefs } from '@/lib/media/playerPrefs';
 import { useStreamingProviders } from '@/hooks/useStreamingSources';
@@ -116,6 +116,14 @@ function savedSeason(key: string) {
   }
 }
 
+function addressNumber(name: 'season' | 'episode', minimum: number) {
+  if (typeof window === 'undefined') return null;
+  const value = new URLSearchParams(window.location.search).get(name);
+  if (value === null || !/^\d+$/.test(value)) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number >= minimum ? number : null;
+}
+
 function seasonLabel(season: number) {
   return season === 0 ? 'Specials' : `Season ${season}`;
 }
@@ -147,9 +155,10 @@ export function StoryPlayer({
     (story.originalLanguage?.toLowerCase() === 'ja' && (story.genres ?? []).some((g) => /animation/i.test(g))) ||
     ['spirited-away-movie', 'a-silent-voice-movie', 'look-back-movie'].includes(story.id);
   const key = 'pokayori:play:' + story.id;
-  const [season, setSeason] = useState(() => type === 'tv' ? savedSeason(key + ':season') : 1);
+  const [season, setSeason] = useState(() => type === 'tv'
+    ? (!isAnimeLike ? addressNumber('season', 0) : null) ?? savedSeason(key + ':season') : 1);
   const [episode, setEpisode] = useState(() => episodic
-    ? Math.min(saved(key + ':episode') || 1, solo ? 12 : anime ? story.totalUnits || Infinity : Infinity)
+    ? Math.min((type === 'tv' && !isAnimeLike ? addressNumber('episode', 1) : null) ?? (saved(key + ':episode') || 1), solo ? 12 : anime ? story.totalUnits || Infinity : Infinity)
     : 1);
   usePlaybackTitle(playbackTitle(story.title, type === 'tv' ? 'tv' : anime && episodic ? 'anime' : undefined,
     episodic ? episode : undefined, season));
@@ -182,7 +191,7 @@ export function StoryPlayer({
     const key = episodeKey(season, episode);
     const progress = playbackProgress(liveSample.time, liveSample.duration ?? watchStates[key]?.duration);
     return progress ? { ...watchStates, [key]: { ...progress,
-      status: watchStates[key]?.status === 'watched' || (progress.progress ?? 0) >= WATCHED_THRESHOLD ? 'watched' as const : 'in_progress' as const } } : watchStates;
+      status: 'in_progress' as const } } : watchStates;
   }, [movieTv, liveSample, position, season, episode, watchStates]);
   useEffect(() => {
     if (!movieTv || (type !== 'movie' && type !== 'tv')) return;
@@ -215,7 +224,12 @@ export function StoryPlayer({
   const lastIframeSaveRef = useRef(-1);
   const movieTvBingeDuration = useRef<number | null>(null);
   const nativeBingeIdentityUncertain = useRef(false);
+  const nativeBingeNextDuration = useRef<number | null>(null);
   const bingeTime = useRef(0);
+  const bingePlaying = useRef(false);
+  const bingeFinished = useRef(false);
+  const bingeSeekNearEnd = useRef(false);
+  const nearEndSeek = useRef<{ time: number; at: number } | null>(null);
   const bingeRestore = useRef<{ time: number; sentAt: number } | null>(null);
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState('');
@@ -277,6 +291,8 @@ export function StoryPlayer({
   }, [movieTv, loaded, position, server, canAdvance, tick, resumeScreening]);
 
   const select = useCallback((s: number, e: number) => {
+    // All navigation paths share this lock, including an ended event racing a click.
+    if (movieTv && (currentPosition.current !== position || (s === season && e === episode))) return;
     if (movieTv && id && (type === 'movie' || type === 'tv') && sample.current?.position === position && sample.current.time > 0) {
       const states = saveMovieTvProgress({ type, id, storyId: story.id, season, episode }, sample.current.time, sample.current.duration, false, sample.current.observedAt);
       if (states) setWatchStates(states);
@@ -303,23 +319,44 @@ export function StoryPlayer({
     remember(key + ':season', s);
     remember(key + ':episode', e);
     remember(key + ':' + s + ':episode', e);
+    if (movieTv && type === 'tv' && typeof window !== 'undefined') {
+      const address = new URL(window.location.href);
+      address.searchParams.set('season', String(s));
+      address.searchParams.set('episode', String(e));
+      window.history.replaceState(window.history.state, '', address);
+    }
   }, [key, resumeAt, movieTv, id, type, story.id, season, episode, position, screeningActive, startLoading]);
 
   const recordMovieTv = useCallback((time: number, duration?: number, ended = false, force = false) => {
     if (!movieTv || currentPosition.current !== position || currentSource.current !== server || !id || (type !== 'movie' && type !== 'tv')) return;
     // Initial zero-time events can arrive before the saved position is restored.
     if (time === 0 && !force && !ended) return;
+    const seek = nearEndSeek.current;
+    if (!force && !ended && seek && time >= seek.time + 1 && Date.now() - seek.at >= 1000) {
+      bingeSeekNearEnd.current = false;
+      nearEndSeek.current = null;
+    }
+    if (force && duration && Number.isFinite(duration)) {
+      const previous = sample.current?.position === position ? sample.current.time : 0;
+      if (duration - time > 5) { bingeSeekNearEnd.current = false; nearEndSeek.current = null; }
+      else if (time - previous > 5) { bingeSeekNearEnd.current = true; nearEndSeek.current = { time, at: Date.now() }; }
+    }
     const last = lastPersisted.current;
     const shouldSave = ended || force || !last || last.position !== position || Math.abs(time - last.time) >= 5;
-    const states = shouldSave ? saveMovieTvProgress({ type, id, storyId: story.id, season, episode }, time, duration, ended) : null;
+    const states = shouldSave ? saveMovieTvProgress({ type, id, storyId: story.id, season, episode }, time, duration, ended && !bingeSeekNearEnd.current) : null;
     if (shouldSave && states) lastPersisted.current = { position, time };
-    if (ended) { sample.current = null; setLiveSample(null); pause(); }
+    if (ended && states?.[episodeKey(season, episode)]?.status === 'watched') {
+      sample.current = null; setLiveSample(null); pause();
+    }
+    else if (ended) { notePlayback(time, duration); pause(); }
     else notePlayback(time, duration);
     if (states) setWatchStates(states);
     const currentShelf = shelfRef.current;
     const entry = currentShelf?.getEntry(story.id);
     if (ended && type === 'movie' && states?.[episodeKey(season, episode)]?.status === 'watched') currentShelf?.upsertFromStory(story, 'completed');
-    else if (time > 0 && (!entry || entry.status === 'plan_to')) currentShelf?.upsertFromStory(story, 'in_progress');
+    else if (!ended && time > 0 && (!entry || entry.status === 'plan_to' || entry.status === 'completed')) {
+      currentShelf?.upsertFromStory(story, 'in_progress');
+    }
   }, [movieTv, id, type, story, season, episode, position, server, notePlayback, pause]);
 
   useEffect(() => {
@@ -337,7 +374,14 @@ export function StoryPlayer({
       document.removeEventListener('visibilitychange', onVisibility);
       flush();
     };
-  }, [movieTv, id, type, story.id, season, episode, position]);
+  }, [movieTv, id, type, story.id, season, episode, position, server, reload]);
+
+  useEffect(() => {
+    if (!movieTv) return;
+    sample.current = null;
+    lastPersisted.current = null;
+    setLiveSample(null);
+  }, [movieTv, server, reload]);
 
   function toggleWatched(n: number) {
     if (movieTv && id && type === 'tv') setWatchStates(toggleMovieTvWatched({ type, id, storyId: story.id, season, episode: n }));
@@ -530,7 +574,12 @@ export function StoryPlayer({
   useEffect(() => {
     movieTvBingeDuration.current = null;
     nativeBingeIdentityUncertain.current = false;
+    nativeBingeNextDuration.current = null;
     bingeTime.current = 0;
+    bingePlaying.current = false;
+    bingeFinished.current = false;
+    bingeSeekNearEnd.current = false;
+    nearEndSeek.current = null;
     bingeRestore.current = movieTv && server === 'BingeAPI' && start > 0 ? { time: start, sentAt: 0 } : null;
   }, [position, server, reload, movieTv, start]);
 
@@ -642,11 +691,33 @@ export function StoryPlayer({
       const nativeBingeTv = movieTvBinge && type === 'tv' && !managedBingeEpisodes;
       if (nativeBingeTv) {
         const duration = movieTvBingeDuration.current;
+        // Native navigation can happen at any point, including before the
+        // credits. Wait for a duration change and a restart before selecting.
+        const nearEnd = Boolean(duration && bingeTime.current > 0 && duration - bingeTime.current <= 15);
+        if (data?.event === 'seek' || data?.event === 'serverchange') nativeBingeNextDuration.current = null;
+        if (duration && bingeTime.current > 2 && data?.event === 'duration' &&
+          Number.isFinite(data.info) && data.info > 0 && (nearEnd || Math.abs(data.info - duration) > 2)) {
+          nativeBingeNextDuration.current = data.info;
+        }
+        if (nativeBingeNextDuration.current && data?.event === 'time' && typeof data.info === 'number' &&
+          data.info >= 0 && data.info <= 5 && canAdvance) {
+          select(season, episode + 1);
+          setMovieTvNextPlay(true);
+          return;
+        }
         if ((data?.event === 'duration' && duration && Number.isFinite(data.info) && Math.abs(data.info - duration) > 2) ||
           (data?.event === 'time' && typeof data.info === 'number' && bingeTime.current > 10 && data.info < bingeTime.current - 10)) {
           nativeBingeIdentityUncertain.current = true;
         }
         if (nativeBingeIdentityUncertain.current && data?.event !== 'error') return;
+      }
+      if (movieTvBinge && data?.event === 'play') { bingePlaying.current = true; bingeFinished.current = false; }
+      if (movieTvBinge && data?.event === 'seek') bingeFinished.current = false;
+      if (movieTvBinge && bingeFinished.current && data?.event === 'time') return;
+      if (movieTvBinge && (data?.event === 'pause' || data?.event === 'ended')) bingePlaying.current = false;
+      if (movieTvBinge && data?.event === 'seek' && typeof data.info === 'number' && movieTvBingeDuration.current) {
+        bingeSeekNearEnd.current = movieTvBingeDuration.current - data.info <= 5;
+        nearEndSeek.current = bingeSeekNearEnd.current ? { time: data.info, at: Date.now() } : null;
       }
       if (movieTvBinge && data?.event === 'duration' && Number.isFinite(data.info) && data.info > 0) {
         movieTvBingeDuration.current = data.info;
@@ -665,6 +736,7 @@ export function StoryPlayer({
         }
       }
       if (data?.event === 'ended') {
+        if (movieTvBinge) bingeFinished.current = true;
         if (movieTvBinge) recordMovieTv(bingeTime.current, movieTvBingeDuration.current ?? undefined, true);
         else if (movieTv && !binge) recordMovieTv(Number.isFinite(data?.currentTime) ? data.currentTime : 0, data?.duration, true);
         else {
@@ -672,7 +744,7 @@ export function StoryPlayer({
           if (episodic) setWatchStates(markEpisodeWatched(story.id, season, episode));
         }
         if (nativeBingeTv) nativeBingeIdentityUncertain.current = true;
-        if (!nativeBingeTv && auto && canAdvance && (!movieTv || canAutoAdvance())) {
+        if (auto && canAdvance && (!movieTv || canAutoAdvance())) {
           select(season, episode + 1);
           if (movieTv) setMovieTvNextPlay(true);
         }
@@ -689,6 +761,8 @@ export function StoryPlayer({
         const time = binge ? (data?.event === 'time' || seek ? data.info : null) : data?.currentTime;
         if (typeof time !== 'number' || !Number.isFinite(time) || time < 0) return;
         const sec = Math.floor(time);
+        // A one-second initialization tick is not evidence of TV playback.
+        if (movieTvBinge && type === 'tv' && !seek && !bingePlaying.current && sec <= 1) return;
         if (movieTv && !binge) {
           if (data?.event === 'pause' || data?.event === 'seeked' || lastIframeSaveRef.current < 0 || Math.abs(sec - lastIframeSaveRef.current) >= 5) {
             lastIframeSaveRef.current = sec;
