@@ -43,12 +43,12 @@ afterEach(() => {
 const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const,
   title: 'Breaking Bad', malId: null, originalLanguage: 'en', genres: ['Drama'] };
 
-it('shows the provider episode browser for existing TV preferences and never for movies', () => {
-  localStorage.setItem('pokayori:player:prefs:v1', JSON.stringify({ bingebangNativeEpisodes: false }));
+it('keeps TV navigation managed for existing preferences and never adds it for movies', () => {
+  savePlayerPrefs({ bingebangManagedEpisodes: true });
   const view = render(<StoryPlayer story={story} />);
   const tv = new URL((screen.getByTitle(story.title) as HTMLIFrameElement).src);
-  expect(tv.searchParams.has('episodes')).toBe(false);
-  expect(tv.searchParams.has('next')).toBe(false);
+  expect(tv.searchParams.get('episodes')).toBe('0');
+  expect(tv.searchParams.get('next')).toBe('0');
   view.unmount();
   const movie = { ...story, id: 'tmdb-movie-27205', mediaType: 'movie' as const };
   render(<StoryPlayer story={movie} />);
@@ -106,17 +106,62 @@ it('flushes the latest position on exit and restores it after reopening', async 
   expect(post).toHaveBeenCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 12 }, 'https://bingeapi.st');
 });
 
-it('enables the documented BingeBang picker without attributing unidentified progress', async () => {
+it('tracks native playback until an episode change makes its identity uncertain', async () => {
   savePlayerPrefs({ bingebangNativeEpisodes: true, bingebangManagedEpisodes: false });
   render(<StoryPlayer story={story} />);
   await screen.findByRole('button', { name: 'Episode 1, Story 1' });
   const frame = screen.getByTitle(story.title) as HTMLIFrameElement;
   const url = new URL(frame.src);
-  expect(url.searchParams.has('episodes')).toBe(false);
-  expect(url.searchParams.has('next')).toBe(false);
-  fireEvent(window, new MessageEvent('message', { origin: 'https://bingeapi.st', source: frame.contentWindow,
-    data: { source: 'bingeapi_player', event: 'time', info: 102 } }));
-  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBeNull();
+  expect(url.searchParams.get('episodes')).not.toBe('0');
+  expect(url.searchParams.get('next')).not.toBe('0');
+  expect(screen.queryByRole('button', { name: 'Episodes' })).toBeNull();
+  const send = (event: string, info: number) => fireEvent(window, new MessageEvent('message', {
+    origin: 'https://bingeapi.st', source: frame.contentWindow,
+    data: { source: 'bingeapi_player', event, info },
+  }));
+  send('duration', 3501);
+  send('time', 970);
+  expect(screen.getAllByText(/16:10 \/ 58:21 · 28% watched/).length).toBeGreaterThan(0);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('970');
+  send('duration', 2900);
+  send('time', 25);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('970');
+});
+
+it('keeps the fullscreen selector in sync and rejects the previous iframe after switching', async () => {
+  render(<StoryPlayer story={story} />);
+  await screen.findByRole('button', { name: 'Episode 1, Story 1' });
+  const frame = screen.getByTitle(story.title) as HTMLIFrameElement;
+  const previous = frame.contentWindow!;
+  const send = (source: Window, event: string, info: number) => fireEvent(window, new MessageEvent('message', {
+    origin: 'https://bingeapi.st', source, data: { source: 'bingeapi_player', event, info },
+  }));
+  send(previous, 'duration', 3501);
+  send(previous, 'time', 970);
+  fireEvent.click(screen.getByRole('button', { name: 'Fullscreen' }));
+  const container = document.fullscreenElement;
+  fireEvent.click(screen.getByRole('button', { name: 'Episodes' }));
+  const modal = screen.getByRole('dialog', { name: 'Episodes' });
+  expect(within(modal).getByText(/16:10 \/ 58:21 · 28% watched/)).toBeInTheDocument();
+  fireEvent.click(within(modal).getByRole('button', { name: /Story 2/ }));
+  expect(document.fullscreenElement).toBe(container);
+  send(previous, 'time', 2000);
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:1')).toBe('970');
+  expect(localStorage.getItem('pokayori:play:tmdb-tv-1396:1:2')).toBeNull();
+});
+
+it('opens the embedded TV selector in the normal player and switches episodes', async () => {
+  render(<StoryPlayer story={story} />);
+  await screen.findByRole('button', { name: 'Episode 1, Story 1' });
+  const frame = screen.getByTitle(story.title) as HTMLIFrameElement;
+  const trigger = screen.getByRole('button', { name: 'Episodes' });
+  expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+  fireEvent.click(trigger);
+  const modal = screen.getByRole('dialog', { name: 'Episodes' });
+  fireEvent.click(within(modal).getByRole('button', { name: /Story 2/ }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect((screen.getByTitle(story.title) as HTMLIFrameElement).src).toContain('/1396/1/2');
+  expect(screen.getByTitle(story.title)).not.toBe(frame);
 });
 
 function NativeHarness() {

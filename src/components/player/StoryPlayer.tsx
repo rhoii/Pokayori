@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { playbackTitle } from '@/lib/media/playbackTitle';
 import { usePlaybackTitle } from '@/lib/media/usePlaybackTitle';
-import { ExternalLink, Lamp, Monitor, RotateCw, Settings2, SkipBack, SkipForward } from 'lucide-react';
+import { ExternalLink, Lamp, Maximize, Minimize, Monitor, RotateCw, Settings2, SkipBack, SkipForward } from 'lucide-react';
 import { isBingePlayerMessage } from '@/lib/media/bingeSeek';
 import { STELLAR_ORIGIN, stellarMessage, stellarUrl, type StellarIdentity } from '@/lib/media/stellar';
 import { FRAME_XTV_ORIGIN, frameXtvMessage, frameXtvSeek, frameXtvUrl } from '@/lib/media/frameXtv';
@@ -16,7 +16,7 @@ import { useOptionalShelf } from '@/lib/store/shelfStore';
 import { useRouter } from 'next/navigation';
 import type { AnimeSeasonEntry, StoryItem, StoryRelation } from '@/types/story';
 import { anilistId, aniXoUrl, bingeApiUrl, cineSrcUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl, vixSrcUrl } from '@/lib/media/providers';
-import { episodeKey, getEpisodeStates, markEpisodeInProgress, markEpisodeWatched, toggleEpisodeWatched, type EpisodeWatchMap } from '@/lib/media/watched';
+import { episodeKey, getEpisodeStates, markEpisodeInProgress, markEpisodeWatched, toggleEpisodeWatched, WATCHED_THRESHOLD, type EpisodeWatchMap } from '@/lib/media/watched';
 import { notifyProgressChanged } from '@/lib/media/progressEvents';
 import { loadPlayerPrefs, savePlayerPrefs } from '@/lib/media/playerPrefs';
 import { useStreamingProviders } from '@/hooks/useStreamingSources';
@@ -30,6 +30,7 @@ import { AuthorizedMovieTvPlayer } from './AuthorizedMovieTvPlayer';
 import { FrameXtvEmbed } from './FrameXtvEmbed';
 import { useMovieTvScreening } from './useMovieTvScreening';
 import { MovieTvScreeningOverlay } from './MovieTvScreeningOverlay';
+import { EmbeddedEpisodeTrigger } from './MovieTvControlMenu';
 import { LocalScreeningVideo, OtherWaysAccordion, ScreeningToggleSwitch } from './ScreeningControls';
 import { tvSeasonOption } from './seasonOptions';
 import { seasonEntryLabel, seasonSelectOptions } from '@/lib/catalog/animeSeasons';
@@ -180,7 +181,8 @@ export function StoryPlayer({
     if (!movieTv || !liveSample || liveSample.position !== position || liveSample.time <= 0) return watchStates;
     const key = episodeKey(season, episode);
     const progress = playbackProgress(liveSample.time, liveSample.duration ?? watchStates[key]?.duration);
-    return progress ? { ...watchStates, [key]: { ...progress, status: 'in_progress' as const } } : watchStates;
+    return progress ? { ...watchStates, [key]: { ...progress,
+      status: watchStates[key]?.status === 'watched' || (progress.progress ?? 0) >= WATCHED_THRESHOLD ? 'watched' as const : 'in_progress' as const } } : watchStates;
   }, [movieTv, liveSample, position, season, episode, watchStates]);
   useEffect(() => {
     if (!movieTv || (type !== 'movie' && type !== 'tv')) return;
@@ -212,6 +214,7 @@ export function StoryPlayer({
   const frame = useRef<HTMLIFrameElement>(null);
   const lastIframeSaveRef = useRef(-1);
   const movieTvBingeDuration = useRef<number | null>(null);
+  const nativeBingeIdentityUncertain = useRef(false);
   const bingeTime = useRef(0);
   const bingeRestore = useRef<{ time: number; sentAt: number } | null>(null);
   const [reload, setReload] = useState(0);
@@ -315,7 +318,7 @@ export function StoryPlayer({
     if (states) setWatchStates(states);
     const currentShelf = shelfRef.current;
     const entry = currentShelf?.getEntry(story.id);
-    if (ended && type === 'movie') currentShelf?.upsertFromStory(story, 'completed');
+    if (ended && type === 'movie' && states?.[episodeKey(season, episode)]?.status === 'watched') currentShelf?.upsertFromStory(story, 'completed');
     else if (time > 0 && (!entry || entry.status === 'plan_to')) currentShelf?.upsertFromStory(story, 'in_progress');
   }, [movieTv, id, type, story, season, episode, position, server, notePlayback, pause]);
 
@@ -526,6 +529,7 @@ export function StoryPlayer({
 
   useEffect(() => {
     movieTvBingeDuration.current = null;
+    nativeBingeIdentityUncertain.current = false;
     bingeTime.current = 0;
     bingeRestore.current = movieTv && server === 'BingeAPI' && start > 0 ? { time: start, sentAt: 0 } : null;
   }, [position, server, reload, movieTv, start]);
@@ -634,11 +638,19 @@ export function StoryPlayer({
         : event.origin !== 'https://vidlink.pro' || event.data?.type !== 'PLAYER_EVENT') return;
       const data = binge ? event.data : event.data.data;
       const movieTvBinge = binge && !isAnimeLike && (type === 'movie' || type === 'tv');
-      // The native picker can change episodes without reporting their identity.
+      // Native episode changes do not include a reliable episode identity.
       const nativeBingeTv = movieTvBinge && type === 'tv' && !managedBingeEpisodes;
+      if (nativeBingeTv) {
+        const duration = movieTvBingeDuration.current;
+        if ((data?.event === 'duration' && duration && Number.isFinite(data.info) && Math.abs(data.info - duration) > 2) ||
+          (data?.event === 'time' && typeof data.info === 'number' && bingeTime.current > 10 && data.info < bingeTime.current - 10)) {
+          nativeBingeIdentityUncertain.current = true;
+        }
+        if (nativeBingeIdentityUncertain.current && data?.event !== 'error') return;
+      }
       if (movieTvBinge && data?.event === 'duration' && Number.isFinite(data.info) && data.info > 0) {
         movieTvBingeDuration.current = data.info;
-        if (!nativeBingeTv && bingeTime.current > 0) recordMovieTv(bingeTime.current, data.info);
+        if (bingeTime.current > 0) recordMovieTv(bingeTime.current, data.info);
       }
       if (movieTvBinge && (data?.event === 'time' || data?.event === 'seek' || data?.event === 'play')) {
         const pending = bingeRestore.current;
@@ -652,16 +664,15 @@ export function StoryPlayer({
           bingeRestore.current = null;
         }
       }
-      // Keep existing shelf progress intact when the iframe owns episode navigation.
-      if (nativeBingeTv && data?.event !== 'error') return;
       if (data?.event === 'ended') {
-        if (movieTvBinge) recordMovieTv(movieTvBingeDuration.current ?? bingeTime.current, movieTvBingeDuration.current ?? undefined, true);
+        if (movieTvBinge) recordMovieTv(bingeTime.current, movieTvBingeDuration.current ?? undefined, true);
         else if (movieTv && !binge) recordMovieTv(Number.isFinite(data?.currentTime) ? data.currentTime : 0, data?.duration, true);
         else {
           remember(position, 0);
           if (episodic) setWatchStates(markEpisodeWatched(story.id, season, episode));
         }
-        if (auto && canAdvance && (!movieTv || canAutoAdvance())) {
+        if (nativeBingeTv) nativeBingeIdentityUncertain.current = true;
+        if (!nativeBingeTv && auto && canAdvance && (!movieTv || canAutoAdvance())) {
           select(season, episode + 1);
           if (movieTv) setMovieTvNextPlay(true);
         }
@@ -824,9 +835,10 @@ export function StoryPlayer({
           <div ref={movieTv ? screening.container : undefined}
             data-screening-fullscreen={screeningActive ? 'true' : undefined}
             data-screening-fallback={screening.fallback ? 'true' : undefined}
-            onPointerMove={screeningActive ? screening.reveal : undefined}
-            onPointerDown={screeningActive ? screening.reveal : undefined}
-            onFocusCapture={screeningActive ? screening.reveal : undefined}
+            onPointerEnter={movieTv && server === 'BingeAPI' ? screening.reveal : undefined}
+            onPointerMove={screeningActive || (movieTv && server === 'BingeAPI') ? screening.reveal : undefined}
+            onPointerDown={screeningActive || (movieTv && server === 'BingeAPI') ? screening.reveal : undefined}
+            onFocusCapture={screeningActive || (movieTv && server === 'BingeAPI') ? screening.reveal : undefined}
             className={`watch-player-frame relative w-full ${movieTv ? 'movie-tv-screening' : ''} ${dimLights ? "z-[70]" : ""}`}>
           {titleUnavailable || upcoming ? (
             <div role="status" className="grid aspect-video w-full place-content-center rounded-xl bg-surface p-5 text-center">
@@ -904,7 +916,13 @@ export function StoryPlayer({
               {externalLinks.length > 0 && <p className="mt-1 text-sm text-muted">Check the other ways to watch below.</p>}
             </div>
           )}
-          {movieTv && nativeScreening && <MovieTvScreeningOverlay screening={screening} episodic={episodic}
+          {movieTv && server === 'BingeAPI' && type === 'tv' && showsEmbed && !titleUnavailable && <>
+            {managedBingeEpisodes && <EmbeddedEpisodeTrigger visible={screening.visible || screening.episodesOpen} onReveal={screening.reveal}
+              onOpen={() => screening.setEpisodesOpen(true)} />}
+            {screeningActive && <button type="button" className="movie-tv-embedded-exit" aria-label="Exit fullscreen"
+              onClick={() => void screening.toggle()}><Minimize size={20} aria-hidden="true" /></button>}
+          </>}
+          {movieTv && (nativeScreening || (server === 'BingeAPI' && type === 'tv')) && <MovieTvScreeningOverlay screening={screening} episodic={episodic}
             episodes={episodeMetadata?.episodes.length ? episodeMetadata.episodes : episodes}
             season={season} seasons={seasons.length ? seasons : [{ number: season, name: seasonLabel(season) }]}
             tvId={type === 'tv' ? id : null} episode={episode} watchStates={displayWatchStates}
@@ -965,6 +983,7 @@ export function StoryPlayer({
               )}
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-0.5">
+              {movieTv && server === 'BingeAPI' && type === 'tv' && <button type="button" className="pk-touch-target inline-flex items-center gap-1.5 rounded-lg px-2 text-xs text-muted hover:text-ink" onClick={() => void screening.toggle()}><Maximize size={15} /> Fullscreen</button>}
               <Button variant="ghost" size="sm" className="pk-touch-target" aria-pressed={dimLights}
                 onClick={() => setDimLights(!dimLights)}>
                 <Lamp size={15} aria-hidden="true" /> Dim lights
@@ -993,7 +1012,7 @@ export function StoryPlayer({
                     setManagedBingeEpisodes(value);
                     savePlayerPrefs({ bingebangNativeEpisodes: !value, bingebangManagedEpisodes: value });
                   }} />
-                  <p className="text-muted">{managedBingeEpisodes ? 'Choose episodes on the page to save progress. The embedded episode button is hidden.' : 'Use the player’s episode browser in fullscreen. Sadaharu manages its own episode progress.'}</p>
+                  <p className="text-muted">{managedBingeEpisodes ? 'Choose episodes in Pokayori to sync progress.' : 'Use BingeBang’s episode browser in fullscreen. BingeBang manages progress in this mode.'}</p>
                 </div>}
                 {(server === 'FrameXTV' || (movieTv && server === 'BingeAPI')) && <div className="space-y-1">
                   <p className="font-medium text-ink">Seek interval</p>

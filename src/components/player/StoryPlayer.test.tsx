@@ -183,6 +183,7 @@ it('shows real BingeBang progress, isolates episodes, resumes and completes on e
   send('play', null);
   expect(post).toHaveBeenCalledWith({ source: 'bingeapi_player_command', command: 'seek', value: 183 }, 'https://bingeapi.st');
   send('seek', 183);
+  send('seek', 3000);
   send('ended', null);
   expect(localStorage.getItem('pokayori:watch-progress:tmdb-tv-1396')).toContain('"status":"watched"');
   expect(screen.getByText('Watched')).toBeInTheDocument();
@@ -449,6 +450,10 @@ it('advances TV playback only after an authenticated event from the active frame
     origin: 'https://example.org', source: player.contentWindow, data: ended,
   }));
   expect(screen.getByTitle(story.title)).toBe(player);
+  for (const [event, info] of [['duration', 300], ['time', 290]] as const) {
+    fireEvent(window, new MessageEvent('message', { origin: 'https://bingeapi.st', source: player.contentWindow,
+      data: { source: 'bingeapi_player', event, info } }));
+  }
   fireEvent(window, new MessageEvent('message', {
     origin: 'https://bingeapi.st', source: window, data: ended,
   }));

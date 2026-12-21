@@ -1,7 +1,7 @@
 'use client';
 
 import { createPortal } from 'react-dom';
-import { ListVideo, Maximize, Minimize, PictureInPicture2 } from 'lucide-react';
+import { List, Maximize, Minimize, PictureInPicture2 } from 'lucide-react';
 
 export function MovieTvControlMenu({ host, fullscreen, onToggle }: {
   host: HTMLElement; fullscreen: boolean; onToggle: () => void;
@@ -20,6 +20,17 @@ export function MovieTvEpisodeTrigger({ host, onOpen, onPip, pipSupported }: {
       <PictureInPicture2 size={21} />
     </button>}
     <button type="button" className="movie-tv-episode-trigger" aria-label="Episodes"
-      title="Episodes" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); onOpen(); }}><ListVideo size={21} /></button>
+      title="Episodes" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); onOpen(); }}><List size={21} aria-hidden="true" /></button>
   </>, host);
+}
+
+// The external player owns its PiP control. This button lives in the parent
+// frame so it remains available in Pokayori's container fullscreen.
+export function EmbeddedEpisodeTrigger({ onOpen, visible, onReveal }: { onOpen: () => void; visible: boolean; onReveal: () => void }) {
+  return <div className="movie-tv-embedded-controls" data-visible={visible} onPointerEnter={onReveal} onFocusCapture={onReveal}>
+    <button type="button" className="movie-tv-embedded-episodes movie-tv-episode-trigger" aria-label="Episodes"
+      aria-haspopup="dialog" title="Episodes" onClick={onOpen}>
+      <List size={21} aria-hidden="true" />
+    </button>
+  </div>;
 }

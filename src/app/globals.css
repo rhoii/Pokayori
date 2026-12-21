@@ -1631,8 +1631,8 @@ body.watch-cinema nav[aria-label="Mobile navigation"] {
 .movie-tv-control-menu { position: relative; display: flex; color: #f6e7d1; }
 .movie-tv-control-trigger { display: grid; place-items: center; width: 40px; height: 40px; color: inherit; }
 .movie-tv-episode-trigger-host {
-  position: absolute; top: 12px; right: 12px; z-index: 70; display: flex; gap: 4px;
-  color: #f6e7d1; opacity: 1; pointer-events: auto; transition: opacity .18s ease;
+  position: absolute; top: 18px; right: 18px; z-index: 70; display: flex; align-items: center; gap: 8px;
+  color: #fff; opacity: 1; pointer-events: auto; transition: opacity .18s ease;
 }
 .art-video-player.art-state-playing:not(.art-control-show) ~ .movie-tv-episode-trigger-host {
   opacity: 0; pointer-events: none;
@@ -1642,10 +1642,40 @@ body.watch-cinema nav[aria-label="Mobile navigation"] {
 .movie-tv-native-player:focus-within .movie-tv-episode-trigger-host,
 .movie-tv-episode-trigger-host:focus-within { opacity: 1; pointer-events: auto; }
 .movie-tv-episode-trigger-host button {
-  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px;
-  background: #17120eaa; color: inherit;
+  display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 4px;
+  background: transparent; color: inherit; filter: drop-shadow(0 1px 2px #0009);
 }
-.movie-tv-episode-trigger-host button:hover, .movie-tv-episode-trigger-host button:focus-visible { color: #e8a65c; background: #302218; }
+.movie-tv-episode-trigger-host button:hover { color: #fff; background: #ffffff24; }
+.movie-tv-episode-trigger-host button:focus-visible { outline: 2px solid #e8a65c; outline-offset: 2px; }
+.movie-tv-embedded-controls {
+  position: absolute; z-index: 70; top: calc(18px + clamp(7px, 1vw, 13px));
+  right: calc(8px + clamp(7px, 1vw, 13px)); display: flex; align-items: center; gap: 4px;
+  color: #fff; opacity: 1; transition: opacity .18s ease;
+}
+/* Align with the iframe's top-right controls inside the wooden frame. */
+.movie-tv-screening[data-screening-fullscreen='true'] .movie-tv-embedded-controls { top: 18px; right: 8px; }
+.movie-tv-embedded-controls[data-visible='false']:not(:focus-within) { opacity: 0; pointer-events: none; }
+/* Pointer events inside a cross-origin iframe do not reach the parent. */
+.movie-tv-screening:hover .movie-tv-embedded-controls[data-visible='false'],
+.movie-tv-embedded-controls:focus-within { opacity: 1; pointer-events: auto; }
+.movie-tv-embedded-episodes, .movie-tv-embedded-exit {
+  display: grid; place-items: center; width: 36px; height: 36px; color: #fff;
+  background: transparent; border: 0; border-radius: 6px; transition: background .15s ease;
+  filter: drop-shadow(0 1px 2px #0009);
+}
+.movie-tv-embedded-exit { position: absolute; z-index: 70; top: 8px; left: 12px; }
+.movie-tv-screening:fullscreen .movie-tv-embedded-exit:not(:focus-visible) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.movie-tv-embedded-episodes:hover, .movie-tv-embedded-exit:hover,
+.movie-tv-embedded-episodes:focus-visible, .movie-tv-embedded-exit:focus-visible { background: #ffffff24; }
+.movie-tv-embedded-episodes:focus-visible, .movie-tv-embedded-exit:focus-visible { outline: 2px solid #e8a65c; outline-offset: 2px; }
+@media (pointer: coarse) {
+  .movie-tv-embedded-controls[data-visible='false']:not(:focus-within) { opacity: 1; pointer-events: auto; }
+  .movie-tv-screening:fullscreen .movie-tv-embedded-exit:not(:focus-visible) { width: 44px; height: 44px; overflow: visible; clip-path: none; }
+  .movie-tv-embedded-episodes, .movie-tv-embedded-exit { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .movie-tv-embedded-controls, .movie-tv-embedded-episodes, .movie-tv-embedded-exit { transition: none; }
+}
 .movie-tv-modal-backdrop {
   position: absolute; inset: 0; z-index: 100; display: grid; place-items: center;
   background: #090604b8; padding: clamp(8px, 3vw, 32px);

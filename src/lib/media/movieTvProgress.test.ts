@@ -33,6 +33,11 @@ describe('movie and TV playback progress', () => {
     expect(movieTvEpisodeStates(first.storyId, 'tv', first.id)['1:4']).toBeUndefined();
   });
 
+  it('does not complete an episode on an early ended event or without a duration', () => {
+    expect(saveMovieTvProgress(first, 20, 100, true)?.['1:4'].status).toBe('in_progress');
+    expect(saveMovieTvProgress({ ...first, episode: 5 }, 20, undefined, true)?.['1:5'].status).toBe('in_progress');
+  });
+
   it('rejects older samples after a newer seek and prefers canonical progress on resume', () => {
     saveMovieTvProgress(first, 60, 100, false, 200);
     saveMovieTvProgress(first, 20, 100, false, 300);

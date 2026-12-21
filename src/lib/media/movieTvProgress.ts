@@ -66,10 +66,10 @@ export function saveMovieTvProgress(id: MovieTvProgressIdentity, time: number, d
       getEpisodeStates(id.storyId)[episodeKey(id.season, id.episode)];
     if (old?.updatedAt && old.updatedAt > observedAt) return movieTvEpisodeStates(id.storyId, id.type, id.id);
     const length = duration && Number.isFinite(duration) && duration > 0 ? duration : old?.duration;
-    const sample = playbackProgress(ended ? length ?? (time || old?.seconds || 0) : time, length);
-    if (!sample || (!ended && sample.seconds === 0 && !old)) return null;
+    const sample = playbackProgress(ended && time === 0 ? old?.seconds ?? 0 : time, length);
+    if (!sample || (sample.seconds === 0 && !old)) return null;
     const state: EpisodeWatchState = { ...sample, updatedAt: observedAt,
-      status: ended || old?.status === 'watched' || (sample.progress ?? 0) >= WATCHED_THRESHOLD ? 'watched' : 'in_progress' };
+      status: old?.status === 'watched' || (sample.progress ?? 0) >= WATCHED_THRESHOLD ? 'watched' : 'in_progress' };
     localStorage.setItem(key, JSON.stringify(state));
     localStorage.setItem(`pokayori:play:${id.storyId}:${id.season}:${id.episode}`, String(ended ? 0 : sample.seconds));
     saveEpisodePlayback(id.storyId, id.season, id.episode, state);
