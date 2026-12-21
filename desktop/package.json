@@ -1,0 +1,15 @@
+{
+  "name": "pokayori-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "dev:local": "tauri dev --config src-tauri/tauri.local.conf.json",
+    "build": "tauri build",
+    "test": "node --test tests/config.test.mjs",
+    "test:live": "node scripts/check-site.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
