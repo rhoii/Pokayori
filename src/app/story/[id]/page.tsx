@@ -85,7 +85,8 @@ export default async function StoryHubPage({
   const id = storyRouteId(route.id);
   const type = getStoryDetail(id)?.story.mediaType;
   const mode = storyLoadingMode(id, query.open, type);
-  const fallback = mode === 'details' ? <StoryDetailsLoading /> : <StoryMediaLoading mode={mode} />;
+  const fallback = mode === 'details' ? <StoryDetailsLoading /> : <StoryMediaLoading mode={mode}
+    episodic={type !== 'movie' && !/(?:^|-)movie(?:-|$)/.test(id)} />;
   return (
     <Suspense key={`${route.id}:${query.open ?? ''}`} fallback={fallback}>
       <ResolvedStoryHubPage params={Promise.resolve(route)} searchParams={Promise.resolve(query)} />

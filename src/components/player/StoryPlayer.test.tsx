@@ -21,7 +21,7 @@ beforeEach(()=>{savePlayerPrefs({ bingebangNativeEpisodes: false, bingebangManag
 afterEach(()=>{cleanup();vi.unstubAllGlobals();localStorage.clear();document.documentElement.removeAttribute('data-theme');window.history.replaceState(null, '', '/');});
 
 function choose(label: string, option: string) {
-  fireEvent.click(screen.getByLabelText(label));
+  fireEvent.click(screen.getByRole('button', { name: label }));
   fireEvent.click(screen.getByRole('option', { name: option }));
 }
 
@@ -82,6 +82,7 @@ it('changes FrameXTV seek intervals without capturing form input', () => {
   fireEvent(window, new MessageEvent('message', { origin: 'https://framextv.app', source: frame.contentWindow,
     data: { event: 'frameXTV:ready', id: 157336, mediaType: 'movie' } }));
   fireEvent.click(screen.getByLabelText('Playback preferences'));
+  fireEvent.click(screen.getByText('Advanced settings'));
   choose('Seek interval', '15 seconds');
   fireEvent.keyDown(screen.getByLabelText('Seek interval'), { key: 'ArrowRight' });
   expect(post).not.toHaveBeenCalled();
@@ -560,9 +561,26 @@ it('remembers episode layout and exits cinema without replacing the player', () 
   const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const, malId: null };
   const { container, unmount } = render(<StoryPlayer story={story} />);
   const player = screen.getByTitle(story.title);
-  fireEvent.click(screen.getByLabelText('Playback preferences'));
-  choose('Episode layout', 'Below player');
+  fireEvent.click(screen.getByRole('button', { name: 'Change episode layout' }));
+  expect(screen.getByRole('option', { name: 'Beside player' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.keyDown(screen.getByRole('option', { name: 'Beside player' }), { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(screen.getByRole('option', { name: 'Below player' }));
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(screen.queryByRole('option', { name: 'Below player' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Change episode layout' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Below player' }));
   expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"episodeLayout":"below"');
+  expect(container.querySelector('.watch-with-sidebar')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Change episode layout' }));
+  expect(screen.getByRole('option', { name: 'Below player' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(screen.getByRole('option', { name: 'Beside player' }));
+  expect(container.querySelector('.watch-with-sidebar')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Change episode layout' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Below player' }));
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
+  fireEvent.click(screen.getByRole('button', { name: 'Episode layout' }));
+  expect(screen.getByRole('option', { name: 'Below player' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.keyDown(screen.getByRole('listbox', { name: 'Episode layout' }), { key: 'Escape' });
   choose('Episode layout', 'Beside player');
   expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"episodeLayout":"beside"');
   expect(container.querySelector('.watch-with-sidebar')).toBeInTheDocument();
@@ -576,4 +594,33 @@ it('remembers episode layout and exits cinema without replacing the player', () 
   unmount();
   render(<StoryPlayer story={story} />);
   expect(document.querySelector('.watch-with-sidebar')).toBeInTheDocument();
+});
+
+it('keeps episode layout available in Settings on mobile', () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  })));
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const, malId: null };
+  render(<StoryPlayer story={story} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Change episode layout' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Below player' }));
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
+  choose('Episode layout', 'Below player');
+  expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"episodeLayout":"below"');
+  choose('Episode layout', 'Beside player');
+  expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"episodeLayout":"beside"');
+});
+
+it('keeps episode control preferences in Advanced settings', () => {
+  const story = { ...CURATED_STORIES[0], id: 'tmdb-tv-1396', mediaType: 'tv' as const, malId: null };
+  render(<StoryPlayer story={story} />);
+  fireEvent.click(screen.getByLabelText('Playback preferences'));
+  const advanced = screen.getByText('Advanced settings').closest('details')!;
+  expect(advanced).not.toHaveAttribute('open');
+  fireEvent.click(screen.getByText('Advanced settings'));
+  expect(advanced).toHaveAttribute('open');
+  choose('Episode controls', 'Pokayori');
+  expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"bingebangManagedEpisodes":true');
+  choose('Episode controls', 'BingeBang');
+  expect(localStorage.getItem('pokayori:player:prefs:v1')).toContain('"bingebangManagedEpisodes":false');
 });

@@ -47,7 +47,7 @@ export function EpisodeStill({ episode }: { episode: EpisodeInfo }) {
 }
 
 export function EpisodePicker({
-  episodes, episode, season, seasonControl, watchStates, onSelect, onToggleWatched, children, sidebar = false, detailedProgress = false,
+  episodes, episode, season, seasonControl, layoutControl, watchStates, onSelect, onToggleWatched, children, sidebar = false, detailedProgress = false,
 }: {
   sidebar?: boolean;
   detailedProgress?: boolean;
@@ -55,6 +55,7 @@ export function EpisodePicker({
   episode: number;
   season: number;
   seasonControl?: React.ReactNode;
+  layoutControl?: React.ReactNode;
   watchStates: EpisodeWatchMap;
   onSelect: (number: number) => void;
   onToggleWatched: (number: number) => void;
@@ -87,10 +88,16 @@ export function EpisodePicker({
 
   return (
     <section aria-label="Episodes" className={sidebar ? "watch-sidebar-content min-w-0" : "min-w-0 space-y-3"}>
-      <div className={sidebar ? "watch-sidebar-heading" : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1"}>
+      {sidebar && layoutControl ? <div className="watch-sidebar-heading">
+        <div className="watch-sidebar-title-row">
+          <h2 className="font-display text-xl font-semibold text-ink">Episodes</h2>{layoutControl}
+        </div>
+        {seasonControl}
+      </div> : <div className={sidebar ? "watch-sidebar-heading" : "flex flex-wrap items-center justify-between gap-x-3 gap-y-1"}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3">
           <h2 className={sidebar ? "font-display text-xl font-semibold text-ink" : "font-display text-2xl font-semibold tracking-tight text-ink"}>Episodes</h2>
           {seasonControl}
+          {!sidebar && layoutControl}
         </div>
         {!sidebar && episodes.length > 1 && (
           <div className="ml-auto flex gap-1">
@@ -104,7 +111,7 @@ export function EpisodePicker({
             </Button>
           </div>
         )}
-      </div>
+      </div>}
       {episodes.length > 0 && (
         <ul ref={rail} {...dragProps}
           className={`no-scrollbar relative grid min-w-0 list-none auto-cols-[62%] grid-flow-col gap-3 overflow-x-auto overscroll-x-contain px-0.5 pb-3 pt-0.5 min-[430px]:auto-cols-[43%] sm:auto-cols-[30%] md:auto-cols-[calc((100%-3rem)/4)] lg:auto-cols-[calc((100%-3rem)/5)] ${sidebar ? 'watch-sidebar-list !grid-flow-row !auto-cols-auto !grid-cols-1 overflow-y-auto overflow-x-hidden' : ''} ${dragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}

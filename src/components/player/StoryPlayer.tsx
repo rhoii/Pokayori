@@ -12,6 +12,7 @@ import { movieTvSeekTarget } from '@/lib/media/movieTvSeek';
 import { BINGE_PLAYER_ORIGIN } from '@/lib/media/bingeSeek';
 import { movieTvEpisodeStates, movieTvResume, playbackProgress, saveMovieTvProgress, toggleMovieTvWatched } from '@/lib/media/movieTvProgress';
 import { PROGRESS_CHANGED } from '@/lib/media/progressEvents';
+import { animeRecoveryDismissed, recordAnimePlayback, savedAnimeEpisode } from '@/lib/media/animeProgress';
 import { useOptionalShelf } from '@/lib/store/shelfStore';
 import { useRouter } from 'next/navigation';
 import type { AnimeSeasonEntry, StoryItem, StoryRelation } from '@/types/story';
@@ -23,6 +24,7 @@ import { useStreamingProviders } from '@/hooks/useStreamingSources';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { EpisodePicker, episodeTitle, isUpcomingEpisode } from './EpisodePicker';
+import { EpisodeLayoutControl, EPISODE_LAYOUT_OPTIONS } from './EpisodeLayoutControl';
 import { useWatchEpisodes, type EpisodeMetadata } from './useWatchEpisodes';
 import { AnimePahe, type AnimePlaybackSnapshot } from './AnimePahe';
 import { CineProPlayer } from './CineProPlayer';
@@ -159,7 +161,9 @@ export function StoryPlayer({
   const [season, setSeason] = useState(() => type === 'tv'
     ? (!isAnimeLike ? addressNumber('season', 0) : null) ?? savedSeason(key + ':season') : 1);
   const [episode, setEpisode] = useState(() => episodic
-    ? Math.min((type === 'tv' && !isAnimeLike ? addressNumber('episode', 1) : null) ?? (saved(key + ':episode') || 1), solo ? 12 : anime ? story.totalUnits || Infinity : Infinity)
+    ? Math.min((type === 'tv' && !isAnimeLike ? addressNumber('episode', 1) : null) ??
+      (anime ? savedAnimeEpisode(story.id) : saved(key + ':episode') || 1),
+      solo ? 12 : anime ? story.totalUnits || Infinity : Infinity)
     : 1);
   usePlaybackTitle(playbackTitle(story.title, type === 'tv' ? 'tv' : anime && episodic ? 'anime' : undefined,
     episodic ? episode : undefined, season));
@@ -994,7 +998,21 @@ export function StoryPlayer({
               story={story} episode={episode}
               onNext={canAdvance ? () => select(season, episode + 1) : undefined}
               onUseServer={handleSelectServer} onTotalEpisodes={anime && episodic ? setNativeTotal : undefined}
-              onProgress={episodic ? (fraction) => setWatchStates(markEpisodeInProgress(story.id, season, episode, fraction)) : undefined}
+              onProgress={episodic ? (fraction, seconds, duration, observedAt) => {
+                if (!anime) {
+                  setWatchStates(markEpisodeInProgress(story.id, season, episode, fraction));
+                  return;
+                }
+                const states = recordAnimePlayback(story, season, episode, seconds, duration, observedAt);
+                if (!states) return;
+                setWatchStates(states);
+                const currentShelf = shelfRef.current;
+                if (!currentShelf?.mounted || animeRecoveryDismissed(story.id)) return;
+                const entry = currentShelf.getEntry(story.id);
+                if (!entry || entry.status === 'plan_to' || entry.status === 'completed') {
+                  currentShelf.upsertFromStory(story, 'in_progress', { silent: true });
+                }
+              } : undefined}
               onComplete={episodic ? () => setWatchStates(markEpisodeWatched(story.id, season, episode)) : undefined} />
           ) : server === 'CinePro' && id ? (
             <CineProPlayer hideEpisodeBar movieTvSeeking={!isAnimeLike && (type === 'movie' || type === 'tv')} story={story} tmdbId={id} season={season}
@@ -1144,22 +1162,30 @@ export function StoryPlayer({
             </div>
             {prefsOpen && (
               <div id={prefsId} role="group" aria-label="Playback preferences"
-                className="absolute right-0 top-full z-40 mt-2 w-64 max-w-full space-y-2 rounded-xl border border-border bg-surface p-3 text-xs shadow-cozy-lg">
-                {episodic && <div className="space-y-1">
+                className="absolute right-0 top-full z-40 mt-2 max-h-[min(65dvh,32rem)] w-64 max-w-full space-y-2 overflow-y-auto rounded-xl border border-border bg-surface p-3 text-xs shadow-cozy-lg">
+                {episodic && (episodeLayout !== 'beside' || !desktop) && <div className="space-y-1">
                   <p className="font-medium text-ink">Episode layout</p>
                   <Select menuClassName="watch-select-menu" aria-label="Episode layout" size="sm" value={episodeLayout} onValueChange={changeEpisodeLayout}
-                    options={[{ value: "below", label: "Below player" }, { value: "beside", label: "Beside player" }]} />
+                    options={EPISODE_LAYOUT_OPTIONS} />
                   <p className="text-muted lg:hidden">The sidebar is available on larger screens.</p>
                 </div>}
                 {((isNative && !snapshot?.embedded) || server === 'Stellar' || server === 'FrameXTV') && <ScreeningToggleSwitch checked={autoplay} onChange={handleAutoplayChange} label="Autoplay" />}
-                {movieTv && type === 'tv' && server === 'BingeAPI' && <div className="space-y-1">
-                  <ScreeningToggleSwitch checked={managedBingeEpisodes} label="Sync episodes with My Shelf" onChange={value => {
-                    setManagedBingeEpisodes(value);
-                    savePlayerPrefs({ bingebangNativeEpisodes: !value, bingebangManagedEpisodes: value });
-                  }} />
-                  <p className="text-muted">{managedBingeEpisodes ? 'Choose episodes in Pokayori to sync progress.' : 'Use BingeBang’s episode browser in fullscreen. BingeBang manages progress in this mode.'}</p>
-                </div>}
-                {(server === 'FrameXTV' || (movieTv && server === 'BingeAPI')) && <div className="space-y-1">
+                {(server === 'FrameXTV' || (movieTv && server === 'BingeAPI')) &&
+                  <details className="space-y-2 border-t border-border pt-2">
+                  <summary className="cursor-pointer font-medium text-ink">Advanced settings</summary>
+                  {movieTv && type === 'tv' && server === 'BingeAPI' && <div className="space-y-1">
+                    <p className="font-medium text-ink">Episode controls</p>
+                    <Select<'managed' | 'native'> menuClassName="watch-select-menu" aria-label="Episode controls" size="sm"
+                      value={managedBingeEpisodes ? 'managed' : 'native'}
+                      options={[{ value: 'managed', label: 'Pokayori' }, { value: 'native', label: 'BingeBang' }]}
+                      onValueChange={value => {
+                        const managed = value === 'managed';
+                        setManagedBingeEpisodes(managed);
+                        savePlayerPrefs({ bingebangNativeEpisodes: !managed, bingebangManagedEpisodes: managed });
+                      }} />
+                    <p className="text-muted">Pokayori controls keep episode identity available for shelf progress. BingeBang controls may not report episode changes.</p>
+                  </div>}
+                  {(server === 'FrameXTV' || (movieTv && server === 'BingeAPI')) && <div className="space-y-1">
                   <p className="font-medium text-ink">Seek interval</p>
                   <Select menuClassName="watch-select-menu" aria-label="Seek interval" size="sm" value={String(seekStep)}
                     options={MOVIE_TV_SEEK_STEPS.map(step => ({ value: String(step), label: `${step} seconds` }))}
@@ -1168,7 +1194,8 @@ export function StoryPlayer({
                       if (step) { setSeekStep(step); saveMovieTvSeekStep(step); }
                     }} />
                   <p className="text-muted">Arrow keys seek when the page has focus.</p>
-                </div>}
+                  </div>}
+                </details>}
                 {isNative && snapshot?.retry && (
                   <Button variant="ghost" size="sm" className="pk-touch-target" onClick={snapshot.retry}>
                     <RotateCw size={13} aria-hidden="true" /> Retry sources
@@ -1181,7 +1208,6 @@ export function StoryPlayer({
                 )}
                 {showsEmbed && (
                   <div className="space-y-2">
-                    <p className="leading-relaxed text-muted">Use the player for its available quality and subtitle options.</p>
                     {server === 'JustPlay' && (
                       <ScreeningToggleSwitch checked={hardSub} onChange={setHardSub} label="Use Pahe subtitles" />
                     )}
@@ -1192,14 +1218,11 @@ export function StoryPlayer({
                       }}>
                         <RotateCw size={13} aria-hidden="true" /> Reload player
                       </Button>
-                      <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 text-accent hover:underline">
+                      {(url.startsWith("https://") || url.startsWith("http://")) && <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1.5 text-accent hover:underline">
                         Open in new tab <ExternalLink size={13} aria-hidden="true" />
-                      </a>
+                      </a>}
                     </div>
                   </div>
-                )}
-                {!isNative && !showsEmbed && (!episodic || upcoming) && (
-                  <p className="text-muted">Playback settings are available inside the player when supported.</p>
                 )}
               </div>
             )}
@@ -1214,6 +1237,11 @@ export function StoryPlayer({
         {episodic && !titleUnavailable && (
           <div className="watch-episodes pt-3 sm:pt-5">
             <EpisodePicker detailedProgress={movieTv && type === 'tv'} sidebar={episodeLayout === "beside" && desktop} episodes={sidebarEpisodes} episode={browsingOtherSeason ? 0 : episode} season={sidebarSeason} seasonControl={seasonControl}
+              layoutControl={<EpisodeLayoutControl value={episodeLayout} showLabel={episodeLayout !== 'beside' || !desktop}
+                onChange={value => {
+                  changeEpisodeLayout(value);
+                  requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.sidebar-layout-trigger')?.focus({ preventScroll: true }));
+                }} />}
               watchStates={movieTv ? displayWatchStates : watchStates} onSelect={(n) => { if (browsingOtherSeason || n !== episode) select(sidebarSeason, n); }}
               onToggleWatched={n => {
                 if (browsingOtherSeason && id) setWatchStates(toggleMovieTvWatched({ type: 'tv', id, storyId: story.id, season: sidebarSeason, episode: n }));
