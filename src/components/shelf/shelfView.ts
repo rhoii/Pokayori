@@ -1,5 +1,6 @@
 import { storyPath } from '@/lib/catalog/storyUrl';
 import { getEpisodeStates } from '@/lib/media/watched';
+import { animeBookmarkSignals } from '@/lib/media/animeProgress';
 import { formatPlaybackTime } from '@/lib/media/playerPrefs';
 import type { ShelfEntry } from '@/types/story';
 import type { DisplayMediaCategory } from '@/lib/catalog/classification';
@@ -27,6 +28,13 @@ function activeEpisode(entry: ShelfEntry) {
     const key = 'pokayori:play:' + entry.storyId;
     current = (localStorage.getItem(key + ':season') || '1') + ':' + (localStorage.getItem(key + ':episode') || '1');
   } catch {}
+  if (entry.mediaType === 'anime') {
+    const bookmark = animeBookmarkSignals(localStorage).find(item => item.id === entry.storyId);
+    if (bookmark && (!states[current] || states[current].status === 'watched')) {
+      return { key: '1:' + bookmark.episode, seconds: bookmark.seconds,
+        duration: undefined, fraction: undefined };
+    }
+  }
   const key = states[current]?.status === 'in_progress' ? current :
     Object.keys(states).filter(id => states[id].status === 'in_progress')
       .sort((a, b) => (states[b].updatedAt ?? 0) - (states[a].updatedAt ?? 0))[0];
@@ -104,8 +112,9 @@ export function hasResumeProgress(entry: ShelfEntry, readStorage = true) {
       return (state?.status !== 'watched') && ((state?.seconds ?? 0) > 0 ||
         (state?.progress ?? 0) > 0 || Number(localStorage.getItem('pokayori:play:' + entry.storyId + ':1:1')) > 0);
     }
+    if (entry.mediaType === 'anime' && animeBookmarkSignals(localStorage).some(item => item.id === entry.storyId)) return true;
     return Object.entries(getEpisodeStates(entry.storyId)).some(([key, state]) =>
-      state.status === 'in_progress' && ((state.progress ?? 0) > 0 ||
+      state.status === 'in_progress' && ((state.seconds ?? 0) > 0 || (state.progress ?? 0) > 0 ||
         Number(localStorage.getItem('pokayori:play:' + entry.storyId + ':' + key)) > 0));
   } catch { return false; }
 }
@@ -146,7 +155,8 @@ export function bookDimensions(id: string) {
 
 export function displayBookDimensions(id: string) {
   const dimensions = bookDimensions(id);
-  return { ...dimensions, width: Math.round(dimensions.height * 2 / 3) + 26 };
+  const height = 190;
+  return { ...dimensions, height, width: Math.round(height * 2 / 3) + 26 };
 }
 
 export function continueMaterial(id: string) {

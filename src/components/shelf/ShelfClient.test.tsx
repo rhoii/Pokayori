@@ -55,6 +55,10 @@ function renderShelf() {
   );
 }
 
+function selectFormat(name: RegExp) {
+  fireEvent.click(within(screen.getByRole('group', { name: 'Shelf formats' })).getByRole('button', { name }));
+}
+
 describe('ShelfClient', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -65,12 +69,15 @@ describe('ShelfClient', () => {
 
     expect(screen.getByRole('region', { name: 'Personal bookshelf' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Solo Leveling -/i })).toBeTruthy();
+    selectFormat(/Unclassified animation/);
     expect(screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/i })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
+    selectFormat(/Manhwa/);
     expect(screen.getByRole('button', { name: /^Solo Leveling -/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Frieren: Beyond Journey's End -/i })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
+    selectFormat(/Unclassified animation/);
     expect(screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/i })).toBeTruthy();
   });
 
@@ -85,11 +92,14 @@ describe('ShelfClient', () => {
     const progress = screen.getByRole('button', { name: 'In Progress' });
     expect(document.activeElement).toBe(progress);
     fireEvent.click(progress);
+    selectFormat(/Manhwa/);
     expect(screen.getByRole('button', { name: /^Solo Leveling -/ })).toBeTruthy();
+    selectFormat(/Unclassified animation/);
     expect(screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeTruthy();
+    selectFormat(/Manhwa/);
     expect(screen.getByRole('button', { name: /^Solo Leveling -/ })).toBeTruthy();
   });
 
@@ -118,13 +128,12 @@ describe('ShelfClient', () => {
   it('clears status, format, search and favorites together', () => {
     renderShelf();
     fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Filter shelf by format' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Anime' }));
+    selectFormat(/Manhwa/);
     fireEvent.change(screen.getByLabelText('Search your shelf'), { target: { value: 'missing' } });
     fireEvent.click(screen.getByRole('button', { name: 'Filter favorites' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Filter shelf by format' })).toHaveTextContent('All Formats');
+    expect(screen.getByRole('group', { name: 'Shelf formats' })).toBeTruthy();
     expect(screen.getByLabelText('Search your shelf')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Filter favorites', pressed: false })).toBeTruthy();
   });
@@ -149,13 +158,11 @@ describe('ShelfClient', () => {
     ] }));
     render(<ShelfProvider><ShelfClient /></ShelfProvider>);
     expect(within(screen.getByRole('region', { name: 'Anime' })).getByRole('button', { name: /Japanese series/ })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Donghua' })).getByRole('button', { name: /Chinese series/ })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Movies' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Continue watching and reading' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Filter shelf by format' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Donghua' }));
+    selectFormat(/Donghua/);
     expect(screen.queryByRole('region', { name: 'Anime' })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Donghua' })).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Donghua' })).getByRole('button', { name: /Chinese series/ })).toBeTruthy();
   });
 
   it('shows saved progress and closes shelf options with Escape', () => {
@@ -191,6 +198,7 @@ describe('ShelfClient', () => {
     // Open management menu in preview modal and remove Solo Leveling
     fireEvent.click(screen.getByRole('button', { name: 'Manage Solo Leveling' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Solo Leveling from shelf' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }));
     expect(screen.queryByRole('button', { name: /^Solo Leveling -/i })).toBeNull();
 
     // Restore via Undo toast
@@ -208,11 +216,12 @@ describe('ShelfClient', () => {
     renderShelf();
     const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     const solo = screen.getByRole('button', { name: /^Solo Leveling -/i });
-    const frieren = screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/i });
     fireEvent.click(solo);
     expect(solo).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Shelf formats' })).getByRole('button', { name: /Unclassified animation/ }));
+    const frieren = screen.getByRole('button', { name: /^Frieren: Beyond Journey's End -/i });
     fireEvent.click(frieren);
-    expect(solo).toHaveAttribute('aria-pressed', 'false');
+    expect(solo).not.toBeInTheDocument();
     expect(frieren).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('dialog', { name: 'Story selection for Solo Leveling' })).toBeNull();
     expect(screen.getByRole('dialog', { name: "Story selection for Frieren: Beyond Journey's End" })).toBeTruthy();

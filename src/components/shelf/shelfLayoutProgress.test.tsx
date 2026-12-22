@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compartmentSpan } from './ShelfBookcase';
-import { hasResumeProgress, shelfPlaybackDetail, shelfProgress } from './shelfView';
+import { visibleShelfRows } from './ShelfBookcase';
+import { hasResumeProgress, packShelfRows, shelfPlaybackDetail, shelfProgress } from './shelfView';
 import type { ShelfEntry } from '@/types/story';
 
 const entry: ShelfEntry = {
@@ -10,10 +10,11 @@ const entry: ShelfEntry = {
 };
 
 describe('shelf layout and playback details', () => {
-  it('gives larger collections more space and stacks narrow shelves', () => {
+  it('limits visible tiers while keeping all books available on expansion', () => {
     const books = Array.from({ length: 8 }, (_, i) => ({ ...entry, storyId: 'book-' + i }));
-    expect(compartmentSpan(books, 1200, true)).toBeGreaterThan(compartmentSpan(books.slice(0, 1), 1200, true));
-    expect(compartmentSpan(books, 400, true)).toBe(1);
+    const rows = packShelfRows(books, 120);
+    expect(visibleShelfRows(rows, false, false)).toHaveLength(2);
+    expect(visibleShelfRows(rows, true, false).flat()).toEqual(books);
   });
 
   it('shows the selected episode time and real percentage without mixing seasons', () => {

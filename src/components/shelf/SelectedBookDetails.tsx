@@ -1,10 +1,10 @@
 'use client';
 import { storyPath } from '@/lib/catalog/storyUrl';
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { Check, Heart, MoreHorizontal, RotateCcw, Star, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Heart, RotateCcw, Star, Trash2, X } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
 import { PhysicalBookLarge } from './PhysicalBook';
 import { hasResumeProgress, isWatchableMedia, shelfProgress, shelfResumeUrl, SHELF_FORMATS, type ShelfFormat } from './shelfView';
@@ -32,8 +32,11 @@ export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl
   mounted, onClose, onToggleFavorite, onUpdateStatus, onSetRating, onResetProgress, onRemove }: Props) {
   const [manageOpen, setManageOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const panel = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const manageButton = useRef<HTMLButtonElement>(null);
+  const managementId = useId();
   const [placement, setPlacement] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const closeAndFocus = () => { onClose(); anchor.focus({ preventScroll: true }); };
   useLayoutEffect(() => {
@@ -43,10 +46,11 @@ export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl
       const rect = anchor.getBoundingClientRect();
       const margin = 12, gap = 14;
       const width = Math.min(390, window.innerWidth - margin * 2);
-      const height = Math.min(element.offsetHeight || 360, window.innerHeight - margin * 2);
+      const height = Math.min(element.offsetHeight || 420, window.innerHeight - margin * 2);
       const right = window.innerWidth - rect.right - gap - margin;
       const left = rect.left - gap - margin;
-      let x: number, y: number, maxHeight = window.innerHeight - margin * 2;
+      let x: number, y: number;
+      const maxHeight = window.innerHeight - margin * 2;
       if (right >= width || left >= width) {
         x = right >= width ? rect.right + gap : rect.left - gap - width;
         y = Math.max(margin, Math.min(rect.top, window.innerHeight - height - margin));
@@ -54,9 +58,8 @@ export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl
         const below = window.innerHeight - rect.bottom - gap - margin;
         const above = rect.top - gap - margin;
         const useBelow = below >= above;
-        maxHeight = Math.max(0, useBelow ? below : above);
         x = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
-        y = useBelow ? rect.bottom + gap : Math.max(margin, rect.top - gap - Math.min(height, maxHeight));
+        y = Math.max(margin, Math.min(useBelow ? rect.bottom + gap : rect.top - gap - height, window.innerHeight - height - margin));
       }
       const next = { left: x, top: y, width, maxHeight, visibility: 'visible' as const };
       setPlacement(old => old.left === x && old.top === y && old.width === width && old.maxHeight === maxHeight ? old : next);
@@ -77,12 +80,18 @@ export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl
       if (!panel.current?.contains(target) && !anchor.contains(target)) onClose();
     };
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); anchor.focus({ preventScroll: true }); }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (manageOpen) {
+          setManageOpen(false); setConfirmRemove(false); setConfirmReset(false);
+          manageButton.current?.focus();
+        } else { onClose(); anchor.focus({ preventScroll: true }); }
+      }
     };
     document.addEventListener('pointerdown', pointer);
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', key); };
-  }, [anchor, keyboardSelection, onClose]);
+  }, [anchor, keyboardSelection, onClose, manageOpen]);
   const watchable = isWatchableMedia(entry.mediaType);
   const progress = shelfProgress(entry, mounted);
   const choices: { value: ShelfStatus; label: string }[] = [
@@ -95,7 +104,7 @@ export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl
   const format = displayCategory === 'unclassified' ? 'Unclassified animation' :
     SHELF_FORMATS.find(item => item.id === (displayCategory ?? entry.displayCategory ?? entry.mediaType))?.label;
   const action = entry.status === 'completed' ? (watchable ? 'Rewatch' : 'Reread') :
-    mounted && hasResumeProgress(entry) ? (watchable ? 'Resume watching' : 'Resume reading') : watchable ? 'Watch' : 'Read';
+    mounted && hasResumeProgress(entry) ? (watchable ? 'Resume watching' : 'Continue reading') : watchable ? 'Watch' : 'Read';
 
   return createPortal(<section ref={panel} id="shelf-selected-details" role="dialog" aria-label={'Story selection for ' + entry.title}
     className="shelf-preview-popover" style={placement}>
@@ -107,52 +116,70 @@ export function SelectedBookDetails({ anchor, keyboardSelection, entry, coverUrl
       <div className="shelf-preview-heading">
         <p className="text-xs text-muted">{format}{year ? ' · ' + year : ''}</p>
         <h2 className="font-display text-xl font-medium leading-tight text-ink">{entry.title}</h2>
-        {choices.find(choice => choice.value === entry.status)?.label !== progress.label &&
-          <p className="text-sm text-muted">{choices.find(choice => choice.value === entry.status)?.label}</p>}
+        <span className="shelf-preview-status">{choices.find(choice => choice.value === entry.status)?.label}</span>
       </div>
     </div>
     <div className="shelf-selection-info">
+      {synopsis && <p className="line-clamp-3 shelf-preview-synopsis">{synopsis}</p>}
       <p className="text-sm text-muted">{progress.label}{progress.percent !== null && ' · ' + progress.percent + '%'}</p>
       {progress.percent !== null && <div className="shelf-progress-track" aria-hidden="true">
         <span style={{ width: progress.percent + '%' }} />
       </div>}
-      {synopsis && <p className="line-clamp-3 max-w-2xl text-sm leading-relaxed text-muted">{synopsis}</p>}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="shelf-preview-actions">
         <Link href={shelfResumeUrl(entry)} className={buttonClasses({ variant: 'primary', size: 'md' })}>{action}</Link>
         <Link href={storyPath({ id: entry.storyId, title: entry.title })} className={buttonClasses({ variant: 'secondary', size: 'md' })}>View story</Link>
         <button type="button" onClick={onToggleFavorite} aria-pressed={isFavorite}
           aria-label={isFavorite ? 'Remove ' + entry.title + ' from favorites' : 'Add ' + entry.title + ' to favorites'}
-          className="shelf-header-action pk-touch-target">
+          className="shelf-preview-action pk-touch-target">
           <Heart size={16} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" /> {isFavorite ? 'Favorited' : 'Favorite'}
         </button>
-        <button type="button" aria-expanded={manageOpen} aria-label={'Manage ' + entry.title}
-          onClick={() => { setManageOpen(value => !value); setConfirmReset(false); }}
-          className="shelf-header-action pk-touch-target"><MoreHorizontal size={17} aria-hidden="true" /> Manage</button>
       </div>
-      <div className="flex items-center gap-1" role="group" aria-label="Story rating">
-        {[1, 2, 3, 4, 5].map(value => <button key={value} type="button"
-          aria-label={'Rate ' + entry.title + ' ' + value + ' out of 5'}
-          onClick={() => onSetRating(entry.rating === value ? null : value)} className="p-1 text-muted hover:text-accent">
-          <Star size={16} fill={entry.rating && value <= entry.rating ? 'currentColor' : 'none'} aria-hidden="true" />
-        </button>)}
-      </div>
-      {manageOpen && <div className="shelf-selection-management" role="group" aria-label={'Manage ' + entry.title}>
-        <p className="text-xs font-semibold text-muted">Shelf status</p>
-        <div className="flex flex-wrap gap-2">
-          {choices.map(choice => <button key={choice.value} type="button" aria-pressed={entry.status === choice.value}
-            className="shelf-header-action pk-touch-target" onClick={() => { onUpdateStatus(choice.value); setManageOpen(false); }}>
-            {choice.label}{entry.status === choice.value && <Check size={14} aria-hidden="true" />}
+      <div className="shelf-preview-section">
+        <p className="shelf-preview-label">Your rating</p>
+        <div className="shelf-preview-stars" role="group" aria-label="Story rating">
+          {[1, 2, 3, 4, 5].map(value => <button key={value} type="button"
+            aria-label={'Rate ' + entry.title + ' ' + value + ' out of 5'} aria-pressed={entry.rating === value}
+            data-filled={Boolean(entry.rating && value <= entry.rating)}
+            onClick={() => onSetRating(entry.rating === value ? null : value)}>
+            <Star size={19} fill={entry.rating && value <= entry.rating ? 'currentColor' : 'none'} aria-hidden="true" />
           </button>)}
         </div>
-        <div className="flex flex-wrap gap-2">
-          {entry.progress > 0 && <button type="button" className="shelf-header-action pk-touch-target" onClick={() => {
+      </div>
+      <div className="shelf-preview-section">
+        <button ref={manageButton} type="button" aria-expanded={manageOpen} aria-controls={managementId} aria-label={'Manage ' + entry.title}
+          onClick={() => { setManageOpen(value => !value); setConfirmReset(false); setConfirmRemove(false); }}
+          className="shelf-preview-manage">
+          <span>Shelf status</span><span>{choices.find(choice => choice.value === entry.status)?.label} <ChevronDown size={16} aria-hidden="true" /></span>
+        </button>
+        <div id={managementId} className="shelf-management-transition" data-open={manageOpen} aria-hidden={!manageOpen} inert={!manageOpen}>
+          <div className="shelf-management-clip">
+          <div className="shelf-selection-management" role="group" aria-label={'Manage ' + entry.title}>
+          {choices.map(choice => <button key={choice.value} type="button" aria-pressed={entry.status === choice.value}
+            className="shelf-preview-option" onClick={() => {
+              manageButton.current?.focus({ preventScroll: true });
+              onUpdateStatus(choice.value); setManageOpen(false);
+            }}>
+            {choice.label}{entry.status === choice.value && <Check size={15} aria-hidden="true" />}
+          </button>)}
+          {entry.progress > 0 && <button type="button" className="shelf-preview-option" onClick={() => {
             if (!confirmReset) { setConfirmReset(true); return; }
+            manageButton.current?.focus({ preventScroll: true });
             onResetProgress(); setManageOpen(false); setConfirmReset(false);
           }}><RotateCcw size={15} aria-hidden="true" /> {confirmReset ? 'Confirm reset progress?' : 'Reset progress'}</button>}
-          <button type="button" aria-label={'Remove ' + entry.title + ' from shelf'} onClick={onRemove}
-            className="shelf-header-action pk-touch-target text-rose"><Trash2 size={15} aria-hidden="true" /> Remove from shelf</button>
+          <div className="shelf-preview-remove">
+            {confirmRemove ? <div role="group" aria-label="Confirm removal">
+              <p>Remove this story from your shelf?</p>
+              <button type="button" onClick={() => setConfirmRemove(false)}>Cancel</button>
+              <button type="button" className="shelf-preview-danger" onClick={onRemove}>Confirm removal</button>
+            </div> : <button type="button" aria-label={'Remove ' + entry.title + ' from shelf'}
+              className="shelf-preview-danger" onClick={() => setConfirmRemove(true)}>
+              <Trash2 size={15} aria-hidden="true" /> Remove from shelf
+            </button>}
+          </div>
+          </div>
+          </div>
         </div>
-      </div>}
+      </div>
     </div>
   </section>, document.body);
 }
