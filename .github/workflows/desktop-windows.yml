@@ -3,7 +3,7 @@ name: Windows desktop
 on:
   workflow_dispatch:
   push:
-    branches: [codex/windows-desktop-build]
+    branches: [codex/windows-desktop-build, windows-desktop-icon-fix]
     paths:
       - desktop/**
       - .github/workflows/desktop-windows.yml
@@ -28,6 +28,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node scripts/verify-windows-icon.mjs src-tauri/target/release/pokayori-desktop.exe
       - uses: actions/upload-artifact@v4
         with:
           name: pokayori-windows
