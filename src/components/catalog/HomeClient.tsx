@@ -609,20 +609,16 @@ export function HomeClient({
                       try { prepareContinueResume(window.localStorage, signal); } catch {}
                     }
                   }}
-                  className={`group flex shrink-0 flex-col overflow-hidden rounded-lg bg-surface/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy ${
-                    watchable ? 'w-64 sm:w-72' : 'w-44 sm:w-48'
-                  }`}
+                  className="group flex w-64 shrink-0 flex-col overflow-hidden rounded-lg bg-surface/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy sm:w-72"
                 >
                   <div
-                    className={`relative w-full overflow-hidden bg-surface ${
-                      watchable ? 'aspect-video' : 'aspect-[2/3]'
-                    }`}
+                    className="relative aspect-video w-full overflow-hidden bg-surface"
                   >
                     <SafeCoverImage
                       src={thumb}
                       alt={entry.title}
                       mediaType={entry.mediaType}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      className={`h-full w-full transition-transform duration-300 group-hover:scale-[1.03] ${watchable ? 'object-cover' : 'object-contain'}`}
                     />
                     <div className="absolute inset-x-0 bottom-0 h-1 bg-[var(--scrim-soft)]">
                       <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
