@@ -3,6 +3,7 @@ import { Crimson_Pro, DM_Sans } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/components/layout/ThemeProvider';
 import { ShelfProvider } from '@/lib/store/shelfStore';
+import { ProgressSync } from '@/components/storage/ProgressSync';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AppShell } from '@/components/layout/AppShell';
 
@@ -76,7 +77,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <ToastProvider>
             <ShelfProvider>
-              <AppShell>{children}</AppShell>
+              <ProgressSync><AppShell>{children}</AppShell></ProgressSync>
             </ShelfProvider>
           </ToastProvider>
         </ThemeProvider>

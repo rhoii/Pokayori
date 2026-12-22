@@ -166,6 +166,19 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    const reloadShelf = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== SHELF_STORAGE_KEY) return;
+      try {
+        const raw = localStorage.getItem(SHELF_STORAGE_KEY);
+        const next = raw ? validateShelfPayload(JSON.parse(raw)) : null;
+        if (next) { stateRef.current = next; setState(next); }
+      } catch {}
+    };
+    window.addEventListener('storage', reloadShelf);
+    return () => window.removeEventListener('storage', reloadShelf);
+  }, []);
+
   const persist = useCallback((updater: (prev: ShelfState) => ShelfState): boolean => {
     const next = updater(stateRef.current);
     if (next === stateRef.current) return true;
