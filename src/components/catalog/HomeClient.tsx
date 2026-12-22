@@ -583,7 +583,7 @@ export function HomeClient({
             </Link>
           </div>
 
-          <div className="no-scrollbar flex gap-4 overflow-x-auto pb-1">
+          <div className="no-scrollbar flex items-start gap-4 overflow-x-auto pb-1">
             {activeShelf.map((entry) => {
               const catalogStory = storyById.get(entry.storyId);
               const watchable = isWatchable(entry.mediaType);
@@ -628,7 +628,7 @@ export function HomeClient({
                       <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
                     </div>
                   </div>
-                  <div className="flex flex-1 flex-col justify-between gap-1 p-3">
+                  <div className="flex flex-col gap-1 p-3">
                     <p className="line-clamp-1 font-display text-sm font-semibold text-ink transition-colors group-hover:text-accent">
                       {entry.title}
                     </p>
