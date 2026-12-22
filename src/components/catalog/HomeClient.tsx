@@ -17,6 +17,7 @@ import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { StoryCard } from '@/components/catalog/StoryCard';
 import { StoryGallery } from '@/components/catalog/StoryGallery';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
+import { useContinueDrag, useContinueEdges, useContinueStart } from '@/lib/hooks/useContinueDrag';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
 import { isDiscoveryEligible } from '@/lib/catalog/availability';
 import {
@@ -561,6 +562,24 @@ export function HomeClient({
 
   const spotlight = recommendations[0];
   const supportingPicks = recommendations.slice(1, 5);
+  const continueDrag = useContinueDrag();
+  const continueEdges = useContinueEdges(continueDrag.rail, activeShelf.length);
+  useContinueStart(continueDrag.rail, activeShelf.length > 0);
+  const scrollContinue = (direction: -1 | 1) => {
+    const rail = continueDrag.rail.current;
+    if (!rail) return;
+    continueDrag.cancel();
+    rail.dataset.interacted = 'true';
+    const left = rail.getBoundingClientRect().left;
+    const positions = Array.from(rail.children).map(child =>
+      child.getBoundingClientRect().left - left + rail.scrollLeft);
+    const target = direction > 0
+      ? positions.find(position => position > rail.scrollLeft + 2)
+      : positions.filter(position => position < rail.scrollLeft - 2).at(-1);
+    if (target === undefined) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    rail.scrollTo({ left: target, behavior: reduced ? 'auto' : 'smooth' });
+  };
 
   return (
     <div className="space-y-10 sm:space-y-14">
@@ -574,6 +593,16 @@ export function HomeClient({
             <h2 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
               Continue
             </h2>
+            <div className="flex items-center gap-3">
+              {(continueEdges.left || continueEdges.right) && <div className="flex gap-1">
+                {([-1, 1] as const).map(direction => <button key={direction} type="button"
+                  aria-label={direction < 0 ? 'Previous Continue cards' : 'Next Continue cards'}
+                  disabled={direction < 0 ? !continueEdges.left : !continueEdges.right}
+                  onClick={() => scrollContinue(direction)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent motion-reduce:transition-none">
+                  {direction < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                </button>)}
+              </div>}
             <Link
               href="/shelf"
               className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-accent"
@@ -581,9 +610,16 @@ export function HomeClient({
               <span>My Shelf</span>
               <ArrowRight size={13} aria-hidden="true" />
             </Link>
+            </div>
           </div>
 
-          <div className="no-scrollbar flex items-start gap-4 overflow-x-auto pb-1">
+          <div ref={continueDrag.rail} {...continueDrag.dragProps} tabIndex={0} role="region" aria-label="Continue cards"
+            onKeyDown={event => {
+              if (event.target !== event.currentTarget || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+              event.preventDefault();
+              scrollContinue(event.key === 'ArrowLeft' ? -1 : 1);
+            }}
+            className="no-scrollbar flex cursor-grab select-none items-start gap-4 overflow-x-auto pb-1 focus-visible:outline focus-visible:outline-accent data-[dragging=true]:cursor-grabbing data-[interacted=true]:snap-x data-[interacted=true]:snap-mandatory motion-safe:data-[interacted=true]:scroll-smooth">
             {activeShelf.map((entry) => {
               const catalogStory = storyById.get(entry.storyId);
               const watchable = isWatchable(entry.mediaType);
@@ -609,7 +645,8 @@ export function HomeClient({
                       try { prepareContinueResume(window.localStorage, signal); } catch {}
                     }
                   }}
-                  className="group flex w-64 shrink-0 flex-col overflow-hidden rounded-lg bg-surface/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy sm:w-72"
+                  draggable={false}
+                  className="group flex w-64 shrink-0 snap-start flex-col overflow-hidden rounded-lg bg-surface/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy motion-reduce:transition-none sm:w-72"
                 >
                   <div
                     className="relative aspect-video w-full overflow-hidden bg-surface"

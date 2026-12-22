@@ -22,8 +22,9 @@ export function MovieTvScreeningOverlay({ screening, episodic, episodes, season,
       <button type="button" onClick={onNext}>Next Episode</button>
       {auto && <button type="button" onClick={screening.cancel}>Cancel</button>}
     </div>}
-    {screening.loading && <div className="movie-tv-loading" role="status">
-      {screening.loading === 'loading' ? 'Loading episode…' : <>Still loading <button type="button" onClick={onRetry}>Retry</button></>}
+    {screening.loading === 'loading' && <span className="sr-only" role="status">Loading episode…</span>}
+    {screening.loading === 'slow' && <div className="movie-tv-loading" role="status">
+      Still loading <button type="button" onClick={onRetry}>Retry</button>
     </div>}
     {error && <div className="movie-tv-loading" role="status">{error} <button type="button" onClick={onRetry}>Retry</button></div>}
   </>;
