@@ -73,7 +73,11 @@ export function saveMovieTvProgress(id: MovieTvProgressIdentity, time: number, d
     // Embed time updates can lag the ended event by several seconds.
     const completed = ended && sample.seconds > 0 && Boolean(length && length - sample.seconds <= Math.min(15, length * 0.05));
     const previouslyWatched = old?.status === 'watched' || old?.previouslyWatched === true;
-    const state: EpisodeWatchState = { ...sample, updatedAt: observedAt,
+    // Pause, restore and exit can report the same position long after playback
+    // stopped. Those reports must not make an older story look newly watched.
+    const activityAt = !completed && old?.seconds === sample.seconds && old.updatedAt
+      ? old.updatedAt : observedAt;
+    const state: EpisodeWatchState = { ...sample, updatedAt: activityAt,
       status: completed ? 'watched' : 'in_progress',
       ...(!completed && previouslyWatched ? { previouslyWatched: true } : {}) };
     localStorage.setItem(key, JSON.stringify(state));

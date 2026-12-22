@@ -5,6 +5,7 @@ import { useToast } from '@/components/ui/Toast';
 import type { CustomList, ShelfEntry, ShelfStatus, StoryItem } from '@/types/story';
 import { classifyDisplayCategory } from '@/lib/catalog/classification';
 import { PROGRESS_CHANGED } from '@/lib/media/progressEvents';
+import { setAnimeRecoveryDismissed } from '@/lib/media/animeProgress';
 
 export const SHELF_STORAGE_KEY = 'pokayori_shelf_v1';
 
@@ -122,7 +123,7 @@ interface ShelfContextValue {
   customLists: CustomList[];
   mounted: boolean;
   getEntry: (storyId: string) => ShelfEntry | undefined;
-  upsertFromStory: (story: StoryItem, initialStatus?: ShelfStatus) => void;
+  upsertFromStory: (story: StoryItem, initialStatus?: ShelfStatus, options?: { silent?: boolean }) => void;
   syncTotals: (totals: Record<string, { totalUnits: number | null; finalTotal: boolean }>) => void;
   updateStatus: (storyId: string, status: ShelfStatus) => void;
   setProgress: (storyId: string, nextProgress: number) => void;
@@ -232,6 +233,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       entries: [...prev.entries.slice(0, index), entry, ...prev.entries.slice(index)],
     }))) {
+      if (entry.mediaType === 'anime') setAnimeRecoveryDismissed(entry.storyId, false);
       showToast({ message: `Restored to My Shelf: ${entry.title}`, tone: 'success' });
     }
   }, [persist, showToast]);
@@ -241,6 +243,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     if (index < 0) return;
     const entry = stateRef.current.entries[index];
     if (persist(prev => ({ ...prev, entries: prev.entries.filter(e => e.storyId !== storyId) }))) {
+      if (entry.mediaType === 'anime') setAnimeRecoveryDismissed(storyId, true);
       showToast({
         message: `Removed from My Shelf: ${entry.title}`,
         actionLabel: 'Undo',
@@ -250,7 +253,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
   }, [persist, showToast, restoreEntry]);
 
   const upsertFromStory = useCallback(
-    (story: StoryItem, initialStatus: ShelfStatus = 'plan_to') => {
+    (story: StoryItem, initialStatus: ShelfStatus = 'plan_to', options?: { silent?: boolean }) => {
       const existing = stateRef.current.entries.find(e => e.storyId === story.id);
       if (existing) {
         // Playback can update an existing entry without announcing another addition.
@@ -281,7 +284,8 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
       if (persist(prev => ({ ...prev, entries: [entry, ...prev.entries] }))) {
-        showToast({
+        if (story.mediaType === 'anime') setAnimeRecoveryDismissed(story.id, false);
+        if (!options?.silent) showToast({
           message: `Added to My Shelf: ${story.title}`,
           tone: 'success',
           actionLabel: 'Undo',

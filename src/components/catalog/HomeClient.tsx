@@ -26,6 +26,9 @@ import {
   type DisplayMediaCategory,
 } from '@/lib/catalog/classification';
 import { getEpisodeStates } from '@/lib/media/watched';
+import { homeContinueEntries, prepareContinueResume, readContinueSignals, type ContinueSignal } from '@/lib/media/homeContinue';
+import { PROGRESS_CHANGED } from '@/lib/media/progressEvents';
+import { anilistId, providerId } from '@/lib/media/providers';
 import {
   buildPersonalizedRecommendations,
   dismissRecommendation,
@@ -263,17 +266,89 @@ export function HomeClient({
     return map;
   }, [stories]);
 
+  const [continueSignals, setContinueSignals] = useState<ContinueSignal[]>([]);
+  const [continueStories, setContinueStories] = useState<Map<string, StoryItem>>(() => new Map());
+  const [continueArtwork, setContinueArtwork] = useState<Record<string, string>>({});
+  const artworkCache = useRef(new Map<string, { number: number; image?: string | null; fallbackImage?: string | null }[]>());
+  useEffect(() => {
+    const sync = () => setContinueSignals(readContinueSignals(window.localStorage));
+    sync();
+    window.addEventListener(PROGRESS_CHANGED, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(PROGRESS_CHANGED, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+  useEffect(() => {
+    const missing = continueSignals.filter(signal => !storyById.has(signal.id) &&
+      !continueStories.has(signal.id) && !entries.some(entry => entry.storyId === signal.id));
+    if (!missing.length) return;
+    const controller = new AbortController();
+    void Promise.all(missing.map(async ({ id }) => {
+      try {
+        const response = await fetch('/api/story/' + encodeURIComponent(id), { signal: controller.signal });
+        if (!response.ok) return null;
+        const data = await response.json() as { story?: StoryItem };
+        return data.story?.id === id ? data.story : null;
+      } catch { return null; }
+    })).then(found => {
+      if (controller.signal.aborted || !found.some(Boolean)) return;
+      setContinueStories(previous => {
+        const next = new Map(previous);
+        for (const story of found) if (story) next.set(story.id, story);
+        return next;
+      });
+    });
+    return () => controller.abort();
+  }, [continueSignals, storyById, continueStories, entries]);
+
   // 2. Continue
   const activeShelf = useMemo(
-    () =>
-      shelfMounted
-        ? entries
-            .filter((e) => e.status === 'in_progress')
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-            .slice(0, 6)
-        : [],
-    [entries, shelfMounted]
+    () => {
+      if (!shelfMounted) return [];
+      const lookup = new Map([...storyById, ...continueStories]);
+      return homeContinueEntries(entries, continueSignals, lookup);
+    },
+    [entries, shelfMounted, continueSignals, storyById, continueStories]
   );
+  const artworkRequests = JSON.stringify(activeShelf.flatMap(entry => {
+    const signal = continueSignals.find(item => item.id === entry.storyId && item.kind === 'watch');
+    if (entry.mediaType !== 'anime' || !signal?.episode) return [];
+    const story = storyById.get(entry.storyId) ?? continueStories.get(entry.storyId);
+    const ani = anilistId({ id: entry.storyId, mediaType: entry.mediaType });
+    const mal = story ? providerId(story) : null;
+    if (!ani && !mal) return [];
+    const params = new URLSearchParams();
+    if (ani) params.set('anilistId', String(ani));
+    if (mal) params.set('malId', String(mal));
+    return [{ id: entry.storyId, episode: signal.episode, url: '/api/anime/episodes?' + params }];
+  }));
+  useEffect(() => {
+    const requests = JSON.parse(artworkRequests) as { id: string; episode: number; url: string }[];
+    if (!requests.length) return;
+    const controller = new AbortController();
+    void Promise.all(requests.map(async request => {
+      try {
+        let episodes = artworkCache.current.get(request.url);
+        if (!episodes) {
+          const response = await fetch(request.url, { signal: controller.signal });
+          if (!response.ok) return null;
+          const data = await response.json() as { episodes?: typeof episodes };
+          episodes = data.episodes ?? [];
+          if (controller.signal.aborted) return null;
+          artworkCache.current.set(request.url, episodes);
+        }
+        const episode = episodes.find(item => item.number === request.episode);
+        const image = episode?.image || episode?.fallbackImage;
+        return image ? [request.id, image] as const : null;
+      } catch { return null; }
+    })).then(images => {
+      if (controller.signal.aborted) return;
+      setContinueArtwork(Object.fromEntries(images.filter((image): image is readonly [string, string] => Boolean(image))));
+    });
+    return () => controller.abort();
+  }, [artworkRequests]);
 
   // 3. Browse
   const hasPersonalization = history.length > 0 || entries.length > 0;
@@ -512,15 +587,28 @@ export function HomeClient({
             {activeShelf.map((entry) => {
               const catalogStory = storyById.get(entry.storyId);
               const watchable = isWatchable(entry.mediaType);
-              const thumb = watchable
+              const thumb = continueArtwork[entry.storyId] || (watchable
                 ? catalogStory?.bannerImage || catalogStory?.coverImage || entry.coverImage
-                : catalogStory?.coverImage || entry.coverImage;
-              const { label, pct } = formatContinueDetail(entry, shelfMounted);
+                : catalogStory?.coverImage || entry.coverImage);
+              const signal = continueSignals.find(item => item.id === entry.storyId);
+              const detail = formatContinueDetail(entry, shelfMounted);
+              const percent = signal?.fraction === undefined ? null : Math.min(100, Math.round(signal.fraction * 100));
+              const { label, pct } = signal?.kind === 'watch' && signal.episode && entry.mediaType !== 'movie'
+                ? { label: (entry.mediaType === 'tv' || (signal.season ?? 1) > 1 ? `S${signal.season} · ` : '') +
+                    `Ep ${signal.episode}` + (percent === null ? '' : ` · ${percent}%`), pct: percent ?? 0 }
+                : signal?.kind === 'read' && signal.chapter
+                  ? { label: `Ch ${signal.chapter} · p. ${signal.page}`, pct: detail.pct }
+                  : detail;
 
               return (
                 <Link
                   key={entry.storyId}
                   href={storyPath({ id: entry.storyId, title: entry.title }) + '?open=1'}
+                  onClick={() => {
+                    if (entry.mediaType === 'anime' || entry.mediaType === 'tv') {
+                      try { prepareContinueResume(window.localStorage, signal); } catch {}
+                    }
+                  }}
                   className={`group flex shrink-0 flex-col overflow-hidden rounded-lg bg-surface/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy ${
                     watchable ? 'w-64 sm:w-72' : 'w-44 sm:w-48'
                   }`}

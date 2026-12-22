@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {StoryItem} from '@/types/story';
+import {getEpisodeStates} from '@/lib/media/watched';
 import {anilistId, aniXoUrl, embedUrl, justPlayUrl, megaPlayUrl, megaVidUrl, providerId, vidNestUrl} from '@/lib/media/providers';
 import {
   clearBookmarkSeconds,
@@ -97,7 +98,7 @@ type Props={
   onNext?:()=>void;
   onUseServer?:(server:string)=>void;
   onTotalEpisodes?:(count:number)=>void;
-  onProgress?:(fraction:number)=>void;
+  onProgress?:(fraction:number, seconds:number, duration:number, observedAt:number)=>void;
   onComplete?:()=>void;
   theaterMode?:boolean;
   onToggleTheater?:()=>void;
@@ -156,7 +157,37 @@ export function AnimePahe({
   const [resumePromptSec,setResumePromptSec]=useState(0);
   const hlsRef=useRef<Player|null>(null);
   const playerBox=useRef<HTMLDivElement>(null);
-  const lastReportedProgress=useRef<number>(-1);
+  const bookmark='pokayori:animepahe:'+story.id+':'+episode;
+  const lastReportedSeconds=useRef<number>(-1);
+  const lastPlayback=useRef<{seconds:number;duration:number;observedAt:number}|null>(null);
+  const activity=useRef<{time:number;at:number}|null>(null);
+  const reportPlayback=()=> {
+    const v=video.current;
+    if(!v || !onProgress || !activity.current || !Number.isFinite(v.duration) || v.duration<=0 || v.currentTime<1 || v.ended) return;
+    lastReportedSeconds.current=v.currentTime;
+    lastPlayback.current={seconds:v.currentTime,duration:v.duration,observedAt:activity.current.at};
+    try { localStorage.setItem(bookmark,String(Math.floor(v.currentTime))); } catch {}
+    onProgress(v.currentTime/v.duration,v.currentTime,v.duration,activity.current.at);
+  };
+  const reportPlaybackRef=useRef(reportPlayback);
+  reportPlaybackRef.current=reportPlayback;
+  useEffect(()=>{
+    const flush=()=>reportPlaybackRef.current();
+    window.addEventListener('pagehide',flush);
+    return ()=>{
+      window.removeEventListener('pagehide',flush);
+      const last=lastPlayback.current;
+      if(last && onProgressRef.current) {
+        try { localStorage.setItem(bookmark,String(Math.floor(last.seconds))); } catch {}
+        onProgressRef.current(last.seconds/last.duration,last.seconds,last.duration,last.observedAt);
+      }
+      lastPlayback.current=null;
+      activity.current=null;
+      lastReportedSeconds.current=-1;
+    };
+  },[bookmark]);
+  const onProgressRef=useRef(onProgress);
+  onProgressRef.current=onProgress;
   const preservedTimeRef=useRef<number>(0);
   const onTotalEpisodesRef=useRef(onTotalEpisodes);
   onTotalEpisodesRef.current=onTotalEpisodes;
@@ -174,7 +205,6 @@ export function AnimePahe({
   const fallbackAudio = hideInlineSettings ? preferredAudio === 'dub' : fallbackDub;
   const url=result?.options[index]?.url;
   const embedded=url && /^https:\/\/(?:kwik\.(?:si|cx)\/e\/|megaplay\.buzz\/stream\/|anixo\.buzz\/embed\/|megavid\.buzz\/|vidlink\.pro\/anime\/|bingeapi\.st\/embed\/|vidsrc\.sh\/embed\/)/.test(url);
-  const bookmark='pokayori:animepahe:'+story.id+':'+episode;
   const writeBookmark=useMemo(()=>createBookmarkWriter(bookmark,5),[bookmark]);
 
   const handleSelectOption=(nextIndex:number)=>{
@@ -649,7 +679,8 @@ export function AnimePahe({
               v.currentTime=preservedTimeRef.current;
               preservedTimeRef.current=0;
             } else {
-              const savedSec=readBookmarkSeconds(bookmark);
+              const savedSec=readBookmarkSeconds(bookmark) ||
+                (story.mediaType==='anime' ? getEpisodeStates(story.id)['1:'+episode]?.seconds ?? 0 : 0);
               if(savedSec>0 && (!Number.isFinite(v.duration) || savedSec<v.duration-10)) {
                 v.currentTime=savedSec;
                 if(savedSec>15) setResumePromptSec(savedSec);
@@ -661,22 +692,27 @@ export function AnimePahe({
           onCanPlay={()=>{setVideoReady(true);setBuffering(false);}}
           onPlay={()=>{setPlaybackState('playing');setResumePromptSec(0);}}
           onPlaying={()=>{setVideoReady(true);setBuffering(false);setPlaybackState('playing');}}
-          onPause={()=>{if(!video.current?.ended) setPlaybackState('paused');}}
+          onPause={()=>{if(!video.current?.ended) {setPlaybackState('paused');reportPlayback();}}}
+          onSeeked={()=>reportPlayback()}
           onWaiting={()=>{setBuffering(true);setPlaybackState('buffering');}}
           onTimeUpdate={e=>{
             const v=e.currentTarget;
+            if (!v.paused && !v.ended && (!activity.current || activity.current.time !== v.currentTime)) {
+              activity.current={time:v.currentTime,at:Date.now()};
+            }
             if(!v.ended && v.currentTime>0) {
+              if(activity.current && Number.isFinite(v.duration) && v.duration>0) {
+                lastPlayback.current={seconds:v.currentTime,duration:v.duration,observedAt:activity.current.at};
+              }
               writeBookmark(v.currentTime);
-              if(onProgress && v.currentTime>=3 && Number.isFinite(v.duration) && v.duration>0) {
-                const frac=v.currentTime/v.duration;
-                if(Math.abs(frac-lastReportedProgress.current)>=0.03 || frac>=0.85) {
-                  lastReportedProgress.current=frac;
-                  onProgress(frac);
+              if(onProgress && v.currentTime>=1 && Number.isFinite(v.duration) && v.duration>0) {
+                if(lastReportedSeconds.current<0 || Math.abs(v.currentTime-lastReportedSeconds.current)>=5) {
+                  reportPlayback();
                 }
               }
             }
           }}
-          onEnded={()=>{clearBookmarkSeconds(bookmark); setPlaybackState('completed'); onComplete?.(); if(auto) onNext?.();}}>
+          onEnded={()=>{lastPlayback.current=null; clearBookmarkSeconds(bookmark); setPlaybackState('completed'); onComplete?.(); if(auto) onNext?.();}}>
           {result.options[index].tracks?.map((track,i)=><track key={track.src} kind="subtitles" src={track.src} label={track.label} srcLang={/^en/i.test(track.label)?'en':'und'} default={i===0}/>)}
         </video>
         {(!videoReady || buffering) && (
