@@ -25,6 +25,8 @@ const dmSans = DM_Sans({
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
 
 export const metadata: Metadata = {
+  applicationName: 'Pokayori',
+  appleWebApp: { capable: true, title: 'Pokayori', statusBarStyle: 'black-translucent' },
   metadataBase: new URL(SITE_URL),
   title: {
     default: 'Pokayori — Your Cozy Corner for Movies, Anime, Manga & Manhwa',

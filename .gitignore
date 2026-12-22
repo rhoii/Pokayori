@@ -27,6 +27,13 @@ next-env.d.ts
 /Yorumi-main/
 /backend/cinepro/
 
+# Android build outputs and signing secrets
+/android/.gradle/
+/android/**/build/
+/android/local.properties
+*.jks
+*.keystore
+
 # Local planning & audit docs
 /docs/*
 !/docs/architecture.svg

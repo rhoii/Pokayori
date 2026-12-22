@@ -1,0 +1,33 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "app.pokayori.mobile"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "app.pokayori.mobile"
+        minSdk 23
+        targetSdk 36
+        versionCode 1
+        versionName "0.1.0"
+    }
+
+    def storePath = System.getenv("POKAYORI_KEYSTORE")
+    if (storePath) {
+        signingConfigs {
+            release {
+                storeFile file(storePath)
+                storePassword System.getenv("POKAYORI_STORE_PASSWORD")
+                keyAlias System.getenv("POKAYORI_KEY_ALIAS")
+                keyPassword System.getenv("POKAYORI_KEY_PASSWORD")
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.release
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+}
