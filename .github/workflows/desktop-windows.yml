@@ -3,7 +3,7 @@ name: Windows desktop
 on:
   workflow_dispatch:
   push:
-    branches: [codex/windows-desktop-build, windows-desktop-icon-fix]
+    branches: [main, codex/windows-desktop-build, windows-desktop-icon-fix]
     paths:
       - desktop/**
       - .github/workflows/desktop-windows.yml
