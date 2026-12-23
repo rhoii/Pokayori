@@ -262,9 +262,9 @@ export function ArtHlsPlayer({
           : {}),
         settings,
         ...(movieTvSeeking ? { controls: [
-          { name: 'movie-tv-rewind', position: 'left', html: `<button type="button" aria-label="Rewind">↶ <span data-movie-tv-seek-step>${seekStep}s</span></button>`,
+          { name: 'movie-tv-rewind', position: 'left', html: `<button type="button" aria-label="Rewind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span data-movie-tv-seek-step>${seekStep}s</span></button>`,
             click() { seekBy(this, -seekStep); } },
-          { name: 'movie-tv-forward', position: 'left', html: `<button type="button" aria-label="Forward">↷ <span data-movie-tv-seek-step>${seekStep}s</span></button>`,
+          { name: 'movie-tv-forward', position: 'left', html: `<button type="button" aria-label="Forward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span data-movie-tv-seek-step>${seekStep}s</span></button>`,
             click() { seekBy(this, seekStep); } },
           ...(hasFullscreenControl ? [{ name: 'movie-tv-fullscreen', position: 'right' as const,
             html: (() => { const host = document.createElement('div'); setMenuHost(host); return host; })() }] : []),
@@ -508,7 +508,7 @@ export function ArtHlsPlayer({
           if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
           else if (video.requestPictureInPicture) void video.requestPictureInPicture().catch(() => {});
         }} />}
-      <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border bg-black shadow-cozy">
+      <div className="pk-art-controls relative aspect-video w-full overflow-hidden rounded-2xl border border-border bg-black shadow-cozy">
         <div
           ref={containerRef}
           aria-label={`${title} video player`}

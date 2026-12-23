@@ -103,7 +103,7 @@ describe('ArtHlsPlayer with public HLS test stream', () => {
     act(() => { artInstances[0].handlers['video:canplay'](); });
     expect(screen.queryByRole('status')).toBeNull();
     act(() => { artInstances[0].handlers['video:waiting'](); });
-    expect(screen.getByRole('status')).toHaveTextContent('Buffering…');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading scene…');
     act(() => { artInstances[0].handlers['video:playing'](); });
     expect(screen.queryByRole('status')).toBeNull();
   });

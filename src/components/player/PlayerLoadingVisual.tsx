@@ -8,7 +8,7 @@ export function PlayerLoadingVisual({ kind = 'episode', visible = true, frameVis
   visible?: boolean;
   frameVisible?: boolean;
 }) {
-  const message = { episode: 'Loading episode…', buffering: 'Buffering…', switching: 'Switching source…' }[kind];
+  const message = { episode: 'Loading episode…', buffering: 'Loading scene…', switching: 'Switching source…' }[kind];
   return (
     <div
       className={`${styles.overlay} ${visible ? styles.visible : ''} ${frameVisible ? styles.frameVisible : ''} ${kind === 'buffering' ? styles.buffering : ''}`}

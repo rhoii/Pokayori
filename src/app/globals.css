@@ -685,6 +685,86 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
   }
 }
 
+/* Video controls share warm ivory icons and brass interaction states. */
+.pk-prompt-stack { bottom: calc(100% + 10px + var(--prompt-clearance, 0px)); }
+.pk-chrome-shade, .pk-timeline-track, .pk-native-video-controls { transition: opacity 300ms ease; }
+.pk-player-chrome[data-controls-hidden='true'] .pk-chrome-shade,
+.pk-player-chrome[data-controls-hidden='true'] .pk-timeline-track,
+.pk-player-chrome[data-controls-hidden='true'] .pk-native-video-controls { opacity: 0; }
+.pk-player-prompt { animation: pk-prompt-enter 180ms ease-out both; }
+@keyframes pk-prompt-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pk-native-video-controls {
+  color: #f4e7d4;
+  gap: .4rem;
+}
+.pk-native-video-controls [data-player-menu='triggers'] { gap: .25rem; }
+.pk-native-video-controls button {
+  min-width: 38px;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  color: #f4e7d4;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+.pk-native-video-controls button:not(.hidden) { display: inline-flex; }
+.pk-native-video-controls button[data-player-primary] {
+  min-width: 44px;
+  min-height: 44px;
+}
+.pk-native-video-controls button > svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.8;
+  flex-shrink: 0;
+}
+.pk-native-video-controls button[data-player-primary] > svg { width: 24px; height: 24px; }
+.pk-native-video-controls button:hover,
+.pk-native-video-controls button[aria-expanded='true'],
+.pk-native-video-controls button[aria-pressed='true'] { color: #efb66e; }
+.pk-native-video-controls button:focus-visible,
+.pk-art-controls .art-control:focus-visible,
+.pk-art-controls .art-control button:focus-visible {
+  outline: 2px solid #efb66e;
+  outline-offset: 2px;
+}
+.pk-art-controls .art-control { color: #f4e7d4; transition: color 150ms ease; }
+.pk-art-controls .art-control:hover { color: #efb66e; }
+.pk-art-controls .art-control .art-icon > svg,
+.pk-art-controls .art-control button[aria-label='Rewind'] > svg,
+.pk-art-controls .art-control button[aria-label='Forward'] > svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.pk-art-controls .art-control:has(button[aria-label='Rewind']),
+.pk-art-controls .art-control:has(button[aria-label='Forward']) { width: auto; }
+.pk-art-controls .art-control button[aria-label='Rewind'],
+.pk-art-controls .art-control button[aria-label='Forward'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 38px;
+  min-height: 38px;
+}
+@container (max-width: 560px) {
+  .pk-native-video-controls { gap: .15rem; }
+  .pk-native-video-controls [data-player-menu='triggers'] { gap: 0; }
+  .pk-native-video-controls button { min-width: 32px; min-height: 34px; }
+  .pk-native-video-controls button > svg { width: 19px; height: 19px; }
+  .pk-native-video-controls button[data-player-primary] { min-width: 38px; min-height: 38px; }
+}
+@media (max-width: 600px) {
+  .pk-art-controls .art-control .art-icon > svg { width: 19px; height: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-native-video-controls button, .pk-art-controls .art-control { transition: none; }
+  .pk-player-prompt { animation: none; }
+}
+
 /* =========================================================
    Pokayori Physical Bookshelf Environment
    ========================================================= */

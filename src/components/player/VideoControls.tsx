@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -470,10 +470,48 @@ export function VideoControls({
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, [containerRef]);
 
+  const subtitleOverlayRef = useRef<HTMLDivElement>(null);
+  const promptStackRef = useRef<HTMLDivElement>(null);
+  const subtitleLayoutKey = JSON.stringify([cueText, activeTrack, subStyle]);
+  const hasPrompts = Boolean((resumeSeconds > 15 && (onResume || onStartOver)) || inIntro || inOutro);
+
+  useLayoutEffect(() => {
+    const stack = promptStackRef.current;
+    if (!stack || !hasPrompts) return;
+    const updateClearance = () => {
+      stack.style.setProperty('--prompt-clearance', '0px');
+      const subtitles = subtitleOverlayRef.current;
+      if (!subtitles) return;
+      let clearance = 0;
+      for (const prompt of Array.from(stack.children)) {
+        const p = prompt.getBoundingClientRect();
+        for (const line of Array.from(subtitles.children)) {
+          const s = line.getBoundingClientRect();
+          if (p.left < s.right && p.right > s.left && p.top < s.bottom + 8 && p.bottom > s.top - 8) {
+            clearance = Math.max(clearance, p.bottom - s.top + 8);
+          }
+        }
+      }
+      stack.style.setProperty('--prompt-clearance', `${clearance}px`);
+    };
+    updateClearance();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateClearance);
+    observer?.observe(stack);
+    if (subtitleOverlayRef.current) observer?.observe(subtitleOverlayRef.current);
+    if (containerRef.current) observer?.observe(containerRef.current);
+    window.addEventListener('resize', updateClearance);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateClearance);
+      stack.style.removeProperty('--prompt-clearance');
+    };
+  }, [hasPrompts, subtitleLayoutKey, inIntro, inOutro, containerRef]);
+
   return (
     <>
       {cueText.length > 0 && activeTrack >= 0 && (
         <div
+          ref={subtitleOverlayRef}
           style={{ bottom: `${subStyle.position}%` }}
           className="pointer-events-none absolute inset-x-4 z-10 flex flex-col items-center gap-1 text-center"
         >
@@ -516,39 +554,6 @@ export function VideoControls({
           {seekFeedback.label}
         </div>
       )}
-      {resumeSeconds > 15 && (onResume || onStartOver) && (
-        <div className="animate-pk-pop pointer-events-auto absolute bottom-16 left-4 z-30 flex items-center gap-2 rounded-xl border border-white/15 bg-zinc-950/90 px-3 py-2 text-xs text-white shadow-xl backdrop-blur">
-          <span className="text-zinc-300">Saved at {formatPlaybackTime(resumeSeconds)}</span>
-          {onResume && (
-            <button
-              type="button"
-              onClick={onResume}
-              className="rounded-lg bg-accent px-2.5 py-1 font-semibold text-black transition-all duration-150 hover:opacity-90 active:scale-95"
-            >
-              Resume
-            </button>
-          )}
-          {onStartOver && (
-            <button
-              type="button"
-              onClick={onStartOver}
-              className="rounded-lg bg-white/10 px-2.5 py-1 font-medium text-zinc-200 transition-all duration-150 hover:bg-white/20 active:scale-95"
-            >
-              Start over
-            </button>
-          )}
-        </div>
-      )}
-      {(inIntro || inOutro) && (
-        <button
-          type="button"
-          onClick={() => skipTo(inIntro ? intro!.end : outro!.end)}
-          className="animate-pk-pop pointer-events-auto absolute bottom-16 right-4 z-30 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-zinc-950/90 px-3.5 py-2 text-xs font-semibold text-white shadow-xl backdrop-blur transition-all duration-150 hover:border-accent hover:bg-accent hover:text-black active:scale-95"
-        >
-          <span>{inIntro ? 'Skip Opening' : 'Skip Outro'}</span>
-          <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      )}
       {menu !== 'none' && (
         <div
           aria-hidden="true"
@@ -556,11 +561,9 @@ export function VideoControls({
           className="pointer-events-auto absolute inset-0 z-10"
         />
       )}
-      <div
-        className={`pointer-events-none absolute inset-x-0 bottom-0 z-40 flex flex-col justify-end bg-gradient-to-t from-black/95 via-black/55 to-transparent p-3 pt-12 text-white transition-opacity duration-300 ${
-          controlsHidden ? 'opacity-0' : 'opacity-100'
-        }`}
-      >
+      <div className="pk-player-chrome pointer-events-none absolute inset-x-0 bottom-0 z-40 flex flex-col justify-end p-3 pt-12 text-white"
+        data-controls-hidden={controlsHidden}>
+      <div aria-hidden="true" className="pk-chrome-shade pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-black/95 via-black/55 to-transparent" />
       {menu !== 'none' && (
         <div
           data-player-menu="panel"
@@ -997,7 +1000,46 @@ export function VideoControls({
       )}
 
       <div className="pointer-events-auto flex flex-col gap-2">
-        <div className="relative flex h-3 w-full items-center">
+        <div className="pk-timeline relative">
+      {((resumeSeconds > 15 && (onResume || onStartOver)) || inIntro || inOutro) && (
+      <div ref={promptStackRef} className="pk-prompt-stack pointer-events-none absolute inset-x-0 z-30 flex flex-wrap items-end gap-2"
+      >
+      {resumeSeconds > 15 && (onResume || onStartOver) && (
+        <div className="pk-player-prompt pointer-events-auto flex flex-wrap items-center gap-2 rounded-lg border border-white/15 bg-zinc-950/90 px-3 py-2 text-xs text-[#f4e7d4] shadow-lg">
+          <span className="font-medium">Resume from {formatPlaybackTime(resumeSeconds)}</span>
+          {onResume && (
+            <button
+              type="button"
+              onClick={onResume}
+              className="rounded-lg bg-accent px-2.5 py-1 font-semibold text-black transition-all duration-150 hover:opacity-90 active:scale-95"
+            >
+              Resume
+            </button>
+          )}
+          {onStartOver && (
+            <button
+              type="button"
+              onClick={onStartOver}
+              className="rounded-lg bg-white/10 px-2.5 py-1 font-medium text-zinc-200 transition-all duration-150 hover:bg-white/20 active:scale-95"
+            >
+              Start over
+            </button>
+          )}
+        </div>
+      )}
+      {(inIntro || inOutro) && (
+        <button
+          type="button"
+          onClick={() => skipTo(inIntro ? intro!.end : outro!.end)}
+          className="pk-player-prompt pointer-events-auto ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#e8a65c66] bg-zinc-950/90 px-3 py-2 text-xs font-semibold text-[#efb66e] shadow-lg transition-colors duration-150 hover:bg-accent hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <span>{inIntro ? 'Skip Intro' : 'Skip Outro'}</span>
+          <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+      </div>
+      )}
+        <div className="pk-timeline-track relative flex h-3 w-full items-center">
           {/* Buffered progress track */}
           {duration > 0 && bufferedEnd > 0 && (
             <span
@@ -1041,10 +1083,12 @@ export function VideoControls({
           />
         </div>
 
-        <div className="pk-playback-controls flex items-center gap-1.5 text-xs">
+        </div>
+        <div className="pk-native-video-controls pk-playback-controls flex items-center gap-1.5 text-xs">
           <button
             type="button"
             aria-label={playing ? 'Pause' : 'Play'}
+            data-player-primary
             onClick={togglePlay}
             className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
           >
