@@ -123,7 +123,7 @@ interface ShelfContextValue {
   customLists: CustomList[];
   mounted: boolean;
   getEntry: (storyId: string) => ShelfEntry | undefined;
-  upsertFromStory: (story: StoryItem, initialStatus?: ShelfStatus, options?: { silent?: boolean }) => void;
+  upsertFromStory: (story: StoryItem, initialStatus?: ShelfStatus, options?: { silent?: boolean; inlineFeedback?: boolean }) => boolean;
   syncTotals: (totals: Record<string, { totalUnits: number | null; finalTotal: boolean }>) => void;
   updateStatus: (storyId: string, status: ShelfStatus) => void;
   setProgress: (storyId: string, nextProgress: number) => void;
@@ -131,7 +131,7 @@ interface ShelfContextValue {
   decrementProgress: (storyId: string) => void;
   setRating: (storyId: string, rating: number | null) => void;
   setNote: (storyId: string, note: string) => void;
-  removeEntry: (storyId: string) => void;
+  removeEntry: (storyId: string, options?: { inlineFeedback?: boolean }) => boolean;
   removeFromContinue: (storyId: string) => void;
   createCustomList: (name: string) => void;
   deleteCustomList: (listId: string) => void;
@@ -179,13 +179,13 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('storage', reloadShelf);
   }, []);
 
-  const persist = useCallback((updater: (prev: ShelfState) => ShelfState): boolean => {
+  const persist = useCallback((updater: (prev: ShelfState) => ShelfState, inlineFeedback = false): boolean => {
     const next = updater(stateRef.current);
     if (next === stateRef.current) return true;
     try {
       window.localStorage.setItem(SHELF_STORAGE_KEY, JSON.stringify(next));
     } catch {
-      showToast({ message: 'Could not save My Shelf. Please try again.', tone: 'error' });
+      if (!inlineFeedback) showToast({ message: 'Could not save My Shelf. Please try again.', tone: 'error' });
       return false;
     }
     stateRef.current = next;
@@ -251,34 +251,36 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     }
   }, [persist, showToast]);
 
-  const removeEntry = useCallback((storyId: string) => {
+  const removeEntry = useCallback((storyId: string, options?: { inlineFeedback?: boolean }) => {
     const index = stateRef.current.entries.findIndex(e => e.storyId === storyId);
-    if (index < 0) return;
+    if (index < 0) return true;
     const entry = stateRef.current.entries[index];
-    if (persist(prev => ({ ...prev, entries: prev.entries.filter(e => e.storyId !== storyId) }))) {
+    if (persist(prev => ({ ...prev, entries: prev.entries.filter(e => e.storyId !== storyId) }), options?.inlineFeedback)) {
       if (entry.mediaType === 'anime') setAnimeRecoveryDismissed(storyId, true);
-      showToast({
+      if (!options?.inlineFeedback) showToast({
         message: `Removed from My Shelf: ${entry.title}`,
         actionLabel: 'Undo',
         onAction: () => restoreEntry(entry, index),
       });
+      return true;
     }
+    return false;
   }, [persist, showToast, restoreEntry]);
 
   const upsertFromStory = useCallback(
-    (story: StoryItem, initialStatus: ShelfStatus = 'plan_to', options?: { silent?: boolean }) => {
+    (story: StoryItem, initialStatus: ShelfStatus = 'plan_to', options?: { silent?: boolean; inlineFeedback?: boolean }) => {
       const existing = stateRef.current.entries.find(e => e.storyId === story.id);
       if (existing) {
         // Playback can update an existing entry without announcing another addition.
         if (existing.status !== initialStatus || existing.displayCategory !== classifyDisplayCategory(story)) {
-          persist(prev => ({
+          return persist(prev => ({
             ...prev,
             entries: prev.entries.map(e => e.storyId === story.id
               ? { ...e, displayCategory: classifyDisplayCategory(story), status: initialStatus, updatedAt: new Date().toISOString() }
               : e),
-          }));
+          }), options?.inlineFeedback);
         }
-        return;
+        return true;
       }
       const entry: ShelfEntry = {
         storyId: story.id,
@@ -296,15 +298,17 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         customListIds: [],
         updatedAt: new Date().toISOString(),
       };
-      if (persist(prev => ({ ...prev, entries: [entry, ...prev.entries] }))) {
+      if (persist(prev => ({ ...prev, entries: [entry, ...prev.entries] }), options?.inlineFeedback)) {
         if (story.mediaType === 'anime') setAnimeRecoveryDismissed(story.id, false);
-        if (!options?.silent) showToast({
+        if (!options?.silent && !options?.inlineFeedback) showToast({
           message: `Added to My Shelf: ${story.title}`,
           tone: 'success',
           actionLabel: 'Undo',
           onAction: () => removeEntry(story.id),
         });
+        return true;
       }
+      return false;
     },
     [persist, showToast, removeEntry]
   );

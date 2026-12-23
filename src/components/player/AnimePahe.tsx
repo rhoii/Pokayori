@@ -12,6 +12,7 @@ import {
 } from '@/lib/media/playerPrefs';
 import {VideoControls} from './VideoControls';
 import { Select } from '@/components/ui/Select';
+import { PlayerLoadingVisual } from './PlayerLoadingVisual';
 
 type HlsLevel = { height?: number; bitrate?: number };
 type Player = {
@@ -135,7 +136,6 @@ export function AnimePahe({
   const [retry,setRetry]=useState(0);
   const [error,setError]=useState('');
   const [diagnostics,setDiagnostics]=useState<AttemptDiagnostic[]>([]);
-  const [checkingProvider,setCheckingProvider]=useState('Yorozuya');
   const [failedSources,setFailedSources]=useState<string[]>([]);
   const [playbackState,setPlaybackState]=useState<PlaybackState>('resolving');
   const [internalAuto,setInternalAuto]=useState(initialPrefs.current.autoNext);
@@ -383,7 +383,6 @@ export function AnimePahe({
 
       for(const name of chain) {
         if(!active || masterController.signal.aborted) return;
-        setCheckingProvider(displayProvider(name));
         const startedAt=Date.now();
         try {
           const forceRetry = source !== 'auto' || retry > 0;
@@ -606,19 +605,9 @@ export function AnimePahe({
     <div
       role="status"
       aria-label={`Loading episode ${episode}`}
-      className="animate-pk-fade relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-border-subtle bg-surface px-6 text-center"
+      className="relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-border-subtle bg-surface px-6 text-center"
     >
-      <div className="relative z-10 flex flex-col items-center gap-3.5">
-        <div className="h-9 w-9 animate-spin rounded-full border-2 border-border border-t-accent" />
-        <div className="space-y-1">
-          <p className="font-display text-base font-medium text-ink line-clamp-1">
-            {story.title}
-          </p>
-          <p className="text-xs tracking-wide text-muted">
-            Preparing <span className="font-medium text-accent">Episode {episode}</span> · {checkingProvider}…
-          </p>
-        </div>
-      </div>
+      <PlayerLoadingVisual kind={playbackState === 'recovering' ? 'switching' : 'episode'} />
     </div>
   );
   return <div className="flex flex-col gap-3">
@@ -715,24 +704,8 @@ export function AnimePahe({
           onEnded={()=>{lastPlayback.current=null; clearBookmarkSeconds(bookmark); setPlaybackState('completed'); onComplete?.(); if(auto) onNext?.();}}>
           {result.options[index].tracks?.map((track,i)=><track key={track.src} kind="subtitles" src={track.src} label={track.label} srcLang={/^en/i.test(track.label)?'en':'und'} default={i===0}/>)}
         </video>
-        {(!videoReady || buffering) && (
-          <div
-            role="status"
-            aria-label={videoReady ? 'Buffering video' : 'Loading video stream'}
-            className={`animate-pk-fade pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-center ${
-              videoReady ? 'bg-black/55' : 'bg-surface'
-            }`}
-          >
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent" />
-            <span className="font-display text-xs tracking-wide text-muted">
-              {playbackState === 'buffering'
-                ? 'Buffering…'
-                : playbackState === 'recovering'
-                  ? 'Recovering stream…'
-                  : `Connecting to ${displayProvider(result.provider)}…`}
-            </span>
-          </div>
-        )}
+        <PlayerLoadingVisual visible={!videoReady || buffering} frameVisible={videoReady}
+          kind={buffering ? 'buffering' : playbackState === 'recovering' ? 'switching' : 'episode'} />
         <VideoControls
           srcKey={url}
           videoRef={video}

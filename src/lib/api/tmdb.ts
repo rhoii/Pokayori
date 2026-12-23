@@ -428,7 +428,7 @@ export async function discoverTmdbPage(params: {
     return { items: [], hasNextPage: false, total: 0 };
   }
   const token = process.env.TMDB_ACCESS_TOKEN?.trim() || process.env.TMDB_API_KEY?.trim();
-  if (!token) return { items: [], hasNextPage: false, total: null };
+  if (!token) throw new Error('TMDB catalog is not configured');
 
   const isBearer = token.startsWith('eyJ') || Boolean(process.env.TMDB_ACCESS_TOKEN?.trim());
   const today = new Date().toISOString().slice(0, 10);
@@ -527,14 +527,15 @@ export async function discoverTmdbPage(params: {
         signal: controller.signal,
       }
     );
-    if (!res.ok) return { items: [], hasNextPage: false, total: null };
+    if (!res.ok) throw new Error(`TMDB catalog HTTP ${res.status}`);
     const json = (await res.json()) as {
       page?: number;
       total_pages?: number;
       total_results?: number;
       results?: (TmdbMovieResult | TmdbTvResult)[];
     };
-    const rows = json.results ?? [];
+    if (!Array.isArray(json.results)) throw new Error('Invalid TMDB catalog response');
+    const rows = json.results;
     const normalized =
       mediaType === 'movie'
         ? (rows as TmdbMovieResult[]).map(normalizeTmdbMovie)
@@ -564,8 +565,6 @@ export async function discoverTmdbPage(params: {
       hasNextPage: page < totalPages && rows.length > 0,
       total: typeof json.total_results === 'number' ? json.total_results : null,
     };
-  } catch {
-    return { items: [], hasNextPage: false, total: null };
   } finally {
     clearTimeout(timer);
   }

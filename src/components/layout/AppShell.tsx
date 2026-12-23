@@ -8,12 +8,7 @@ import { PokayoriLogo } from './PokayoriLogo';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { QuickSearchModal } from './QuickSearchModal';
-
-const NAV_ITEMS = [
-  { href: '/', label: 'Home', icon: Home },
-  { href: '/explore', label: 'Explore', icon: Compass },
-  { href: '/shelf', label: 'My Shelf', icon: Bookmark },
-];
+import { GlobalSidebar } from './GlobalSidebar';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -22,21 +17,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [footerVisible, setFooterVisible] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
-  const [pendingHref, setPendingHref] = useState<string | null>(null);
 
   const footerRef = useRef<HTMLElement>(null);
   const lastScrollYRef = useRef(0);
 
   useEffect(() => {
-    setPendingHref(null);
     setQuickSearchOpen(false);
   }, [pathname]);
-
-  useEffect(() => {
-    if (!pendingHref) return;
-    const safety = window.setTimeout(() => setPendingHref(null), 8000);
-    return () => window.clearTimeout(safety);
-  }, [pendingHref]);
 
   // Global keyboard shortcuts (/, Ctrl+K, Cmd+K) & gentle scroll hide/reveal
   useEffect(() => {
@@ -116,7 +103,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-bg text-ink">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-bg text-ink md:pl-16">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[160] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-ink"
@@ -124,15 +111,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
 
-      {/* Editorial Midnight Bookshop Header (seamless, no harsh divider) */}
+      <GlobalSidebar pathname={pathname} onSettings={() => setSettingsOpen(true)} settingsOpen={settingsOpen} />
+
+      {/* Global search and appearance controls */}
       <header
         data-global-navigation
         className={`sticky top-0 z-40 bg-bg/92 backdrop-blur-md transition-transform duration-300 ease-out ${
           headerHidden ? '-translate-y-full' : 'translate-y-0'
         }`}
       >
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8 lg:px-10">
-          <div className="flex items-center gap-7">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8 md:justify-end lg:px-10">
+          <div className="flex items-center gap-7 md:hidden">
             <Link
               href="/"
               aria-label="Pokayori Home"
@@ -141,44 +130,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <PokayoriLogo className="max-[380px]:gap-1.5 max-[380px]:[&>span]:text-base" />
             </Link>
 
-            <nav
-              aria-label="Main navigation"
-              className="hidden h-16 items-stretch gap-1 md:flex"
-            >
-              {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-                const active = href === '/' ? pathname === '/' : pathname?.startsWith(href);
-                const isHighlighted = pendingHref ? pendingHref === href : active;
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => {
-                      if (href !== pathname) setPendingHref(href);
-                    }}
-                    className={`relative inline-flex items-center gap-2 whitespace-nowrap px-3.5 text-sm transition-colors duration-150 ${
-                      isHighlighted
-                        ? 'font-medium text-ink'
-                        : 'font-medium text-muted hover:text-ink'
-                    }`}
-                  >
-                    <Icon
-                      size={15}
-                      strokeWidth={1.85}
-                      className={isHighlighted ? 'text-accent' : 'text-muted'}
-                      aria-hidden="true"
-                    />
-                    <span>{label}</span>
-                    {isHighlighted && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-3 bottom-0 h-[2px] rounded-t-full bg-accent"
-                      />
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
           </div>
 
           <div className="flex items-center gap-2">
@@ -231,7 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-7xl flex-1 px-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-8 sm:px-8 md:pb-10 lg:px-10"
+        className={`mx-auto w-full max-w-7xl flex-1 px-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-8 md:pb-10 lg:px-10 ${pathname === '/explore' || pathname?.startsWith('/explore/') || pathname === '/shelf' ? 'pt-3 sm:pt-4' : 'pt-8'}`}
       >
         {children}
       </main>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShelfProvider } from '@/lib/store/shelfStore';
 import { ToastProvider } from '@/components/ui/Toast';
@@ -9,6 +9,7 @@ import { classifyDisplayCategory, matchesDisplayCategory } from '@/lib/catalog/c
 import { ExploreClient } from './ExploreClient';
 import { MEDIA_OPTIONS, matchesTab } from './formats';
 import type { StoryItem } from '@/types/story';
+import { FORMAT_PAGES, formatPagePath, type FormatPage } from '@/lib/catalog/formatPages';
 
 let currentSearchParams = '';
 const pushMock = vi.fn();
@@ -57,12 +58,78 @@ function renderExplore(initialStories: StoryItem[]) {
 }
 
 describe('ExploreClient discovery, classification, filtering, pagination & bookmarks', () => {
+  it('keeps catalog results visible during a slow refresh', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        items: [makeStory({ id: 'retained', title: 'Retained story' })], partial: true, hasMore: false,
+      }) })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    renderExplore([]);
+    await screen.findByRole('region', { name: 'All stories' });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.getByRole('region', { name: 'All stories' })).toBeTruthy();
+    expect(screen.queryByRole('status', { name: 'Loading stories' })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows Slice of Life only once in the genre picker', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ items: [], hasMore: false }) }));
+    renderExplore([]);
+    await waitFor(() => expect(screen.getByText('No results found.')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Genre' }));
+    expect(screen.getAllByRole('option', { name: 'Slice of Life' })).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     currentSearchParams = '';
     pushMock.mockReset();
     localStorage.clear();
     sessionStorage.clear();
     vi.restoreAllMocks();
+  });
+
+  it('keeps a dedicated TV catalog scoped to TV when resetting filters', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        items: [
+          makeStory({ id: 'tv-1', title: 'A TV Show', mediaType: 'tv', source: 'tmdb' }),
+          makeStory({ id: 'movie-1', title: 'A Movie', mediaType: 'movie', source: 'tmdb' }),
+        ],
+        hasMore: false,
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ToastProvider><ShelfProvider><ExploreClient initialStories={[]} fixedMedia="tv" /></ShelfProvider></ToastProvider>);
+    expect(screen.getByRole('heading', { name: 'TV Shows' })).toBeTruthy();
+    expect(screen.queryByRole('tablist', { name: 'Media format' })).toBeNull();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(String(fetchMock.mock.calls[0][0])).toContain('media=tv');
+    await screen.findByText('A TV Show');
+    expect(screen.queryByText('A Movie')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search Pokayori catalog' }), { target: { value: 'test' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByRole('heading', { name: 'TV Shows' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('searchbox', { name: 'Search Pokayori catalog' })).toHaveValue(''));
+    vi.unstubAllGlobals();
+  });
+
+  it.each(Object.keys(FORMAT_PAGES) as FormatPage[])('scopes the %s destination to its format', async (format) => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true, json: async () => ({ items: [], hasMore: false }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ToastProvider><ShelfProvider><ExploreClient initialStories={[]} fixedMedia={format} /></ShelfProvider></ToastProvider>);
+    expect(formatPagePath(format)).toBe(`/explore/${format}`);
+    expect(screen.getByRole('heading', { name: FORMAT_PAGES[format].title })).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const url = new URL(String(fetchMock.mock.calls[0][0]), 'http://localhost');
+    expect(url.searchParams.get('media')).toBe(format);
+    await screen.findByText('No results found.');
+    vi.unstubAllGlobals();
   });
 
   it('classifies Anime (JP) vs Donghua (CN), exposes Donghua under All & Watch only, and respects availability', () => {
@@ -108,8 +175,10 @@ describe('ExploreClient discovery, classification, filtering, pagination & bookm
       makeStory({ id: 'init-1', title: 'Initial Anime', mediaType: 'anime', originalLanguage: 'JP' }),
     ]);
 
-    // Switch Format via direct Movies tab -> Status options adapt to Released / Upcoming (no Hiatus)
-    fireEvent.click(screen.getByRole('tab', { name: 'Movies' }));
+    expect(screen.getByRole('heading', { name: 'Explore' })).toBeTruthy();
+    expect(screen.queryByRole('tablist', { name: 'Media format' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Format' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Movies' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalled();
@@ -171,17 +240,17 @@ describe('ExploreClient discovery, classification, filtering, pagination & bookm
     });
 
     // Bookmark toggle on Story One
-    const saveBtn = screen.getByRole('button', { name: 'Save Story One to My Shelf' });
+    const saveBtn = within(screen.getByRole('region', { name: 'All stories' })).getByRole('button', { name: 'Save Story One to My Shelf' });
     fireEvent.click(saveBtn);
-    expect(screen.getByRole('button', { name: 'Remove Story One from My Shelf' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(screen.getByRole('region', { name: 'All stories' })).getByRole('button', { name: 'Remove Story One from My Shelf' }).getAttribute('aria-pressed')).toBe('true');
 
     // Load more deduplicates s-2 and appends s-3
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
-    await screen.findByText('Story Three');
+    await within(screen.getByRole('region', { name: 'All stories' })).findByText('Story Three');
 
-    const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    const titles = within(screen.getByRole('region', { name: 'All stories' })).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(titles).toEqual(['Story One', 'Story Two', 'Story Three']);
-    expect(screen.getByText('3 titles loaded')).toBeTruthy();
+    expect(screen.queryByText('3 titles loaded')).toBeNull();
 
     vi.unstubAllGlobals();
   });
@@ -211,7 +280,7 @@ describe('ExploreClient discovery, classification, filtering, pagination & bookm
     expect(diversified[2].id).toBe('o-1');
   });
 
-  it('renders 7-story editorial spreads in Recommended mode without containers', () => {
+  it('renders recommended stories as equally sized poster cards', () => {
     const seven = Array.from({ length: 7 }, (_, i) =>
       makeStory({
         id: `spread-${i + 1}`,
@@ -221,9 +290,17 @@ describe('ExploreClient discovery, classification, filtering, pagination & bookm
     );
 
     renderExplore(seven);
+    expect(screen.getByRole('region', { name: 'Featured stories' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search Pokayori catalog' }), { target: { value: 'Spread' } });
+    expect(screen.queryByRole('region', { name: 'Featured stories' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Results' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
 
-    const spread = screen.getByRole('region', { name: 'Featured spread: Spread Story 1' });
-    expect(spread).toBeTruthy();
-    expect(screen.getByText('Synopsis for story 1.')).toBeTruthy();
+    for (const story of seven) {
+      expect(within(screen.getByRole('region', { name: 'All stories' })).getByRole('heading', { name: story.title })).toBeTruthy();
+    }
+    expect(screen.queryByRole('region', { name: /Featured spread/ })).toBeNull();
   });
 });
+
+

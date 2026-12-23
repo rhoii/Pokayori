@@ -8,6 +8,7 @@ import { loadPlayerPrefs, savePlayerPrefs } from '@/lib/media/playerPrefs';
 import { loadMovieTvSeekStep, MOVIE_TV_SEEK_STEPS, movieTvSeekTarget, saveMovieTvSeekStep } from '@/lib/media/movieTvSeek';
 import { loadScreenPrefs, saveScreenPrefs } from '@/lib/media/movieTvScreenPrefs';
 import { MovieTvControlMenu, MovieTvEpisodeTrigger } from './MovieTvControlMenu';
+import { PlayerLoadingVisual } from './PlayerLoadingVisual';
 
 export interface ArtHlsPlayerProps {
   title: string;
@@ -62,6 +63,7 @@ export function ArtHlsPlayer({
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [bufferingVisual, setBufferingVisual] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -129,6 +131,7 @@ export function ArtHlsPlayer({
     let episodeElement: HTMLDivElement | undefined;
     let removeSeekKeys: (() => void) | undefined;
     setLoading(true);
+    setBufferingVisual(false);
     setError(null);
 
     const tryFallbackOrFail = (reason: string) => {
@@ -418,9 +421,9 @@ export function ArtHlsPlayer({
         } catch {}
       });
 
-      art.on('video:waiting', () => { if (!cancelled) setLoading(true); });
-      art.on('video:canplay', () => { if (!cancelled) setLoading(false); });
-      art.on('video:playing', () => { if (!cancelled) setLoading(false); });
+      art.on('video:waiting', () => { if (!cancelled) { setBufferingVisual(true); setLoading(true); } });
+      art.on('video:canplay', () => { if (!cancelled) { setBufferingVisual(false); setLoading(false); } });
+      art.on('video:playing', () => { if (!cancelled) { setBufferingVisual(false); setLoading(false); } });
 
       art.on('video:volumechange', () => {
         savePlayerPrefs({ volume: art.volume, muted: art.muted });
@@ -516,15 +519,9 @@ export function ArtHlsPlayer({
           <span className="rounded-full bg-black/75 px-4 py-2 text-sm font-semibold text-white">{seekFlash.label}</span>
         </div>}
 
-        {loading && !error && (
-          <div
-            role="status"
-            className="animate-pk-fade pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/70 text-sm text-[#f2ebe1]"
-          >
-            <div className="h-7 w-7 animate-spin rounded-full border-2 border-border border-t-accent" />
-            <span>Loading {currentSource?.label || 'stream'}...</span>
-          </div>
-        )}
+        <PlayerLoadingVisual visible={loading && !error}
+          frameVisible={bufferingVisual}
+          kind={bufferingVisual ? 'buffering' : fallbackNotice ? 'switching' : 'episode'} />
 
         {error && (
           <div
@@ -552,7 +549,7 @@ export function ArtHlsPlayer({
 
       {fallbackNotice && (
         <p role="status" className="text-xs text-accent">
-          {fallbackNotice}
+          Switching source…
         </p>
       )}
 

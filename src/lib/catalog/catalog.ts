@@ -1,4 +1,5 @@
 import { CURATED_BRIDGES, CURATED_STORIES } from '@/data/curatedCatalog';
+import { AniListCatalogError } from '@/lib/api/aniListCatalogFetch';
 import { getEnrichedCuratedStories, fetchAniListArt } from '@/lib/catalog/coverEnricher';
 import { isDiscoveryEligible } from '@/lib/catalog/availability';
 import {
@@ -92,6 +93,32 @@ export interface CatalogPageResult {
   total: number | null;
   hasMore: boolean;
   page: number;
+  partial?: boolean;
+  stale?: boolean;
+}
+
+// TMDB returns fixed-size pages. Slice them into the same-sized batches used
+// by the other sources so mixed discovery stays balanced across scroll pages.
+async function discoverTmdbBatch(
+  mediaType: 'movie' | 'tv',
+  page: number,
+  size: number,
+  filters: { status: StoryReleaseStatus | 'all'; sort: CatalogSort; genre?: string; year?: number; q?: string }
+) {
+  const upstreamSize = 20;
+  const start = (page - 1) * size;
+  const upstreamPage = Math.floor(start / upstreamSize) + 1;
+  const offset = start % upstreamSize;
+  const first = await discoverTmdbPage({ ...filters, mediaType, page: upstreamPage });
+  let items = first.items.slice(offset, offset + size);
+  let hasNextPage = first.items.length > offset + size || first.hasNextPage;
+  if (offset + size > upstreamSize && first.hasNextPage) {
+    const next = await discoverTmdbPage({ ...filters, mediaType, page: upstreamPage + 1 });
+    const remaining = offset + size - upstreamSize;
+    items = [...items, ...next.items.slice(0, remaining)];
+    hasNextPage = next.items.length > remaining || next.hasNextPage;
+  }
+  return { items, hasNextPage, total: null };
 }
 
 interface CacheEntry<T> {
@@ -484,11 +511,15 @@ export async function queryCatalogPage(
   }
 
   return dedupeInFlight(`catalog-page:${cacheKey}`, async () => {
-    const curatedBase = await getEnrichedCuratedStories();
+    // AniList already supplies artwork for these pages. Avoid waiting for the
+    // unrelated cross-provider artwork enrichment on a cold serverless start.
+    const curatedBase = ['anime', 'donghua', 'manga', 'manhwa'].includes(media)
+      ? CURATED_STORIES : await getEnrichedCuratedStories();
 
     let combined: StoryItem[] = [];
     let hasMore = false;
     let total: number | null = null;
+    let partial = false;
 
     if (media === 'anime' || media === 'donghua' || media === 'manga' || media === 'manhwa') {
       const res = await discoverAniListPage({
@@ -526,10 +557,10 @@ export async function queryCatalogPage(
           : tab === 'read'
             ? ['manga', 'manhwa']
             : ['anime', 'movie', 'manga', 'tv', 'manhwa'];
-      const perSource = Math.max(6, Math.ceil(safePerPage / targetTypes.length));
+      const perSource = Math.max(1, Math.ceil(safePerPage / (targetTypes.length + (targetTypes.includes('anime') ? 1 : 0))));
 
       const empty = Promise.resolve({ items: [] as StoryItem[], hasNextPage: false, total: 0 as number | null });
-      const [animeRes, mangaRes, manhwaRes, movieRes, tvRes] = await Promise.all([
+      const responses = await Promise.allSettled([
         targetTypes.includes('anime')
           ? discoverAniListPage({
               page: safePage,
@@ -567,9 +598,7 @@ export async function queryCatalogPage(
             })
           : empty,
         targetTypes.includes('movie')
-          ? discoverTmdbPage({
-              page: safePage,
-              mediaType: 'movie',
+          ? discoverTmdbBatch('movie', safePage, perSource, {
               status,
               sort,
               genre: trimmedGenre || undefined,
@@ -578,9 +607,7 @@ export async function queryCatalogPage(
             })
           : empty,
         targetTypes.includes('tv')
-          ? discoverTmdbPage({
-              page: safePage,
-              mediaType: 'tv',
+          ? discoverTmdbBatch('tv', safePage, perSource, {
               status,
               sort,
               genre: trimmedGenre || undefined,
@@ -588,16 +615,29 @@ export async function queryCatalogPage(
               q: trimmedQ || undefined,
             })
           : empty,
+        targetTypes.includes('anime')
+          ? discoverAniListPage({
+              page: safePage, perPage: perSource, mediaType: 'anime', countryOfOrigin: 'CN',
+              status, sort, genre: trimmedGenre || undefined, year, q: trimmedQ || undefined,
+            })
+          : empty,
       ]);
 
-      const groups = [animeRes.items, tvRes.items, movieRes.items, mangaRes.items, manhwaRes.items];
+      const failures = responses.filter((response) => response.status === 'rejected').length;
+      if (failures === targetTypes.length + (targetTypes.includes('anime') ? 1 : 0)) {
+        throw new Error('Catalog sources unavailable');
+      }
+      partial = failures > 0;
+      const [animeRes, mangaRes, manhwaRes, movieRes, tvRes, donghuaRes] =
+        responses.map((response) => response.status === 'fulfilled' ? response.value : { items: [], hasNextPage: false, total: null });
+      const groups = [animeRes.items, movieRes.items, tvRes.items, donghuaRes.items, mangaRes.items, manhwaRes.items];
       const maxLen = Math.max(0, ...groups.map((g) => g.length));
       for (let i = 0; i < maxLen; i++) {
         for (const g of groups) {
           if (g[i]) combined.push(g[i]);
         }
       }
-      hasMore = [animeRes, mangaRes, manhwaRes, movieRes, tvRes].some((r) => r.hasNextPage);
+      hasMore = [animeRes, mangaRes, manhwaRes, movieRes, tvRes, donghuaRes].some((r) => r.hasNextPage);
       // Multi-provider merged totals can include cross-provider post-filtering; show truthful loaded count
       total = null;
     }
@@ -630,11 +670,22 @@ export async function queryCatalogPage(
       mood === 'all' ? combined : combined.filter((item) => item.moods.includes(mood))
     ).filter((item) => {
       if (media !== 'all' && !matchesDisplayCategory(item, media)) return false;
-      if (!trimmedQ && status !== 'upcoming' && !isDiscoveryEligible(item)) return false;
+      // Format catalogs browse metadata independently of playback verification.
+      // Unrated animation can still be a valid catalog entry.
+      const animationCatalog = item.mediaType === 'anime' && (media === 'all' || media === 'anime' || media === 'donghua');
+      if (!trimmedQ && status !== 'upcoming' &&
+        (animationCatalog ? item.status === 'upcoming' || !item.coverImage : !isDiscoveryEligible(item))) return false;
       return true;
     });
 
-    const deduped = dedupeCrossProviderStories(dedupeStories(moodFiltered));
+    const seenIds = new Set<string>();
+    const deduped = media === 'all' || media === 'anime' || media === 'donghua'
+      ? moodFiltered.filter((item) => {
+          if (seenIds.has(item.id)) return false;
+          seenIds.add(item.id);
+          return true;
+        })
+      : dedupeCrossProviderStories(dedupeStories(moodFiltered));
     const isRecommendedLike =
       sort === 'recommended' || sort === 'popular_day' || sort === 'popular_week' || sort === 'popular_month';
     const sorted = isRecommendedLike ? deduped : sortStories(deduped, sort);
@@ -654,11 +705,14 @@ export async function queryCatalogPage(
 
     const result: CatalogPageResult = {
       items: finalItems,
-      total: mood === 'all' ? total : null,
+      total: mood === 'all' && deduped.length === combined.length &&
+        (!hasMore || media === 'movie' || media === 'tv') ? total : null,
       hasMore,
       page: safePage,
+      ...(partial ? { partial: true } : {}),
     };
 
+    if (partial) return result;
     if (pageCache.size >= 150) {
       const oldest = pageCache.keys().next().value;
       if (oldest !== undefined) pageCache.delete(oldest);
@@ -669,6 +723,13 @@ export async function queryCatalogPage(
     });
 
     return result;
+  }).catch((error: unknown) => {
+    if (error instanceof AniListCatalogError && error.transient && cached?.value.items.length &&
+      Date.now() - cached.expiresAt < 24 * 60 * 60_000) {
+      console.warn('[catalog] Serving stale page after transient AniList failure', { media, page: safePage, reason: error.message });
+      return { ...cached.value, stale: true };
+    }
+    throw error;
   });
 }
 

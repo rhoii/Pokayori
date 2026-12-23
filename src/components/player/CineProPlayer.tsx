@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { ArtHlsPlayer } from './ArtHlsPlayer';
+import { PlayerLoadingVisual } from './PlayerLoadingVisual';
 import { useOptionalShelf } from '@/lib/store/shelfStore';
 import type { StoryItem } from '@/types/story';
 import type { CineProLookupResult } from '@/lib/media/cinepro';
@@ -289,17 +290,9 @@ export function CineProPlayer({
         <div
           role="status"
           aria-label="Loading stream"
-          className="flex aspect-video w-full flex-col items-center justify-center gap-3.5 rounded-2xl border border-border bg-surface px-6 text-center"
+          className="relative flex aspect-video w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-border bg-surface px-6 text-center"
         >
-          <div className="h-9 w-9 animate-spin rounded-full border-2 border-border border-t-accent" />
-          <div className="space-y-1">
-            <p className="line-clamp-1 font-display text-base font-medium text-ink">
-              {story.title}
-            </p>
-            <p className="text-xs tracking-wide text-muted">
-              {isTv ? `Getting S${season} · Episode ${episode} ready…` : 'Preparing your story…'}
-            </p>
-          </div>
+          <PlayerLoadingVisual />
         </div>
       ) : data && data.sources.length > 0 ? (
     <ArtHlsPlayer screeningFullscreen={screeningFullscreen}
@@ -322,21 +315,19 @@ export function CineProPlayer({
           onWatchStarted={handleWatchStarted}
           onRetry={handleManualRetry}
         />
+      ) : state === 'switching-provider' ? (
+        <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-border bg-surface">
+          <PlayerLoadingVisual kind="switching" />
+        </div>
       ) : (
         <div
           role="status"
           data-playback-state={state}
           className="animate-pk-fade flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-6 text-center"
         >
-          <h3 className="font-display text-lg font-semibold text-ink">
-            {state === 'switching-provider'
-              ? 'Switching streaming server…'
-              : 'Your story is temporarily unavailable.'}
-          </h3>
+          <h3 className="font-display text-lg font-semibold text-ink">Your story is temporarily unavailable.</h3>
           <p className="max-w-md text-xs text-muted">
-            {state === 'switching-provider'
-              ? 'Finding another stream for your story (Sadaharu)…'
-              : 'No available HLS streams could be loaded. Please try again or switch servers.'}
+            No available HLS streams could be loaded. Please try again or switch servers.
           </p>
           {diagnostic && (
             <details className="w-full max-w-md rounded-xl border border-border bg-bg px-3.5 py-2.5 text-left text-xs text-muted">

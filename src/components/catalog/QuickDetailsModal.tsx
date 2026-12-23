@@ -81,7 +81,10 @@ export function QuickDetailsModal({ story, onClose }: { story: StoryItem | null;
         </div>
       </div>
       <div className="quick-details-content">
-        {loading && <p role="status" className="text-sm text-muted">Loading details…</p>}
+        {loading && !item.synopsis && <div role="status" aria-label="Loading details" className="space-y-2">
+          <div className="pk-shimmer h-4 w-full rounded bg-elevated" />
+          <div className="pk-shimmer h-4 w-4/5 rounded bg-elevated" />
+        </div>}
         {failed && <p role="status" className="text-sm text-muted">Additional details are unavailable right now.</p>}
         {item.synopsis && <p className="quick-details-synopsis">{item.synopsis}</p>}
         {item.genres.length > 0 && <ul className="quick-details-genres" aria-label="Genres">

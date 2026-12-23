@@ -16,6 +16,7 @@ describe('episode artwork', () => {
     expect(button.querySelector('img')).toHaveAttribute('src', 'https://example.org/tmdb.jpg');
     fireEvent.error(button.querySelector('img')!);
     expect(screen.getByRole('img', { name: 'No image for episode 1' })).toBeInTheDocument();
+    expect(button.querySelector('[role="img"]')?.textContent).toBe('');
     expect(button).toHaveAttribute('aria-pressed', 'true');
   });
 });

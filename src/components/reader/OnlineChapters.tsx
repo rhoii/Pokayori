@@ -1268,9 +1268,9 @@ export function OnlineChapters({
         {/* Scrollable Chapter Rows */}
         <div ref={listScrollRef} className="flex-1 space-y-1 overflow-y-auto px-3 py-2.5">
           {catalogLoading && list.length === 0 ? (
-            <p role="status" className="px-4 py-10 text-center text-xs text-muted">
-              Finding English chapters…
-            </p>
+            <div role="status" aria-label="Finding English chapters" className="space-y-2 px-2 py-3">
+              {Array.from({ length: 6 }, (_, i) => <div key={i} className="pk-shimmer h-10 rounded-lg bg-elevated" />)}
+            </div>
           ) : loadError && list.length === 0 ? (
             <p role="status" className="px-4 py-10 text-center text-xs text-muted">
               {loadError}

@@ -53,7 +53,18 @@ export function useWatchEpisodes({
       let episodes: EpisodeInfo[] = [];
       let total: number | null = null;
       try {
-        const response = await fetch(requestUrl, { signal: controller.signal });
+        let response = await fetch(requestUrl, { signal: controller.signal }).catch((error: unknown) => {
+          if (!anime || controller.signal.aborted) throw error;
+          return fetch(requestUrl, { signal: controller.signal });
+        });
+        // A temporary AniZip failure can return an empty list. Retry the
+        // metadata once before caching it; playback does not depend on this.
+        if (anime && !controller.signal.aborted) {
+          const data = response.ok ? await response.clone().json().catch(() => null) : null;
+          if (!response.ok || !Array.isArray(data?.episodes) || data.episodes.length === 0) {
+            response = await fetch(requestUrl, { signal: controller.signal });
+          }
+        }
         if (response.ok) {
           const data = await response.json();
           if (controller.signal.aborted) return;

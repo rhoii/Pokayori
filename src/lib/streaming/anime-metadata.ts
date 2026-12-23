@@ -290,7 +290,8 @@ export async function resolveAnimeCrossMapping(
     ]);
     const normalized = normalizeCrossMapping(arm, anizip, { anilistId, malId },
       anizip?.episodes && Object.keys(anizip.episodes).length ? DEFAULT_TTL_MS : 60_000);
-    if (normalized) {
+    // Do not retain an ARM-only result after a transient AniZip failure.
+    if (normalized && anizip && Array.isArray(normalized.episodes) && normalized.episodes.length > 0) {
       setCachedMapping(cacheKey, normalized);
     }
     return normalized;
