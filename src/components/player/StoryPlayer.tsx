@@ -921,8 +921,9 @@ export function StoryPlayer({
     : seasonSelectOptions(animeSeasons);
   const seasonValue = anime ? story.id : String(sidebarSeason);
   const seasonControl = seasonOptions.length > 1 ? (
-    <Select menuClassName="watch-select-menu" aria-label="Season" size="sm" variant="ghost" value={seasonValue}
-      className="pk-touch-target" options={seasonOptions} menuWidth={340} searchable={false}
+    <div className="season-select-wrap">
+    <Select menuClassName="watch-select-menu" aria-label="Season" aria-describedby={`${prefsId}-season-tooltip`} size="sm" variant="ghost" value={seasonValue}
+      className="pk-touch-target season-select-trigger" options={seasonOptions} menuWidth={340} searchable={false}
       triggerLabel={browsingOtherSeason ? seasonLabel(sidebarSeason) : currentSeasonLabel}
       onValueChange={(value) => {
         if (value === seasonValue) return;
@@ -937,6 +938,10 @@ export function StoryPlayer({
           select(nextSeasonNumber, saved(key + ':' + nextSeasonNumber + ':episode') || 1);
         }
       }} />
+    <span id={`${prefsId}-season-tooltip`} role="tooltip" className="season-select-tooltip">
+      {browsingOtherSeason ? seasonLabel(sidebarSeason) : currentSeasonLabel}
+    </span>
+    </div>
   ) : null;
   const officialLink = solo ? soloEpisodeLinks[episode - 1] : `https://www.crunchyroll.com/search?q=${encodeURIComponent(story.title)}`;
   const externalLinks = anime ? [
@@ -1074,7 +1079,9 @@ export function StoryPlayer({
           )}
           {showsEmbed && !screeningEmbed && server !== 'FrameXTV' && pendingEmbed === embedKey && loadedEmbed !== embedKey && (
             <div role="status" className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl bg-surface text-sm text-muted">
-              {slowEmbed === embedKey ? 'Player is taking longer than expected.' : 'Loading player…'}
+              {slowEmbed === embedKey ? 'Player is taking longer than expected.' : (
+                <div aria-label="Loading player" className="pk-shimmer absolute inset-0 rounded-xl bg-surface" />
+              )}
               {slowEmbed === embedKey && <button type="button" className="pointer-events-auto rounded-md border border-border px-3 py-1 text-ink"
                 onClick={() => setReload(n => n + 1)}>Retry</button>}
             </div>

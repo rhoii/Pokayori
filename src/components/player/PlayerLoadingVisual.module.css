@@ -1,0 +1,54 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background: #21170fee;
+  transition: opacity 140ms ease-out, visibility 0s linear 140ms;
+}
+.visible {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 200ms ease-out, visibility 0s;
+}
+.frameVisible { background: transparent; }
+.buffering.visible { transition-delay: 180ms; }
+.indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .5rem .8rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, #382719);
+  border-radius: .65rem;
+  background: #281c14ed;
+  color: #f4e5ce;
+  font: 500 .9rem / 1.4 var(--font-display);
+  box-shadow: 0 4px 16px #160c0755;
+}
+.mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+}
+.mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid transparent;
+  border-top-color: #d6a25f;
+  border-right-color: #d6a25f80;
+  border-radius: 50%;
+  animation: turn 1.4s linear infinite;
+}
+.mark img { border-radius: 50%; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .overlay, .visible, .buffering.visible { transition: none; }
+  .mark::after { animation: none; }
+}

@@ -19,8 +19,14 @@ function groupFor(format: string | null): AnimeSeasonEntry['group'] {
 }
 
 export function seasonEntryLabel(node: AnimeSeasonEntry): string {
-  if (node.group === 'season') return node.season ? `Season ${node.season}` : 'Unnumbered series';
-  return { special: 'Special', movie: 'Movie', ova: 'OVA', 'spin-off': 'Spin-off', short: 'Short anime', unknown: 'Related title' }[node.group];
+  const title = node.title.trim();
+  if (node.group === 'season') {
+    if (!node.season) return title || 'Series';
+    const season = `Season ${node.season}`;
+    return title && title.toLowerCase() !== season.toLowerCase() ? `${season} — ${title}` : season;
+  }
+  const format = { special: 'Special', movie: 'Movie', ova: 'OVA', 'spin-off': 'Spin-off', short: 'Short anime', unknown: 'Related title' }[node.group];
+  return title ? `${format} — ${title}` : format;
 }
 
 export function seasonSelectOptions(entries: AnimeSeasonEntry[]) {
@@ -28,9 +34,8 @@ export function seasonSelectOptions(entries: AnimeSeasonEntry[]) {
     season: '', special: 'Specials', movie: 'Movies', ova: 'OVAs', 'spin-off': 'Spin-offs', short: 'Short anime', unknown: 'Other titles',
   };
   const order: AnimeSeasonEntry['group'][] = ['season', 'special', 'movie', 'ova', 'spin-off', 'short', 'unknown'];
-  return [...entries].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) ||
-    (a.season ?? Infinity) - (b.season ?? Infinity) || (a.part ?? 0) - (b.part ?? 0))
-    .map((node) => ({ value: node.id, label: seasonEntryLabel(node), description: node.title,
+  return [...entries].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group))
+    .map((node) => ({ value: node.id, label: seasonEntryLabel(node),
       group: groups[node.group] || undefined }));
 }
 
@@ -156,17 +161,8 @@ export async function resolveAnimeSeasons(
     }
     if (ordered.length !== chainNodes.length || cursor) ordered = [];
   }
-  if (ordered.length) {
-    const offsets = [0];
-    for (let i = 1; i < ordered.length; i++) {
-      offsets.push(offsets[i - 1] + (ordered[i].part && ordered[i].part! > 1 ? 0 : 1));
-    }
-    const anchors = ordered.flatMap((node, i) => node.season ? [node.season - offsets[i]] : []);
-    const start = anchors[0] ?? (ordered[0].part && ordered[0].part! > 1 ? 0 : 1);
-    if (start > 0 && anchors.every((anchor) => anchor === start)) {
-      ordered = ordered.map((node, i) => ({ ...node, season: start + offsets[i] }));
-    } else ordered = [];
-  }
+  // A prequel/sequel chain establishes order, not official season numbers.
+  // Keep only numbers explicitly supplied by the catalog metadata.
   const orderedIds = new Set(ordered.map((node) => node.id));
   return [...ordered, ...[...nodes.values()].filter((node) => !orderedIds.has(node.id))];
 }

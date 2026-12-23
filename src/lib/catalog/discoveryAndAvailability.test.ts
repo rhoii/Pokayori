@@ -79,6 +79,14 @@ describe('Classification & Availability Service', () => {
     expect(deduped[0].id).toBe('anilist-anime-99');
   });
 
+  it('returns unique story IDs even when providers supply different titles', () => {
+    const first = makeStory({ id: 'tmdb-tv-337372', title: 'First title', mediaType: 'tv' });
+    const alias = makeStory({ id: first.id, title: 'Different localized title', mediaType: 'tv' });
+    const other = makeStory({ id: 'tmdb-tv-2', title: 'Another series', mediaType: 'tv' });
+    expect(dedupeCrossProviderStories([first, alias, other]).map((story) => story.id))
+      .toEqual([first.id, other.id]);
+  });
+
   it('excludes unavailable, upcoming, and obscure unknown TMDB titles from discovery', () => {
     const obscureTmdb = makeStory({
       id: 'tmdb-movie-999',

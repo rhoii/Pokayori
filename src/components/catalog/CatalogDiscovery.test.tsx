@@ -44,23 +44,20 @@ it('ranks each title once, retaining the highest rating', () => {
   expect(screen.getByText('9.0')).toBeInTheDocument();
 });
 
-it('opens Watch from a shared URL and switches between video, print and all formats', () => {
-  window.history.replaceState(null, '', '/explore?tab=watch');
+it('offers format filtering on the unified Explore page', async () => {
+  window.history.replaceState(null, '', '/explore');
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true, json: async () => ({ items: [], hasMore: false }),
+  });
+  vi.stubGlobal('fetch', fetchMock);
   render(<ShelfProvider><ExploreClient initialStories={CURATED_STORIES} /></ShelfProvider>);
-  const toggle = screen.getByRole('button', { name: 'Filters' });
-  expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  fireEvent.click(toggle);
-  const formats = within(screen.getByRole('combobox', { name: 'Format' }));
-  expect(formats.getByText('Movies')).toBeInTheDocument();
-  expect(formats.queryByText('Manga')).toBeNull();
-  const count = (read: boolean) => CURATED_STORIES.filter(s => ['manga', 'manhwa'].includes(s.mediaType) === read).length;
-  expect(screen.getByText('Showing ' + count(false) + ' stories')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: 'Read' }));
-  expect(window.location.search).toBe('?tab=read');
-  expect(formats.getByText('Manhwa')).toBeInTheDocument();
-  expect(formats.queryByText('Anime')).toBeNull();
-  expect(screen.getByText('Showing ' + count(true) + ' stories')).toBeInTheDocument();
-  fireEvent.keyDown(screen.getByRole('tab', { name: 'Read' }), { key: 'Home' });
-  expect(window.location.search).toBe('');
-  expect(screen.getByText('Showing ' + CURATED_STORIES.length + ' stories')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Explore' })).toBeInTheDocument();
+  expect(screen.queryByRole('tablist', { name: 'Media format' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Format' }));
+  expect(screen.getByRole('option', { name: 'Donghua' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('option', { name: 'Manga' }));
+  await screen.findByText('No results found.');
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('media=manga'), expect.anything());
+  vi.unstubAllGlobals();
 });
+

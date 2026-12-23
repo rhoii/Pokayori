@@ -87,7 +87,7 @@ export async function GET(request: Request) {
   if (!mapped) {
     return Response.json(
       { ok: true, episodes: [], totalEpisodes: 0 },
-      { headers: { 'Cache-Control': 'public, max-age=120' } }
+      { headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
@@ -131,7 +131,7 @@ export async function GET(request: Request) {
     },
     {
       headers: {
-        'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+        'Cache-Control': episodes.length ? 'public, max-age=3600, stale-while-revalidate=86400' : 'no-store',
       },
     }
   );

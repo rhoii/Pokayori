@@ -1,3 +1,4 @@
+import { fetchAniListCatalog } from './aniListCatalogFetch';
 import type { MediaType, MoodTag, StoryItem, StoryRelation, StoryReleaseStatus } from '@/types/story';
 import { sanitizeExternalUrl, sanitizeSynopsis } from '@/lib/utils/sanitize';
 import { hasConflictingSeasons, seasonFromTitles } from '@/lib/media/animeSeasonMetadata';
@@ -299,6 +300,7 @@ query (
     ) {
       id
       type
+      format
       countryOfOrigin
       idMal
       synonyms
@@ -368,21 +370,10 @@ async function discoverAniListRecentEpisodes(params: {
 }): Promise<{ items: StoryItem[]; hasNextPage: boolean; total: number | null }> {
   const { page, perPage, status, q } = params;
   const nowSec = Math.floor(Date.now() / 1000);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
 
-  try {
-    const res = await fetch(ANILIST_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        query: AIRING_RECENT_QUERY,
-        variables: { page, perPage: Math.min(50, perPage + 15), airingAtLesser: nowSec },
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) return { items: [], hasNextPage: false, total: null };
-    const json = (await res.json()) as {
+  {
+    const json = await fetchAniListCatalog<{
+      errors?: unknown[];
       data?: {
         Page?: {
           pageInfo?: { hasNextPage?: boolean };
@@ -393,8 +384,12 @@ async function discoverAniListRecentEpisodes(params: {
           }>;
         };
       };
-    };
-    const schedules = json.data?.Page?.airingSchedules ?? [];
+    }>(JSON.stringify({
+        query: AIRING_RECENT_QUERY,
+        variables: { page, perPage, airingAtLesser: nowSec },
+      }));
+    if (json.errors?.length || !json.data?.Page) throw new Error('AniList catalog request failed');
+    const schedules = json.data.Page.airingSchedules ?? [];
     const seenIds = new Set<number>();
     const items: StoryItem[] = [];
     for (const sched of schedules) {
@@ -418,10 +413,6 @@ async function discoverAniListRecentEpisodes(params: {
       hasNextPage: Boolean(json.data?.Page?.pageInfo?.hasNextPage),
       total: null,
     };
-  } catch {
-    return { items: [], hasNextPage: false, total: null };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -528,7 +519,7 @@ export async function discoverAniListPage(params: {
   const country =
     countryOfOrigin ??
     (mediaType === 'manhwa' ? 'KR' : mediaType === 'manga' || mediaType === 'anime' ? 'JP' : undefined);
-  const formatIn = mediaType === 'anime' ? JAPANESE_ANIME_FORMATS : undefined;
+  const formatIn = mediaType === 'anime' && country !== 'CN' ? JAPANESE_ANIME_FORMATS : undefined;
 
   const now = new Date();
   const todayStr = now.toISOString().slice(0, 10);
@@ -549,7 +540,7 @@ export async function discoverAniListPage(params: {
   let statusNot: string | undefined;
   if (status !== 'upcoming') {
     statusNot = 'NOT_YET_RELEASED';
-    if (!startDateLesser || startDateLesser > todayInt + 1) {
+    if (startDateLesser && startDateLesser > todayInt + 1) {
       startDateLesser = todayInt + 1;
     }
   }
@@ -575,14 +566,17 @@ export async function discoverAniListPage(params: {
     }
   })();
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
 
-  try {
-    const res = await fetch(ANILIST_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
+  {
+    const json = await fetchAniListCatalog<{
+      errors?: unknown[];
+      data?: {
+        Page?: {
+          pageInfo?: { hasNextPage?: boolean; total?: number | null };
+          media?: AniListMediaNode[];
+        };
+      };
+    }>(JSON.stringify({
         query: DISCOVER_PAGE_QUERY,
         variables: {
           page,
@@ -599,19 +593,8 @@ export async function discoverAniListPage(params: {
           averageScoreGreater: sort === 'rating' ? 1 : undefined,
           sort: aniSort,
         },
-      }),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) return { items: [], hasNextPage: false, total: null };
-    const json = (await res.json()) as {
-      data?: {
-        Page?: {
-          pageInfo?: { hasNextPage?: boolean; total?: number | null };
-          media?: AniListMediaNode[];
-        };
-      };
-    };
+      }));
+    if (json.errors?.length || !json.data?.Page) throw new Error('AniList catalog request failed');
     const pageData = json.data?.Page;
     const rawItems = (pageData?.media ?? []).map(normalizeAniListMedia);
     const items = rawItems.filter((item) => {
@@ -628,10 +611,6 @@ export async function discoverAniListPage(params: {
       hasNextPage: Boolean(pageData?.pageInfo?.hasNextPage),
       total: typeof pageData?.pageInfo?.total === 'number' ? pageData.pageInfo.total : null,
     };
-  } catch {
-    return { items: [], hasNextPage: false, total: null };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

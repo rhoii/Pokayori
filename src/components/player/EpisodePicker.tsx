@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Play } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Image as ImageIcon, Play } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
@@ -40,8 +40,8 @@ export function EpisodeStill({ episode }: { episode: EpisodeInfo }) {
   }
   return (
     <span role="img" aria-label={`No image for episode ${episode.number}`}
-      className="grid h-full place-items-center bg-gradient-to-br from-surface to-elevated text-xs tabular-nums text-muted">
-      <span aria-hidden="true">Episode {episode.number}</span>
+      className="grid h-full place-items-center bg-gradient-to-br from-surface to-elevated text-muted">
+      <ImageIcon size={18} strokeWidth={1.5} aria-hidden="true" />
     </span>
   );
 }

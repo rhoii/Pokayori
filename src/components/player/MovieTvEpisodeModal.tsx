@@ -45,7 +45,12 @@ export function MovieTvEpisodeModal({ season, seasons, tvId, episode, episodes, 
         <button type="button" autoFocus aria-label="Close episodes" onClick={onClose}><X size={20} /></button>
       </header>
       <div className="movie-tv-modal-list">
-        {metadataLoading && browsed !== season ? <p role="status">Loading episodes…</p> : !list.length ? <p>No episodes available.</p> : list.map(item => {
+        {metadataLoading && browsed !== season ? <div role="status" aria-label="Loading episodes" className="space-y-2">
+          {Array.from({ length: 5 }, (_, i) => <div key={i} className="flex items-center gap-3 p-2">
+            <div className="pk-shimmer aspect-video w-24 shrink-0 rounded-md bg-elevated" />
+            <div className="flex-1 space-y-2"><div className="pk-shimmer h-4 w-3/4 rounded bg-elevated" /><div className="pk-shimmer h-3 w-1/3 rounded bg-elevated" /></div>
+          </div>)}
+        </div> : !list.length ? <p>No episodes available.</p> : list.map(item => {
           const active = browsed === season && item.number === episode;
           const watch = watchStates[episodeKey(browsed, item.number)];
           const percent = watch?.status === 'in_progress' && watch.progress != null ? Math.min(99, Math.round(watch.progress * 100)) : null;

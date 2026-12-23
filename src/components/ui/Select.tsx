@@ -25,6 +25,7 @@ export interface SelectProps<T extends string = string> {
   onValueChange: (value: T) => void;
   options: ReadonlyArray<SelectOption<T>>;
   'aria-label'?: string;
+  'aria-describedby'?: string;
   id?: string;
   placeholder?: string;
   disabled?: boolean;
@@ -37,6 +38,7 @@ export interface SelectProps<T extends string = string> {
   className?: string;
   menuClassName?: string;
   menuWidth?: number;
+  compact?: boolean;
 }
 
 export function Select<T extends string = string>({
@@ -44,6 +46,7 @@ export function Select<T extends string = string>({
   onValueChange,
   options,
   'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedBy,
   id,
   placeholder = 'Select…',
   disabled = false,
@@ -56,6 +59,7 @@ export function Select<T extends string = string>({
   className = '',
   menuClassName = '',
   menuWidth = MENU_MIN_WIDTH,
+  compact = false,
 }: SelectProps<T>) {
   const listboxId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -67,6 +71,8 @@ export function Select<T extends string = string>({
   const typeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
@@ -96,12 +102,21 @@ export function Select<T extends string = string>({
   );
 
   const closeMenu = useCallback((restoreFocus = true) => {
-    setOpen(false);
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    if (compact && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setClosing(true);
+      closeTimer.current = setTimeout(() => { setOpen(false); setClosing(false); }, 160);
+    } else {
+      setOpen(false);
+      setClosing(false);
+    }
     setQuery('');
     if (restoreFocus) {
       requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
     }
-  }, []);
+  }, [compact]);
+
+  useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
 
   const updatePosition = useCallback((isScrollUpdate = false) => {
     const trigger = triggerRef.current;
@@ -147,6 +162,8 @@ export function Select<T extends string = string>({
 
   const openMenu = useCallback(() => {
     if (disabled) return;
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setClosing(false);
     if (activeSelectCloser && activeSelectCloser !== closeMenu) {
       activeSelectCloser();
     }
@@ -158,7 +175,7 @@ export function Select<T extends string = string>({
 
   // Register active closer so only one dropdown stays open at a time
   useEffect(() => {
-    if (!open) return;
+    if (!open || closing) return;
     const closeSelf = () => closeMenu(false);
     activeSelectCloser = closeSelf;
     return () => {
@@ -166,11 +183,11 @@ export function Select<T extends string = string>({
         activeSelectCloser = null;
       }
     };
-  }, [open, closeMenu]);
+  }, [open, closing, closeMenu]);
 
   // Position & outside-click / Escape / scroll handling while open
   useEffect(() => {
-    if (!open) return;
+    if (!open || closing) return;
     if (!updatePosition()) {
       closeMenu(false);
       return;
@@ -238,7 +255,7 @@ export function Select<T extends string = string>({
       window.removeEventListener('resize', onViewportChange);
       window.removeEventListener('scroll', onViewportChange, true);
     };
-  }, [open, showSearch, updatePosition, closeMenu]);
+  }, [open, closing, showSearch, updatePosition, closeMenu]);
 
   useEffect(() => {
     if (!open || highlightedIndex < 0) return;
@@ -362,7 +379,7 @@ export function Select<T extends string = string>({
               width: `${coords.width}px`,
               maxWidth: 'calc(100vw - 16px)',
             }}
-            className={`animate-pk-select z-[45] flex flex-col overflow-hidden rounded-[10px] border border-border bg-elevated p-1.5 text-ink shadow-[0_14px_38px_rgba(0,0,0,0.42)] ${menuClassName}`}
+            className={`${compact ? '' : 'animate-pk-select'} z-[45] flex flex-col overflow-hidden rounded-[10px] border border-border bg-elevated p-1.5 text-ink shadow-[0_14px_38px_rgba(0,0,0,0.42)] ${closing ? 'pk-select-closing' : ''} ${menuClassName}`}
           >
             {showSearch && (
               <div className="relative mb-1.5">
@@ -447,10 +464,11 @@ export function Select<T extends string = string>({
         type="button"
         disabled={disabled}
         aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
         aria-haspopup="listbox"
-        aria-expanded={open}
+        aria-expanded={open && !closing}
         aria-controls={open ? listboxId : undefined}
-        onClick={() => (open ? closeMenu(true) : openMenu())}
+        onClick={() => (open && !closing ? closeMenu(true) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
         className={`inline-flex items-center justify-between gap-1.5 border text-left font-medium transition-colors duration-150 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45 ${sizeClass} ${
           variant === 'ghost'

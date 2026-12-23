@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { queryCatalog, queryCatalogPage, type CatalogSort } from '@/lib/catalog/catalog';
 import type { DisplayMediaCategory } from '@/lib/catalog/classification';
 import type { MoodTag, StoryReleaseStatus } from '@/types/story';
+import { AniListCatalogError } from '@/lib/api/aniListCatalogFetch';
 
 const VALID_MEDIA = new Set<string>(['all', 'movie', 'tv', 'anime', 'donghua', 'manga', 'manhwa']);
 const VALID_MOOD = new Set<string>([
@@ -52,19 +53,17 @@ export async function GET(request: NextRequest) {
   if (rawPage) {
     const page = Math.max(1, Number.parseInt(rawPage, 10) || 1);
     const perPage = Math.min(50, Math.max(10, Number.parseInt(searchParams.get('perPage') ?? '30', 10) || 30));
-    const result = await queryCatalogPage({
-      q,
-      tab,
-      media,
-      mood,
-      genre,
-      year,
-      sort,
-      status,
-      page,
-      perPage,
-    });
-    return NextResponse.json(result);
+    try {
+      const result = await queryCatalogPage({
+        q, tab, media, mood, genre, year, sort, status, page, perPage,
+      });
+      return NextResponse.json(result);
+    } catch (error) {
+      console.error('[catalog] Page request failed', {
+        media, page, reason: error instanceof AniListCatalogError ? error.message : 'Catalog source failure',
+      });
+      return NextResponse.json({ error: 'Catalog source unavailable. Please try again.' }, { status: 503 });
+    }
   }
 
   const items = await queryCatalog({ q, media, mood, sort, status, includeLive: true });

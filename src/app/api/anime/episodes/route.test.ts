@@ -11,6 +11,11 @@ afterEach(() => {
 });
 
 describe('anime episode artwork endpoint', () => {
+  it('does not cache an empty upstream result', async () => {
+    resolve.mockResolvedValue({ episodes: [], episodeCount: 0 });
+    const response = await GET(new Request('https://example.org/api/anime/episodes?anilistId=123'));
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+  });
   it('returns only matching season artwork from a batch lookup', async () => {
     vi.stubEnv('TMDB_API_KEY', 'test');
     const fetchMock = vi.fn(async () => Response.json({ episodes: [

@@ -20,7 +20,7 @@ export function baseTitleKey(title: string): string {
 export function isDonghua(story: Pick<StoryItem, 'mediaType' | 'originalLanguage' | 'tags'>): boolean {
   if (story.mediaType !== 'anime') return false;
   const origin = story.originalLanguage?.toUpperCase();
-  if (origin === 'CN') return true;
+  if (origin) return origin === 'CN';
   return Boolean(story.tags?.some((t) => /donghua|chinese/i.test(t)));
 }
 
@@ -63,7 +63,13 @@ export function dedupeCrossProviderStories(items: StoryItem[]): StoryItem[] {
       byTitle.set(key, item);
     }
   }
-  return Array.from(byTitle.values());
+  // Providers can return the same ID with different localized titles.
+  const seenIds = new Set<string>();
+  return Array.from(byTitle.values()).filter((item) => {
+    if (seenIds.has(item.id)) return false;
+    seenIds.add(item.id);
+    return true;
+  });
 }
 
 /**

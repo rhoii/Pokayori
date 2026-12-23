@@ -1,7 +1,7 @@
 'use client';
 import { storyPath } from '@/lib/catalog/storyUrl';
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowUp, Search, Shuffle, X } from 'lucide-react';
 import { isDiscoveryEligible } from '@/lib/catalog/availability';
@@ -12,25 +12,18 @@ import {
 } from '@/lib/catalog/classification';
 import { pickSurpriseStory } from '@/lib/store/personalization';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
-import { EditorialSpread } from '@/components/catalog/EditorialSpread';
 import { StoryCard } from '@/components/catalog/StoryCard';
+import { ExploreFeature } from './ExploreLibrary';
+import filterStyles from './ExploreFilters.module.css';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Select';
-import { MOOD_META, type MoodTag, type StoryItem, type StoryReleaseStatus } from '@/types/story';
+import { FeaturedBooksLoading, PosterGridLoading } from '@/components/ui/LayoutLoading';
+import { type MoodTag, type StoryItem, type StoryReleaseStatus } from '@/types/story';
 import type { CatalogSort } from '@/lib/catalog/catalog';
+import { FORMAT_PAGES, formatPagePath, type FormatPage } from '@/lib/catalog/formatPages';
 
 import { MEDIA_OPTIONS, matchesTab, getTab, type CatalogTab } from './formats';
-
-const MEDIA_NAV_TABS: { id: DisplayMediaCategory | 'all'; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'movie', label: 'Movies' },
-  { id: 'tv', label: 'TV' },
-  { id: 'anime', label: 'Anime' },
-  { id: 'donghua', label: 'Donghua' },
-  { id: 'manga', label: 'Manga' },
-  { id: 'manhwa', label: 'Manhwa' },
-];
 
 const SORT_OPTIONS: { value: CatalogSort; label: string }[] = [
   { value: 'recommended', label: 'Recommended' },
@@ -106,15 +99,15 @@ function getStatusOptions(
   ];
 }
 
-export function ExploreClient({ initialStories }: { initialStories: StoryItem[] }) {
+export function ExploreClient({ initialStories, fixedMedia }: { initialStories: StoryItem[]; fixedMedia?: FormatPage }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [tab, setTab] = useState(() => getTab(searchParams.get('tab')));
+  const [tab, setTab] = useState(() => fixedMedia ? 'all' as CatalogTab : getTab(searchParams.get('tab')));
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get('q') ?? '');
   const [media, setMedia] = useState<DisplayMediaCategory | 'all'>(
-    getMedia(tab, searchParams.get('media'))
+    fixedMedia ?? getMedia(tab, searchParams.get('media'))
   );
   const [mood, setMood] = useState<MoodTag | 'all'>(
     (searchParams.get('mood') as MoodTag | 'all') || 'all'
@@ -132,15 +125,18 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [totalCount, setTotalCount] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!initialStories.length);
   const [loadingMore, setLoadingMore] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [partialResults, setPartialResults] = useState(false);
+  const [staleResults, setStaleResults] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const initialQs = searchParams.toString();
   const lastSyncedQsRef = useRef<string | null>(initialQs);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const requestSeqRef = useRef(0);
+  const loadedQueryRef = useRef<string | null>(initialStories.length ? '' : null);
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const restoredScrollKeyRef = useRef<string | null>(null);
   const recentSurpriseIdsRef = useRef<Set<string>>(new Set());
@@ -156,15 +152,15 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     const nextQ = params.get('q') ?? '';
     setQuery(nextQ);
     setDebouncedQuery(nextQ);
-    const nextTab = getTab(params.get('tab'));
+    const nextTab = fixedMedia ? 'all' : getTab(params.get('tab'));
     setTab(nextTab);
-    setMedia(getMedia(nextTab, params.get('media')));
+    setMedia(fixedMedia ?? getMedia(nextTab, params.get('media')));
     setMood((params.get('mood') as MoodTag | 'all') || 'all');
     setStatus((params.get('status') as StoryReleaseStatus | 'all') || 'all');
     setGenre(params.get('genre') ?? 'all');
     setYear(params.get('year') ?? 'all');
     setSort((params.get('sort') as CatalogSort) || 'recommended');
-  }, [initialQs]);
+  }, [initialQs, fixedMedia]);
 
   // Debounce search query (300ms)
   useEffect(() => {
@@ -176,7 +172,7 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     const params = new URLSearchParams();
     if (tab !== 'all') params.set('tab', tab);
     if (debouncedQuery.trim()) params.set('q', debouncedQuery.trim());
-    if (media !== 'all') params.set('media', media);
+    if ((fixedMedia ?? media) !== 'all') params.set('media', fixedMedia ?? media);
     if (mood !== 'all') params.set('mood', mood);
     if (genre !== 'all') params.set('genre', genre);
     if (year !== 'all') params.set('year', year);
@@ -184,14 +180,18 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     if (status !== 'all') params.set('status', status);
 
     return params.toString();
-  }, [tab, debouncedQuery, media, mood, genre, year, sort, status]);
+  }, [tab, debouncedQuery, media, fixedMedia, mood, genre, year, sort, status]);
 
   useEffect(() => {
-    if (lastSyncedQsRef.current !== catalogQuery) {
-      lastSyncedQsRef.current = catalogQuery;
-      window.history.replaceState(null, '', catalogQuery ? '/explore?' + catalogQuery : '/explore');
+    const params = new URLSearchParams(catalogQuery);
+    if (fixedMedia) params.delete('media');
+    const visibleQuery = params.toString();
+    if (lastSyncedQsRef.current !== visibleQuery) {
+      lastSyncedQsRef.current = visibleQuery;
+      const path = fixedMedia ? formatPagePath(fixedMedia) : '/explore';
+      window.history.replaceState(null, '', visibleQuery ? path + '?' + visibleQuery : path);
     }
-  }, [catalogQuery]);
+  }, [catalogQuery, fixedMedia]);
 
   // Save Explore scroll position and track back-to-top visibility
   useEffect(() => {
@@ -218,8 +218,11 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     const reqId = ++requestSeqRef.current;
     setPage(1);
     setLoadMoreError(null);
+    setPartialResults(false);
+    setStaleResults(false);
 
     if (!qs && initialStories.length && !retryCount) {
+      loadedQueryRef.current = qs;
       setItems(initialStories);
       setTotalCount(null);
       setHasMore(true);
@@ -239,11 +242,14 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
 
     fetch(`/api/catalog?${apiParams.toString()}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`Catalog HTTP ${res.status}`))))
-      .then((data: { items?: StoryItem[]; total?: number | null; hasMore?: boolean }) => {
+      .then((data: { items?: StoryItem[]; total?: number | null; hasMore?: boolean; partial?: boolean; stale?: boolean }) => {
         if (controller.signal.aborted || reqId !== requestSeqRef.current) return;
-        setItems(data.items ?? []);
+        loadedQueryRef.current = qs;
+        setItems(Array.from(new Map((data.items ?? []).map((item) => [item.id, item])).values()));
         setTotalCount(typeof data.total === 'number' ? data.total : null);
         setHasMore(Boolean(data.hasMore));
+        setPartialResults(Boolean(data.partial));
+        setStaleResults(Boolean(data.stale));
         setLoading(false);
       })
       .catch((err) => {
@@ -274,16 +280,21 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
 
     fetch(`/api/catalog?${apiParams.toString()}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`Catalog HTTP ${res.status}`))))
-      .then((data: { items?: StoryItem[]; total?: number | null; hasMore?: boolean }) => {
+      .then((data: { items?: StoryItem[]; total?: number | null; hasMore?: boolean; partial?: boolean }) => {
         if (controller.signal.aborted || reqId !== requestSeqRef.current) return;
         const incoming = data.items ?? [];
         setItems((prev) => {
           const seen = new Set(prev.map((p) => p.id));
-          return [...prev, ...incoming.filter((item) => !seen.has(item.id))];
+          return [...prev, ...incoming.filter((item) => {
+            if (seen.has(item.id)) return false;
+            seen.add(item.id);
+            return true;
+          })];
         });
         setPage(nextPage);
         if (typeof data.total === 'number') setTotalCount(data.total);
-        setHasMore(Boolean(data.hasMore) && incoming.length > 0);
+        setHasMore(Boolean(data.hasMore));
+        if (data.partial) setPartialResults(true);
         setLoadingMore(false);
       })
       .catch((err) => {
@@ -325,28 +336,12 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     return items.filter((item) => {
       const displayCat = classifyDisplayCategory(item);
       if (!matchesTab(tab, displayCat)) return false;
-      if (media !== 'all' && !matchesDisplayCategory(item, media)) return false;
+      if ((fixedMedia ?? media) !== 'all' && !matchesDisplayCategory(item, fixedMedia ?? media)) return false;
       if (seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
     });
-  }, [items, tab, media]);
-
-  const useEditorialSpreads =
-    !debouncedQuery.trim() &&
-    (sort === 'recommended' ||
-      sort === 'popular_day' ||
-      sort === 'popular_week' ||
-      sort === 'popular_month');
-
-  const editorialChunks = useMemo(() => {
-    if (!useEditorialSpreads) return [];
-    const chunks: StoryItem[][] = [];
-    for (let i = 0; i < results.length; i += 7) {
-      chunks.push(results.slice(i, i + 7));
-    }
-    return chunks;
-  }, [results, useEditorialSpreads]);
+  }, [items, tab, media, fixedMedia]);
 
   // Restore scroll position once results have rendered for the active query
   useEffect(() => {
@@ -364,48 +359,25 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     } catch {}
   }, [catalogQuery, loading, results.length]);
 
-  const tabButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [bookmarkPos, setBookmarkPos] = useState<{ x: number; ready: boolean }>({
-    x: 0,
-    ready: false,
-  });
-  const activeNavId: DisplayMediaCategory | 'all' | null =
-    tab !== 'all' && media === 'all' ? null : media;
-  const activeTabIndex = MEDIA_NAV_TABS.findIndex((item) => item.id === activeNavId);
   const { rail: filterStripRef, dragging: filterDragging, dragProps: filterDragProps } = useDragScroll();
-
-  const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
-  useIsoLayoutEffect(() => {
-    const syncBookmark = () => {
-      if (activeTabIndex < 0) {
-        setBookmarkPos((prev) => (prev.ready ? { ...prev, ready: false } : prev));
-        return;
-      }
-      const btn = tabButtonRefs.current[activeTabIndex];
-      if (!btn) return;
-      setBookmarkPos({
-        x: btn.offsetLeft + btn.offsetWidth - 12,
-        ready: true,
-      });
-    };
-    syncBookmark();
-    window.addEventListener('resize', syncBookmark);
-    return () => window.removeEventListener('resize', syncBookmark);
-  }, [activeTabIndex]);
 
   const hasActiveFilters =
     debouncedQuery.trim().length > 0 ||
-    media !== 'all' ||
+    (!fixedMedia && tab !== 'all') ||
+    (!fixedMedia && media !== 'all') ||
     mood !== 'all' ||
     genre !== 'all' ||
     year !== 'all' ||
     sort !== 'recommended' ||
     status !== 'all';
 
+  const hasRetainedResults = loadedQueryRef.current === catalogQuery && results.length > 0;
+
   const resetFilters = () => {
     setQuery('');
     setDebouncedQuery('');
-    setMedia('all');
+    if (!fixedMedia) setTab('all');
+    setMedia(fixedMedia ?? 'all');
     setMood('all');
     setGenre('all');
     setYear('all');
@@ -413,186 +385,28 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
     setStatus('all');
   };
 
-  return (
-    <div className="space-y-4">
-      {/* 1. Screen-reader heading + Physical Bookmark Catalogue Index */}
-      <header>
-        <h1 className="sr-only">Explore</h1>
+  const toolbarFiltersActive = media !== 'all' || status !== 'all' || genre !== 'all' || year !== 'all' || mood !== 'all';
+  const clearToolbarFilters = () => {
+    setTab('all');
+    setMedia('all');
+    setStatus('all');
+    setGenre('all');
+    setYear('all');
+    setMood('all');
+  };
 
-        <nav
-          role="tablist"
-          aria-label="Media format"
-          className="no-scrollbar relative flex items-center gap-3 overflow-x-auto sm:gap-5"
-        >
-          {MEDIA_NAV_TABS.map((t, idx) => {
-            const isActive = t.id === activeNavId;
-            return (
-              <button
-                key={t.id}
-                ref={(el) => {
-                  tabButtonRefs.current[idx] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                aria-controls="catalog-panel"
-                onClick={() => {
-                  if (t.id === media && tab === 'all') return;
-                  setTab('all');
-                  setMedia(t.id);
-                }}
-                className={`relative shrink-0 pr-[18px] font-sans text-[15px] font-medium tracking-[-0.01em] transition-colors duration-200 sm:text-base ${
-                  isActive ? 'text-ink' : 'text-muted hover:text-ink'
-                }`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-          {bookmarkPos.ready && (
-            <span
-              aria-hidden="true"
-              style={{
-                transform: `translate3d(${bookmarkPos.x}px, -50%, 0)`,
-                clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%)',
-              }}
-              className="pointer-events-none absolute top-1/2 left-0 h-3 w-[10px] bg-accent shadow-[0_2px_5px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-            />
-          )}
-        </nav>
-      </header>
-
-      {/* 2. Recessed Catalogue Search & Filter Bar */}
-      <div id="catalog-panel" role="tabpanel" className="space-y-5">
-        <div className="space-y-3">
-          <div className="flex flex-col gap-1.5 rounded-xl border border-border-subtle bg-[color-mix(in_srgb,var(--surface)_76%,var(--bg))] px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] lg:flex-row lg:items-center lg:gap-4">
-            <div className="relative flex min-w-0 items-center lg:w-[46%] lg:flex-none">
-              <Search
-                className="pointer-events-none ml-1 h-3.5 w-3.5 shrink-0 text-muted"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search stories..."
-                aria-label="Search Pokayori catalog"
-                className="h-9 w-full appearance-none border-0 bg-transparent pl-2.5 pr-8 text-sm text-ink placeholder:text-muted focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-ink"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-
-            <div
-              ref={filterStripRef}
-              {...filterDragProps}
-              className={`no-scrollbar flex items-center gap-1 overflow-x-auto lg:flex-1 lg:justify-end lg:gap-2 lg:overflow-visible ${
-                filterDragging ? 'cursor-grabbing' : ''
-              }`}
-            >
-              <Select
-                aria-label="Status"
-                size="sm"
-                variant="ghost"
-                value={status}
-                active={status !== 'all'}
-                triggerLabel={
-                  status === 'all'
-                    ? 'Status'
-                    : (statusOptions.find((o) => o.value === status)?.label ??
-                      status.charAt(0).toUpperCase() + status.slice(1))
-                }
-                onValueChange={(v) => setStatus(v as StoryReleaseStatus | 'all')}
-                options={statusOptions}
-                className="shrink-0"
-              />
-              <Select
-                aria-label="Genre"
-                size="sm"
-                variant="ghost"
-                searchable
-                value={genre}
-                active={genre !== 'all'}
-                triggerLabel={genre === 'all' ? 'Genre' : genre}
-                onValueChange={setGenre}
-                options={GENRE_OPTIONS}
-                className="shrink-0"
-              />
-              <Select
-                aria-label="Release year"
-                size="sm"
-                variant="ghost"
-                searchable
-                value={year}
-                active={year !== 'all'}
-                triggerLabel={year === 'all' ? 'Year' : year}
-                onValueChange={setYear}
-                options={YEAR_OPTIONS}
-                className="shrink-0"
-              />
-              <Select
-                aria-label="Mood"
-                size="sm"
-                variant="ghost"
-                value={mood}
-                active={mood !== 'all'}
-                triggerLabel={
-                  mood === 'all' ? 'Mood' : (MOOD_META[mood]?.shortLabel ?? mood)
-                }
-                onValueChange={(v) => setMood(v as MoodTag | 'all')}
-                options={[
-                  { value: 'all', label: 'All Moods' },
-                  ...(Object.keys(MOOD_META) as MoodTag[]).map((key) => ({
-                    value: key,
-                    label: MOOD_META[key].shortLabel,
-                  })),
-                ]}
-                className="shrink-0"
-              />
-            </div>
-          </div>
-
-          {/* 3. Quiet Secondary Row: Results on left, Sort + Surprise me on right */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-0.5 text-xs text-muted">
-            <div className="flex items-center gap-3">
-              <span role="status" className="tabular-nums">
-                {loading
-                  ? 'Searching...'
-                  : fetchError
-                    ? 'Catalog unavailable'
-                    : totalCount !== null && totalCount > results.length
-                      ? `Showing ${results.length} of ${totalCount.toLocaleString()} titles`
-                      : `${results.length} ${results.length === 1 ? 'title' : 'titles'} loaded`}
-              </span>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="font-medium text-accent transition-opacity duration-150 hover:opacity-80"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-3">
+  const sortActions = (
+    <div className={`flex shrink-0 items-center gap-3 ${!fixedMedia ? 'ml-auto' : ''}`}>
               <Select
                 aria-label="Sort by"
+                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
                 size="sm"
                 variant="ghost"
                 value={sort}
                 active={sort !== 'recommended'}
                 onValueChange={(v) => setSort(v as CatalogSort)}
                 options={SORT_OPTIONS}
-                className="shrink-0"
+                className={!fixedMedia ? filterStyles.trigger : "shrink-0"}
               />
               <button
                 type="button"
@@ -623,21 +437,193 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
                 <span>Surprise me</span>
               </button>
             </div>
+  );
+
+  const searchControl = (
+    <div className="relative flex min-w-0 items-center">
+              <Search
+                className="pointer-events-none ml-1 h-3.5 w-3.5 shrink-0 text-muted"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search stories..."
+                aria-label="Search Pokayori catalog"
+                className="h-9 w-full appearance-none border-0 bg-transparent pl-2.5 pr-8 text-sm text-ink placeholder:text-muted focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      <header>
+        {fixedMedia ? (
+          <h1 className="font-display text-xl font-semibold text-ink sm:text-2xl">{FORMAT_PAGES[fixedMedia].title}</h1>
+        ) : <div className="flex flex-wrap items-center justify-end gap-3">
+          <h1 className="sr-only">Explore</h1>
+          <div className="w-full rounded-xl bg-surface px-3 sm:w-80">{searchControl}</div>
+        </div>}
+      </header>
+
+      {!fixedMedia && !hasActiveFilters && !query.trim() && !loading && !fetchError && (
+        <ExploreFeature stories={results} />
+      )}
+
+      {!fixedMedia && !hasActiveFilters && !query.trim() && loading && !hasRetainedResults && <FeaturedBooksLoading />}
+      {!fixedMedia && !hasActiveFilters && !query.trim() && hasRetainedResults && (loading || fetchError) && (
+        <ExploreFeature stories={results} />
+      )}
+
+      {/* 2. Recessed Catalogue Search & Filter Bar */}
+      <div id="catalog-panel" className={fixedMedia ? 'space-y-3' : 'space-y-5'}>
+        {staleResults && !loading && <p role="status" className="text-sm text-muted">
+          Showing cached results while the catalog is temporarily unavailable.{' '}
+          <button type="button" className="text-accent underline" onClick={() => setRetryCount(n => n + 1)}>Retry</button>
+        </p>}
+        {!fixedMedia && partialResults && !loading && (
+          <p role="status" className="text-sm text-muted">
+            Some formats could not be loaded.{' '}
+            <button type="button" className="text-accent underline" onClick={() => setRetryCount((n) => n + 1)}>Retry</button>
+          </p>
+        )}
+        <div className="space-y-3">
+          <div className={`flex flex-wrap items-center gap-2 lg:gap-3 ${fixedMedia ? 'rounded-xl border border-border-subtle bg-surface px-3 py-1.5' : ''}`}>
+            {fixedMedia && searchControl}
+
+            <div
+              ref={filterStripRef}
+              {...filterDragProps}
+              className={`no-scrollbar flex items-center gap-1 ${!fixedMedia ? 'flex-wrap' : 'overflow-x-auto lg:flex-wrap lg:gap-2 lg:overflow-visible'} ${
+                filterDragging ? 'cursor-grabbing' : ''
+              }`}
+            >
+              {!fixedMedia && <Select
+                aria-label="Format"
+                size="sm"
+                variant="ghost"
+                value={media}
+                active={media !== 'all'}
+                triggerLabel={media === 'all' ? 'Format' : MEDIA_OPTIONS.find((option) => option.value === media)?.label}
+                onValueChange={(value) => {
+                  const selected = MEDIA_OPTIONS.find((option) => option.value === value);
+                  if (selected) {
+                    setTab('all');
+                    setMedia(selected.value);
+                  }
+                }}
+                options={MEDIA_OPTIONS}
+                className={fixedMedia ? "shrink-0" : filterStyles.trigger}
+                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
+              />}
+              <Select
+                aria-label="Genre"
+                size="sm"
+                variant="ghost"
+                searchable
+                value={!fixedMedia && mood !== 'all' ? '__cozy' : genre}
+                active={genre !== 'all' || (!fixedMedia && mood !== 'all')}
+                triggerLabel={!fixedMedia && mood !== 'all' ? 'Cozy' : genre === 'all' ? 'Genre' : genre}
+                onValueChange={(value) => {
+                  if (!fixedMedia && value === '__cozy') { setGenre('all'); setMood('rainy-comfort'); }
+                  else { setGenre(value); if (!fixedMedia) setMood('all'); }
+                }}
+                options={fixedMedia ? GENRE_OPTIONS : [...GENRE_OPTIONS, { value: '__cozy', label: 'Cozy' }]}
+                className={fixedMedia ? "shrink-0" : filterStyles.trigger}
+                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
+              />
+              <Select
+                aria-label="Release year"
+                size="sm"
+                variant="ghost"
+                searchable
+                value={year}
+                active={year !== 'all'}
+                triggerLabel={year === 'all' ? 'Year' : year}
+                onValueChange={setYear}
+                options={YEAR_OPTIONS}
+                className={fixedMedia ? "shrink-0" : filterStyles.trigger}
+                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
+              />
+
+              <Select
+                aria-label="Status"
+                size="sm"
+                variant="ghost"
+                value={status}
+                active={status !== 'all'}
+                triggerLabel={
+                  status === 'all'
+                    ? fixedMedia === 'anime' || fixedMedia === 'donghua'
+                      ? 'Airing status'
+                      : fixedMedia === 'manga' || fixedMedia === 'manhwa'
+                        ? 'Publication status'
+                        : 'Status'
+                    : (statusOptions.find((o) => o.value === status)?.label ??
+                      status.charAt(0).toUpperCase() + status.slice(1))
+                }
+                onValueChange={(v) => setStatus(v as StoryReleaseStatus | 'all')}
+                options={statusOptions}
+                className={fixedMedia ? "shrink-0" : filterStyles.trigger}
+                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
+              />
+            </div>
+            {!fixedMedia && toolbarFiltersActive && (
+              <button type="button" onClick={clearToolbarFilters}
+                className="rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
+                Clear filters
+              </button>
+            )}
+            {!fixedMedia && sortActions}
           </div>
+
+          {/* Catalog count and reset */}
+          {(fixedMedia || hasActiveFilters || loading || fetchError) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-0.5 text-xs text-muted">
+            <div className="flex items-center gap-3">
+              <span role="status" className="tabular-nums">
+                {loading
+                  ? 'Searching...'
+                  : fetchError
+                    ? 'Catalog unavailable'
+                    : totalCount !== null && totalCount > results.length
+                      ? `Showing ${results.length} of ${totalCount.toLocaleString()} titles`
+                      : `${results.length} ${results.length === 1 ? 'title' : 'titles'} loaded`}
+              </span>
+              {fixedMedia && hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="font-medium text-accent transition-opacity duration-150 hover:opacity-80"
+                >
+                  {fixedMedia ? 'Reset' : 'Clear filters'}
+                </button>
+              )}
+            </div>
+
+            {fixedMedia && sortActions}
+          </div>
+          )}
         </div>
 
         {/* Results Grid */}
-        {loading ? (
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 lg:gap-x-5 lg:gap-y-7">
-            {Array.from({ length: 12 }).map((_, idx) => (
-              <div key={idx} className="space-y-2.5">
-                <div className="aspect-[2/3] w-full rounded-lg bg-surface/75" />
-                <div className="h-3.5 w-3/4 rounded bg-surface/75" />
-                <div className="h-3 w-1/2 rounded bg-surface/50" />
-              </div>
-            ))}
-          </div>
-        ) : fetchError ? (
+        {fetchError && hasRetainedResults && <p role="alert" className="text-sm text-muted">
+          Could not refresh the catalog. <button type="button" className="text-accent underline" onClick={() => setRetryCount(n => n + 1)}>Retry</button>
+        </p>}
+        {loading && !hasRetainedResults ? (
+          <div role="status" aria-label="Loading stories"><PosterGridLoading /></div>
+        ) : fetchError && !hasRetainedResults ? (
           <EmptyState
             title="Catalog temporarily unavailable"
             description={fetchError}
@@ -653,36 +639,17 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
             }
           />
         ) : results.length > 0 ? (
-          <div className="space-y-10">
-            {useEditorialSpreads ? (
-              <div className="animate-pk-fade space-y-12 sm:space-y-16">
-                {editorialChunks.map((chunk, idx) =>
-                  chunk.length >= 4 ? (
-                    <EditorialSpread
-                      key={`spread-${chunk[0].id}`}
-                      lead={chunk[0]}
-                      supporting={chunk.slice(1)}
-                      reverse={idx % 2 === 1}
-                    />
-                  ) : (
-                    <div
-                      key={`tail-${chunk[0].id}`}
-                      className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 lg:gap-x-5 lg:gap-y-7"
-                    >
-                      {chunk.map((story) => (
-                        <StoryCard key={story.id} story={story} enablePreview />
-                      ))}
-                    </div>
-                  )
-                )}
-              </div>
-            ) : (
-              <div className="animate-pk-fade grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 lg:gap-x-5 lg:gap-y-7">
-                {results.map((story) => (
-                  <StoryCard key={story.id} story={story} enablePreview />
-                ))}
-              </div>
-            )}
+          <div className="space-y-8">
+            <section aria-label={fixedMedia ? undefined : hasActiveFilters || query.trim() ? 'Results' : 'All stories'} className="space-y-4">
+            {!fixedMedia && <h2 className="font-display text-2xl font-semibold text-ink">
+              {hasActiveFilters || query.trim() ? 'Results' : 'Browse the collection'}
+            </h2>}
+            <div className="animate-pk-fade grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 lg:gap-x-5 lg:gap-y-7">
+              {results.map((story) => (
+                <StoryCard key={story.id} story={story} enablePreview />
+              ))}
+            </div>
+            </section>
             {(hasMore || loadingMore || loadMoreError) && (
               <div ref={sentinelRef} className="flex flex-col items-center gap-3 py-4">
                 {loadingMore ? (
@@ -703,6 +670,13 @@ export function ExploreClient({ initialStories }: { initialStories: StoryItem[] 
                 )}
               </div>
             )}
+          </div>
+        ) : hasMore ? (
+          <div className="flex flex-col items-center gap-3 py-4">
+            {loadMoreError && <p role="alert" className="text-sm text-muted">{loadMoreError}</p>}
+            <Button variant="secondary" onClick={loadNextPage} disabled={loadingMore}>
+              {loadingMore ? 'Loading more…' : loadMoreError ? 'Retry loading more' : 'Load more'}
+            </Button>
           </div>
         ) : (
           <EmptyState

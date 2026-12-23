@@ -1,5 +1,7 @@
 'use client';
 
+import { ShelfLayoutLoading } from '@/components/ui/LayoutLoading';
+
 import React, { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, Clapperboard, Download, Heart, Layers, MoreHorizontal, Search, Shuffle, Tv, Upload, X } from 'lucide-react';
@@ -199,10 +201,12 @@ export function ShelfClient({
     setOptionsOpen(false);
   };
 
+  if (!mounted) return <ShelfLayoutLoading />;
+
   return <div className="my-shelf">
     <header className="shelf-header">
       <div className="shelf-heading">
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">My Shelf</h1>
+        <h1 className="sr-only">My Shelf</h1>
         {mounted && <span className="shelf-count">{entries.filter(e => e.status !== 'dropped').length} {entries.filter(e => e.status !== 'dropped').length === 1 ? 'story' : 'stories'}</span>}
       </div>
       <div className="shelf-header-actions">
@@ -273,8 +277,7 @@ export function ShelfClient({
           </button>
         </div>
       </div>
-      {!mounted ? <p role="status" className="py-12 text-center text-sm text-muted">Loading your shelf…</p> :
-        availableShelves.length === 0 ? <div className="py-14 text-center">
+      {availableShelves.length === 0 ? <div className="py-14 text-center">
           <h2 className="font-display text-xl font-semibold text-ink">{entries.length === 0 ? 'Your shelf is empty' : 'No stories match this view'}</h2>
           {entries.length === 0 ? <Link href="/explore" className={buttonClasses({ variant: 'primary', size: 'md' }) + ' mt-4'}>Explore</Link> :
             <button type="button" onClick={resetFilters} className="mt-3 text-sm text-accent hover:underline">Clear filters</button>}

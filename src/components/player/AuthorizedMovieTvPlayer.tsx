@@ -50,7 +50,7 @@ export function AuthorizedMovieTvPlayer({ story, identity, resumeKey, autoNext, 
     return () => { current = false; clearTimeout(timeout); controller.abort(); };
   }, [query, attempt]);
 
-  if (!result) return <div role="status" className="grid aspect-video place-items-center rounded-xl bg-surface text-muted">Loading stream…</div>;
+  if (!result) return <div role="status" aria-label="Loading stream" className="pk-shimmer aspect-video w-full rounded-xl bg-surface" />;
   if (!result.sources.length) return (
     <div role="status" className="flex aspect-video flex-col items-center justify-center gap-3 rounded-xl bg-surface p-4 text-center">
       <p className="text-muted">{result.error || 'No authorized streams are available for this title.'}</p>
