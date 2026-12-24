@@ -3,7 +3,10 @@ import { NextRequest } from 'next/server';
 import { GET, POST } from './route';
 import { readDeviceProgress, writeDeviceProgress } from '@/lib/persistence/progressDatabase';
 
-vi.mock('@/lib/persistence/progressDatabase', () => ({ readDeviceProgress: vi.fn(), writeDeviceProgress: vi.fn() }));
+vi.mock('@/lib/persistence/progressDatabase', () => ({
+  progressDatabaseUrl: () => process.env.POKAYORI_DATABASE_URL,
+  readDeviceProgress: vi.fn(), writeDeviceProgress: vi.fn()
+}));
 const token = 'a'.repeat(43);
 const request = (body: unknown, origin = 'https://pokayori.example') => new NextRequest('https://pokayori.example/api/user-progress', {
   method: 'POST', headers: { origin, cookie: `pokayori_device=${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -29,6 +32,8 @@ describe('progress endpoint', () => {
   });
   it('leaves local-only installations working when no database is configured', async () => {
     vi.stubEnv('POKAYORI_DATABASE_URL', '');
-    expect((await GET(new NextRequest('https://pokayori.example/api/user-progress'))).status).toBe(503);
+    const response = await GET(new NextRequest('https://pokayori.example/api/user-progress'));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('300');
   });
 });

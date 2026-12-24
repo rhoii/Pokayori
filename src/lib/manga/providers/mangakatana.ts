@@ -152,6 +152,10 @@ export class MangaKatanaProvider implements MangaChapterProvider {
       if (res.status === 404) {
         throw new MangaProviderError('NOT_FOUND', 'MangaKatana page not found.', 404);
       }
+      if (res.status === 429) {
+        const seconds = Math.max(1, Number(res.headers.get('Retry-After')) || 5);
+        throw new MangaProviderError('RATE_LIMITED', 'MangaKatana is rate limiting requests.', 429, seconds);
+      }
       if (!res.ok) {
         throw new MangaProviderError('UPSTREAM_ERROR', `MangaKatana returned HTTP ${res.status}.`, 502);
       }
@@ -326,9 +330,13 @@ export class MangaKatanaProvider implements MangaChapterProvider {
 
     const limit = Math.min(100, Math.max(1, options.limit ?? 100));
     const offset = Math.max(0, options.offset ?? 0);
-    const cacheKey = `${series.seriesId}:${offset}:${limit}`;
+    const cacheKey = series.seriesId;
+    const pageOf = (feed: NormalizedChapterFeed): NormalizedChapterFeed => ({
+      ...feed, chapters: feed.chapters.slice(offset, offset + limit), offset,
+      more: offset + limit < feed.total,
+    });
     const hit = this.feedCache.get(cacheKey);
-    if (hit && hit.exp > Date.now()) return hit.value;
+    if (hit && hit.exp > Date.now()) return pageOf(hit.value);
 
     const html = await this.fetchHtml(`${BASE_URL}/manga/${series.seriesId}`, signal);
     const $ = cheerio.load(html);
@@ -368,18 +376,18 @@ export class MangaKatanaProvider implements MangaChapterProvider {
     const feed: NormalizedChapterFeed = {
       provider: this.info,
       series,
-      chapters: sortedAll.slice(offset, offset + limit),
+      chapters: sortedAll,
       total: sortedAll.length,
-      offset,
-      more: offset + limit < sortedAll.length,
+      offset: 0,
+      more: false,
     };
 
     if (this.feedCache.size >= CACHE_MAX) {
       const oldest = this.feedCache.keys().next().value;
       if (oldest) this.feedCache.delete(oldest);
     }
-    this.feedCache.set(cacheKey, { value: feed, exp: Date.now() + CACHE_TTL_MS });
-    return feed;
+    if (sortedAll.length) this.feedCache.set(cacheKey, { value: feed, exp: Date.now() + CACHE_TTL_MS });
+    return pageOf(feed);
   }
 
   async getChapterPages(chapterId: string, signal?: AbortSignal): Promise<NormalizedChapterPages> {

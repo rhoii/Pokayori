@@ -7,6 +7,7 @@ import { isDiscoveryEligible } from '@/lib/catalog/availability';
 import { diversifyAdaptations } from '@/lib/catalog/catalog';
 import { classifyDisplayCategory, matchesDisplayCategory } from '@/lib/catalog/classification';
 import { ExploreClient } from './ExploreClient';
+import { CategoryFeaturedStory } from './ExploreLibrary';
 import { MEDIA_OPTIONS, matchesTab } from './formats';
 import type { StoryItem } from '@/types/story';
 import { FORMAT_PAGES, formatPagePath, type FormatPage } from '@/lib/catalog/formatPages';
@@ -107,13 +108,82 @@ describe('ExploreClient discovery, classification, filtering, pagination & bookm
     expect(screen.queryByRole('tablist', { name: 'Media format' })).toBeNull();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(String(fetchMock.mock.calls[0][0])).toContain('media=tv');
-    await screen.findByText('A TV Show');
+    await screen.findAllByText('A TV Show');
     expect(screen.queryByText('A Movie')).toBeNull();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search Pokayori catalog' }), { target: { value: 'test' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     expect(screen.getByRole('heading', { name: 'TV Shows' })).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('searchbox', { name: 'Search Pokayori catalog' })).toHaveValue(''));
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['movie', 'movie', 'Watch', 'Movies'],
+    ['tv', 'tv', 'Watch', 'TV Shows'],
+    ['anime', 'anime', 'Watch', 'Anime'],
+    ['donghua', 'anime', 'Watch', 'Donghua'],
+    ['manga', 'manga', 'Read', 'Manga'],
+    ['manhwa', 'manhwa', 'Read', 'Manhwa'],
+    ['manhua', 'manga', 'Read', 'Manhua'],
+  ] as const)('shows a category-matched %s featured story and opens its story route', async (format, mediaType, action, label) => {
+    const featured = makeStory({ id: `${format}-featured`, title: `${label} featured title`, mediaType,
+      source: mediaType === 'movie' || mediaType === 'tv' ? 'tmdb' : mediaType === 'manga' || mediaType === 'manhwa' ? 'jikan' : 'anilist',
+      originalLanguage: format === 'donghua' || format === 'manhua' ? 'CN' : mediaType === 'anime' ? 'JP' : null });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ items: [featured], hasMore: false }) }));
+    render(<ToastProvider><ShelfProvider><ExploreClient initialStories={[]} fixedMedia={format} /></ShelfProvider></ToastProvider>);
+    const featureLabel = format === 'movie' ? 'Movie' : label === 'TV Shows' ? 'TV' : label;
+    const feature = await screen.findByRole('region', { name: `Featured ${featureLabel} story` });
+    expect(within(feature).getByRole('heading', { name: featured.title })).toBeTruthy();
+    expect(within(feature).queryByRole('button', { name: 'Popular' })).toBeNull();
+    expect(within(feature).queryByRole('button', { name: 'Recent' })).toBeNull();
+    const actionLink = within(feature).getByRole('link', { name: new RegExp(action) });
+    expect(actionLink.getAttribute('href')).toContain('?open=1');
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the category result order, rotates, pauses while hovered or focused, and supports manual navigation', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    const stories = [
+      makeStory({ id: 'first', title: 'First', popularity: 20, year: 2022, releaseDate: '2022-01-01' }),
+      makeStory({ id: 'second', title: 'Second', popularity: 90, year: 2024, releaseDate: '2024-01-01' }),
+      makeStory({ id: 'third', title: 'Third', popularity: 30, year: 2026, releaseDate: '2026-01-01' }),
+    ];
+    render(<CategoryFeaturedStory stories={stories} category="anime" />);
+    const banner = screen.getByRole('region', { name: 'Featured Anime story' });
+    expect(within(banner).getByRole('heading', { name: 'First' })).toBeTruthy();
+
+    await act(async () => { vi.advanceTimersByTime(7000); });
+    expect(within(banner).getByRole('heading', { name: 'Second' })).toBeTruthy();
+    fireEvent.pointerEnter(banner);
+    await act(async () => { vi.advanceTimersByTime(14000); });
+    expect(within(banner).getByRole('heading', { name: 'Second' })).toBeTruthy();
+    fireEvent.pointerLeave(banner);
+
+    const next = within(banner).getByRole('button', { name: 'Next featured story' });
+    fireEvent.click(next);
+    expect(within(banner).getByRole('heading', { name: 'Third' })).toBeTruthy();
+
+    fireEvent.focus(next);
+    fireEvent.pointerLeave(banner);
+    await act(async () => { vi.advanceTimersByTime(14000); });
+    expect(within(banner).getByRole('heading', { name: 'Third' })).toBeTruthy();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('does not auto-rotate when reduced motion is enabled', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    const stories = [
+      makeStory({ id: 'still-first', title: 'Still first', popularity: 90 }),
+      makeStory({ id: 'still-second', title: 'Still second', popularity: 60 }),
+    ];
+    render(<CategoryFeaturedStory stories={stories} category="anime" />);
+    await act(async () => { vi.advanceTimersByTime(21000); });
+    expect(screen.getByRole('heading', { name: 'Still first' })).toBeTruthy();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -127,7 +197,7 @@ describe('ExploreClient discovery, classification, filtering, pagination & bookm
     expect(screen.getByRole('heading', { name: FORMAT_PAGES[format].title })).toBeTruthy();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const url = new URL(String(fetchMock.mock.calls[0][0]), 'http://localhost');
-    expect(url.searchParams.get('media')).toBe(format);
+    expect(url.searchParams.get('media')).toBe(format === 'manhua' ? 'manga' : format);
     await screen.findByText('No results found.');
     vi.unstubAllGlobals();
   });

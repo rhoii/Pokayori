@@ -317,9 +317,13 @@ export class AtsumaruProvider implements MangaChapterProvider {
 
     const limit = Math.min(100, Math.max(1, options.limit ?? 100));
     const offset = Math.max(0, options.offset ?? 0);
-    const cacheKey = `${series.seriesId}:${offset}:${limit}`;
+    const cacheKey = series.seriesId;
+    const pageOf = (feed: NormalizedChapterFeed): NormalizedChapterFeed => ({
+      ...feed, chapters: feed.chapters.slice(offset, offset + limit), offset,
+      more: offset + limit < feed.total,
+    });
     const cached = this.feedCache.get(cacheKey);
-    if (cached) return cached;
+    if (cached) return pageOf(cached);
 
     const [rawFeed, scanlators] = await Promise.all([
       this.fetchJson<{ chapters?: AtsumaruChapterRaw[] }>(
@@ -366,19 +370,18 @@ export class AtsumaruProvider implements MangaChapterProvider {
 
     const sortedAll = sortAndFormatChapters(mapped);
     const total = sortedAll.length;
-    const chapters = sortedAll.slice(offset, offset + limit);
 
     const feed: NormalizedChapterFeed = {
       provider: this.info,
       series,
-      chapters,
+      chapters: sortedAll,
       total,
-      offset,
-      more: offset + limit < total,
+      offset: 0,
+      more: false,
     };
 
-    this.feedCache.set(cacheKey, feed, METADATA_CACHE_TTL_MS);
-    return feed;
+    if (total) this.feedCache.set(cacheKey, feed, METADATA_CACHE_TTL_MS);
+    return pageOf(feed);
   }
 
   async getChapterPages(chapterId: string, signal?: AbortSignal): Promise<NormalizedChapterPages> {

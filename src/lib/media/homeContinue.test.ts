@@ -3,6 +3,8 @@ import type { ShelfEntry, StoryItem } from '@/types/story';
 import { homeContinueEntries, prepareContinueResume, readContinueSignals, sortByContinueActivity } from './homeContinue';
 import { recordAnimePlayback } from './animeProgress';
 import { saveMovieTvProgress } from './movieTvProgress';
+import { saveReadingProgress } from './readingProgress';
+import { matchesShelfCategory, shelfProgress } from '@/components/shelf/shelfView';
 
 const story = (id: string, mediaType: StoryItem['mediaType']) => ({
   id, title: id, mediaType, coverImage: null, totalUnits: 24,
@@ -73,9 +75,46 @@ describe('Home continue progress', () => {
     expect(readContinueSignals(localStorage).map(s => s.id)).toEqual(['manga', 'manhwa']);
     localStorage.setItem('pokayori:reader:done:manhwa:97', '1');
     const signals = readContinueSignals(localStorage);
-    expect(signals).toEqual([{ id: 'manga', kind: 'read', chapter: '12', page: 5, updatedAt: 0 }]);
+    expect(signals).toEqual([{ id: 'manga', kind: 'read', chapterId: 'a', chapter: '12', page: 5, updatedAt: 0 }]);
     const stories = new Map([['manga', story('manga', 'manga')]]);
     expect(homeContinueEntries([], signals, stories)[0].mediaType).toBe('manga');
+  });
+
+  it('persists manga reading activity, orders it with video progress, and prepares the exact chapter/source for resume', () => {
+    const manga = story('manga-story', 'manga');
+    const manhwa = story('manhwa-story', 'manhwa');
+    const manhua = story('manhua-story', 'manga'); // Manhua is served through the existing manga reader format.
+    saveReadingProgress(localStorage, manga.id, {
+      chapterId: 'chapter-12.5-en', chapterNumber: '12.5', page: 7, pageCount: 35,
+      source: 'mangadex', language: 'en', updatedAt: 5000,
+    });
+    saveReadingProgress(localStorage, manhwa.id, {
+      chapterId: 'manhwa-4', chapterNumber: '4', page: 1, pageCount: 20,
+      source: 'mangakatana', language: 'en', updatedAt: 7000,
+    });
+    saveReadingProgress(localStorage, manhua.id, {
+      chapterId: 'manhua-9', chapterNumber: '9', page: 3, pageCount: 30,
+      source: 'atsumaru', language: 'zh', updatedAt: 3000,
+    });
+    const video = story('video-story', 'anime');
+    recordAnimePlayback(video, 1, 2, 20, 100, 6000);
+
+    const signals = readContinueSignals(localStorage);
+    expect(signals.find(signal => signal.id === manga.id)).toMatchObject({
+      kind: 'read', chapterId: 'chapter-12.5-en', chapter: '12.5', page: 7,
+      pageCount: 35, fraction: 0.2, source: 'mangadex', language: 'en', updatedAt: 5000,
+    });
+    const stories = new Map([manga, manhwa, manhua, video].map(item => [item.id, item]));
+    const entries = homeContinueEntries([], signals, stories);
+    expect(entries.map(entry => entry.storyId)).toEqual(['manhwa-story', 'video-story', 'manga-story', 'manhua-story']);
+    prepareContinueResume(localStorage, signals.find(signal => signal.id === manga.id));
+    expect(localStorage.getItem('pokayori:chapter:manga-story')).toBe('chapter-12.5-en');
+    expect(localStorage.getItem('pokayori:chapter:manga-story:provider')).toBe('mangadex');
+    expect(localStorage.getItem('pokayori:chapter:manga-story:language')).toBe('en');
+    localStorage.setItem('pokayori:chapter:manga-story', 'chapter-12.5-en');
+    const shelfEntry = { ...entries.find(entry => entry.storyId === manga.id)!, status: 'plan_to' as const };
+    expect(matchesShelfCategory(shelfEntry, 'in_progress')).toBe(true);
+    expect(shelfProgress(shelfEntry, true)).toEqual({ label: 'Chapter 12.5 · Page 7/35', percent: 20 });
   });
 
   it('does not include merely selected episodes or dismissed entries', () => {

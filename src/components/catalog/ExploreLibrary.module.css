@@ -93,7 +93,54 @@
 .moods button { padding: .3rem .1rem; color: var(--text-muted); font-size: .875rem; font-weight: 500; }
 .moods button:hover, .moods button[aria-pressed="true"] { color: var(--accent); }
 @keyframes arrive { from { opacity: .65; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+.categoryFeature {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 17rem;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-end;
+}
+.categoryFeatureArtwork {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  pointer-events: none;
+}
+.categoryFeatureArtwork :global(.pk-shimmer) { background: transparent !important; }
+.categoryFeatureArtwork[role="img"] > :global(div) { display: none; }
+.categoryFeatureNav button:focus-visible, .categoryFeatureIndicators button:focus-visible { outline: 2px solid #f0c27b; outline-offset: 3px; }
+.categoryFeatureNav { display: flex; align-items: center; gap: .7rem; margin-top: 1.15rem; }
+.categoryFeatureNav > button { display: inline-flex; height: 2rem; width: 2rem; align-items: center; justify-content: center; border-radius: 999px; color: #f8ecdd; background: #17110d88; transition: color 150ms ease, background 150ms ease; }
+.categoryFeatureNav > button:hover { color: #f0c27b; background: #17110dcc; }
+.categoryFeatureIndicators { display: flex; align-items: center; gap: .4rem; }
+.categoryFeatureIndicators button { height: .45rem; width: .45rem; border-radius: 999px; background: #f8ecdd88; transition: width 150ms ease, background 150ms ease; }
+.categoryFeatureIndicators button[aria-current="true"] { width: 1.1rem; background: #f0c27b; }
+.categoryFeatureScrim {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(0deg, var(--bg) 0%, transparent 39%),
+    linear-gradient(180deg, var(--bg) 0%, transparent 12%),
+    linear-gradient(90deg, var(--bg) 0%, rgba(23, 17, 13, .9) 5%, rgba(23, 17, 13, .78) 34%, rgba(23, 17, 13, .24) 72%, transparent 100%),
+    linear-gradient(270deg, var(--bg) 0%, transparent 5%);
+}
+@media (min-width: 640px) {
+  .categoryFeature { min-height: 19rem; }
+  .categoryFeatureScrim {
+    background:
+      linear-gradient(0deg, var(--bg) 0%, transparent 34%),
+      linear-gradient(180deg, var(--bg) 0%, transparent 9%),
+      linear-gradient(90deg, var(--bg) 0%, rgba(23, 17, 13, .91) 3%, rgba(23, 17, 13, .78) 33%, rgba(23, 17, 13, .2) 70%, transparent 100%),
+      linear-gradient(270deg, var(--bg) 0%, transparent 4%);
+  }
+}
+@media (min-width: 1024px) { .categoryFeature { min-height: 22rem; } }
 @media (max-width: 760px) {
+  .categoryFeatureNav { margin-top: .85rem; }
   .feature { grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .4rem .2rem; }
   .books { padding-top: .3rem; }
   .book { flex-basis: clamp(4.5rem, 23vw, 7rem); }
@@ -105,4 +152,5 @@
   .view { transition: none; }
   .book { transition: none; }
   .book:hover, .book:focus-visible { transform: none; }
+  .categoryFeatureNav > button, .categoryFeatureIndicators button { transition: none; }
 }

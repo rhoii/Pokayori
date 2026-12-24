@@ -17,14 +17,26 @@ export async function GET(req: Request) {
   }
 
   try {
-    const upstream = await fetch(
-      `${cfg.baseUrl}/api/v1/books/${encodeURIComponent(bookId)}/pages/${page}`,
-      {
-        headers: { 'X-API-Key': cfg.apiKey },
-        signal: AbortSignal.any([AbortSignal.timeout(9000), req.signal]),
-        cache: 'no-store',
+    let upstream: Response | undefined;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (req.signal.aborted) throw new Error('Request cancelled');
+      try {
+        upstream = await fetch(
+          `${cfg.baseUrl}/api/v1/books/${encodeURIComponent(bookId)}/pages/${page}`,
+          {
+            headers: { 'X-API-Key': cfg.apiKey },
+            signal: AbortSignal.any([AbortSignal.timeout(8000), req.signal]),
+            cache: 'no-store',
+          }
+        );
+        if (attempt === 1 || ![429, 502, 503, 504].includes(upstream.status)) break;
+        await upstream.body?.cancel();
+      } catch (error) {
+        if (attempt === 1 || req.signal.aborted) throw error;
       }
-    );
+      await new Promise(resolve => setTimeout(resolve, 400));
+    }
+    if (!upstream) throw new Error('Page unavailable');
 
     if (!upstream.ok) {
       return new Response(null, { status: upstream.status === 404 ? 404 : 502 });

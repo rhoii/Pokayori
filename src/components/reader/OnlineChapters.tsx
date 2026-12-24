@@ -86,8 +86,11 @@ export interface ChapterNavAction {
 }
 
 export interface ChapterOpenMetadata {
+  chapterId?: string;
   chapterNumber?: string | null;
   chapterTitle?: string | null;
+  sourceId?: string;
+  language?: string;
   dataSaverUrls?: string[];
   expiresAt?: number;
   scanlationGroup?: string | null;
@@ -187,6 +190,8 @@ export function OnlineChapters({
   const key = 'pokayori:chapter:' + storyId;
   const [offset, setOffset] = useState(() => {
     try {
+      const requested = new URLSearchParams(window.location.search).get('chapterOffset');
+      if (requested && /^\d+$/.test(requested) && Number(requested) <= 9900 && Number(requested) % 100 === 0) return Number(requested);
       return Number(localStorage.getItem(key + ':offset')) || 0;
     } catch {
       return 0;
@@ -198,19 +203,24 @@ export function OnlineChapters({
   const [totalChapters, setTotalChapters] = useState<number>(0);
   const [providerId, setProviderId] = useState<string>(() => {
     try {
+      const requested = new URLSearchParams(window.location.search).get('chapterProvider');
+      if (requested && ['mangakatana', 'mangadex', 'atsumaru', 'komga'].includes(requested)) return requested;
       return localStorage.getItem(key + ':provider') || 'mangakatana';
     } catch {
       return 'mangakatana';
     }
   });
   const [language, setLanguage] = useState(() => {
-    try { return LANGUAGES.some((item) => item.value === localStorage.getItem(key + ':language'))
+    try { const requested = new URLSearchParams(window.location.search).get('chapterLanguage');
+      if (requested && LANGUAGES.some(item => item.value === requested)) return requested;
+      return LANGUAGES.some((item) => item.value === localStorage.getItem(key + ':language'))
       ? localStorage.getItem(key + ':language')! : 'en'; } catch { return 'en'; }
   });
   const [availableProviders, setAvailableProviders] = useState<
     { id: string; displayName: string; sourceName: string; attributionUrl: string }[]
   >([]);
   const targetChapterNumberRef = useRef<string | null>(initialChapter ?? null);
+  const targetChapterIdRef = useRef<string | null>(typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('chapterId') : null);
   const targetVolumeRef = useRef<string | null>(null);
   const availableProvidersRef = useRef<
     { id: string; displayName: string; sourceName: string; attributionUrl: string }[]
@@ -573,8 +583,11 @@ export function OnlineChapters({
               }
             : null,
           {
+            chapterId: activeChapterId,
             chapterNumber: item.chapter ?? null,
             chapterTitle: item.title ?? null,
+            sourceId: providerId,
+            language,
             dataSaverUrls: resolved.dataSaverPages,
             expiresAt: resolved.expiresAt,
             scanlationGroup: activeGroup,
@@ -671,7 +684,7 @@ export function OnlineChapters({
         }
       }
     },
-    [fetchFreshPages, key, offset, providerId, storyId]
+    [fetchFreshPages, key, language, offset, providerId, storyId]
   );
 
   const readChapterAtRef = useRef(readChapterAt);
@@ -718,7 +731,20 @@ export function OnlineChapters({
         if (controller.signal.aborted || reqId !== catalogReqIdRef.current) return;
         if (!Array.isArray(data.list)) throw new Error('Could not reach chapter source.');
         const target = targetChapterNumberRef.current;
-        if (target && data.more && findChapterIdentity(data.list, target, targetVolumeRef.current) < 0) {
+        const requestedId = targetChapterIdRef.current;
+        if (requestedId) {
+          data.list = data.list.map(item => {
+            const edition = item.alternatives?.find(alt => alt.id === requestedId);
+            return edition ? { ...item, id: edition.id, externalUrl: edition.externalUrl, scanlationGroup: edition.scanlationGroup } : item;
+          });
+        }
+        if (requestedId && !data.list.some(item => item.id === requestedId)) {
+          setLoadError('The selected chapter is unavailable in this source. Choose another chapter or source.');
+          setStatus('');
+          setCatalogLoading(false);
+          return;
+        }
+        if (!requestedId && target && data.more && findChapterIdentity(data.list, target, targetVolumeRef.current) < 0) {
           const query = new URLSearchParams(params);
           for (let step = 1; step <= 10; step++) {
             const nextOffset = offset + step * 100;
@@ -803,10 +829,11 @@ export function OnlineChapters({
 
         const targetCh = targetChapterNumberRef.current;
         targetChapterNumberRef.current = null;
-        const matchedChIdx = targetCh
+        const matchedChIdx = requestedId ? data.list.findIndex(item => item.id === requestedId) : targetCh
           ? findChapterIdentity(data.list, targetCh, targetVolumeRef.current)
           : -1;
         targetVolumeRef.current = null;
+        targetChapterIdRef.current = null;
         if (targetCh && matchedChIdx < 0) {
           setLoadError("Chapter " + targetCh + " is unavailable in this source. Choose a chapter or another source.");
           setStatus("");
@@ -827,7 +854,7 @@ export function OnlineChapters({
         if (!data.list[initialIdx]?.externalUrl) {
           // Initial load / Continue Reading restores saved page unless switching providers
           void readChapterAtRef.current(data.list, initialIdx, nextProvider, {
-            explicitNavigation: matchedChIdx >= 0,
+            explicitNavigation: requestedId ? false : matchedChIdx >= 0,
             hasMore,
             batchOffset: offset,
           });

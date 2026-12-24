@@ -17,5 +17,6 @@ it('keeps material stable and links to the saved story with actual progress', ()
   expect(link).toHaveAttribute('href', '/story/example?open=1');
   expect(link.closest('.shelf-continue-item')).toHaveAttribute('data-material', continueMaterial(entry.storyId));
   expect(continueMaterial(entry.storyId)).toBe(continueMaterial(entry.storyId));
-  expect(screen.getByText('Manga')).toBeTruthy();
+  expect(screen.getByText('Chapter 5 · Manga')).toBeTruthy();
+  expect(screen.getByText('25%')).toBeTruthy();
 });

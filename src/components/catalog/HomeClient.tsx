@@ -195,6 +195,7 @@ export function HomeClient({
   const [discoverTab, setDiscoverTab] = useState<DiscoverTab>('curated');
   const [trendingFilter, setTrendingFilter] = useState<TrendingFilter>('all');
   const [updatesFilter, setUpdatesFilter] = useState<UpdatesFilter>('all');
+  const [showAllMobileUpdates, setShowAllMobileUpdates] = useState(false);
   const [updatesByCategory, setUpdatesByCategory] = useState<Partial<Record<UpdatesFilter, StoryItem[]>>>(() =>
     initialLatestUpdates ? { all: initialLatestUpdates } : {}
   );
@@ -582,7 +583,7 @@ export function HomeClient({
   };
 
   return (
-    <div className="space-y-10 sm:space-y-14">
+    <div className="home-page-layout space-y-10 sm:space-y-14">
       {/* 1. STORY GALLERY */}
       <StoryGallery stories={galleryStories} />
 
@@ -619,7 +620,7 @@ export function HomeClient({
               event.preventDefault();
               scrollContinue(event.key === 'ArrowLeft' ? -1 : 1);
             }}
-            className="no-scrollbar flex cursor-grab select-none items-start gap-4 overflow-x-auto pb-1 focus-visible:outline focus-visible:outline-accent data-[dragging=true]:cursor-grabbing data-[interacted=true]:snap-x data-[interacted=true]:snap-mandatory motion-safe:data-[interacted=true]:scroll-smooth">
+            className="home-continue-rail no-scrollbar flex cursor-grab select-none items-start gap-4 overflow-x-auto pb-1 focus-visible:outline focus-visible:outline-accent data-[dragging=true]:cursor-grabbing data-[interacted=true]:snap-x data-[interacted=true]:snap-mandatory motion-safe:data-[interacted=true]:scroll-smooth">
             {activeShelf.map((entry) => {
               const catalogStory = storyById.get(entry.storyId);
               const watchable = isWatchable(entry.mediaType);
@@ -633,7 +634,8 @@ export function HomeClient({
                 ? { label: (entry.mediaType === 'tv' || (signal.season ?? 1) > 1 ? `S${signal.season} · ` : '') +
                     `Ep ${signal.episode}` + (percent === null ? '' : ` · ${percent}%`), pct: percent ?? 0 }
                 : signal?.kind === 'read' && signal.chapter
-                  ? { label: `Ch ${signal.chapter} · p. ${signal.page}`, pct: detail.pct }
+                  ? { label: `Ch ${signal.chapter} · p. ${signal.page}`,
+                      pct: signal.fraction === undefined ? detail.pct : Math.min(100, Math.round(signal.fraction * 100)) }
                   : detail;
 
               return (
@@ -641,9 +643,7 @@ export function HomeClient({
                   key={entry.storyId}
                   href={storyPath({ id: entry.storyId, title: entry.title }) + '?open=1'}
                   onClick={() => {
-                    if (entry.mediaType === 'anime' || entry.mediaType === 'tv') {
-                      try { prepareContinueResume(window.localStorage, signal); } catch {}
-                    }
+                    try { prepareContinueResume(window.localStorage, signal); } catch {}
                   }}
                   draggable={false}
                   className="group flex w-64 shrink-0 snap-start flex-col overflow-hidden rounded-lg bg-surface/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy motion-reduce:transition-none sm:w-72"
@@ -667,7 +667,7 @@ export function HomeClient({
                     </p>
                     <div className="flex items-center justify-between gap-2 text-xs text-muted">
                       <span className="truncate">{label}</span>
-                      <span className="shrink-0 font-medium text-accent">Resume</span>
+                      <span className="shrink-0 font-medium text-accent">{signal?.kind === 'read' ? 'Resume reading' : 'Resume'}</span>
                     </div>
                   </div>
                 </Link>
@@ -688,7 +688,7 @@ export function HomeClient({
             <nav
               aria-label="Browse categories"
               role="tablist"
-              className="no-scrollbar relative flex items-center gap-5 overflow-x-auto pb-1"
+              className="home-category-tabs no-scrollbar relative flex items-center gap-5 overflow-x-auto pb-1"
             >
               {discoverTabs.map((t, idx) => {
                 const active = t.id === discoverTab;
@@ -738,14 +738,14 @@ export function HomeClient({
           <div
             ref={discoverDrag.rail}
             {...discoverDrag.dragProps}
-            className={`no-scrollbar flex gap-4 overflow-x-auto pb-2 pr-8 ${
+            className={`home-poster-rail no-scrollbar flex gap-4 overflow-x-auto pb-2 pr-8 ${
               discoverDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
             {browseStories.map((story) => (
               <div
                 key={story.id}
-                className="w-[43%] max-w-[12rem] shrink-0 sm:w-[27%] md:w-[21%] lg:w-[16.5%]"
+                  className="home-poster-item w-[43%] max-w-[12rem] shrink-0 sm:w-[27%] md:w-[21%] lg:w-[16.5%]"
               >
                 <StoryCard story={story} />
               </div>
@@ -793,7 +793,7 @@ export function HomeClient({
             <nav
               aria-label="Trending categories"
               role="tablist"
-              className="no-scrollbar relative flex items-center gap-5 overflow-x-auto pb-1"
+              className="home-category-tabs no-scrollbar relative flex items-center gap-5 overflow-x-auto pb-1"
             >
               {trendingTabs.map((t, idx) => {
                 const active = t.id === trendingFilter;
@@ -829,7 +829,7 @@ export function HomeClient({
           <div
             ref={trendingDrag.rail}
             {...trendingDrag.dragProps}
-            className={`no-scrollbar flex gap-6 overflow-x-auto pb-2 pl-3 pr-8 sm:gap-8 ${
+            className={`home-poster-rail home-trending-rail no-scrollbar flex gap-6 overflow-x-auto pb-2 pl-3 pr-8 sm:gap-8 ${
               trendingDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
@@ -867,7 +867,7 @@ export function HomeClient({
                 Latest Updates
               </h2>
 
-              <div role="group" aria-label="Filter updates" className="flex flex-wrap items-center gap-1.5">
+                  <div role="group" aria-label="Filter updates" className="home-update-filters flex flex-wrap items-center gap-1.5">
                 {([
                   { id: 'all' as const, label: 'All' },
                   { id: 'anime' as const, label: 'Anime' },
@@ -885,6 +885,7 @@ export function HomeClient({
                       aria-pressed={active}
                       onClick={() => {
                         setUpdatesFilter(f.id);
+                        setShowAllMobileUpdates(false);
                         updatesDrag.resetScroll();
                       }}
                       className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
@@ -902,7 +903,7 @@ export function HomeClient({
 
             {/* Far-right heading-row carousel navigation (hidden when all results fit) */}
             {updateGroups.length > 1 && !updatesLoading && (
-              <div className="flex items-center gap-1.5">
+              <div className="hidden items-center gap-1.5 sm:flex">
                 <button
                   type="button"
                   aria-label="Previous updates"
@@ -971,16 +972,16 @@ export function HomeClient({
                 }
               }}
               {...updatesDrag.dragProps}
-              className={`no-scrollbar flex items-start snap-x snap-mandatory gap-6 overflow-x-auto pb-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/40 ${
+              className={`home-updates-rail no-scrollbar flex items-start snap-x snap-mandatory gap-6 overflow-x-auto pb-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/40 ${
                 updatesDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
               }`}
             >
               {updateGroups.map((group, gIdx) => (
                 <div
                   key={`update-group-${gIdx}`}
-                  className="grid w-full shrink-0 snap-start content-start items-start grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-7"
+                  className="home-update-group grid w-full shrink-0 snap-start content-start items-start grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-7"
                 >
-                  {group.map((story) => {
+                  {group.map((story, itemIndex) => {
                     const watchable = isWatchable(story.mediaType);
                     const unitLine = formatUpdateUnit(story);
                     const timeLine = formatReleaseDateLabel(story.releaseDate);
@@ -988,7 +989,8 @@ export function HomeClient({
                       <Link
                         key={story.id}
                         href={storyPath(story)}
-                        className="group flex items-center gap-4 rounded-lg p-1 transition-colors hover:bg-surface/65"
+                        data-mobile-extra={!showAllMobileUpdates && gIdx * 9 + itemIndex >= 5 ? 'true' : undefined}
+                        className="home-update-item group flex items-center gap-4 rounded-lg p-1 transition-colors hover:bg-surface/65"
                       >
                         <div className="relative h-[90px] w-[60px] shrink-0 overflow-hidden rounded-lg bg-surface">
                           <SafeCoverImage
@@ -1024,6 +1026,14 @@ export function HomeClient({
               ))}
             </div>
           )}
+          {!updatesLoading && !updatesError && latestUpdates.length > 5 && (
+            <button type="button" aria-expanded={showAllMobileUpdates}
+              onClick={() => setShowAllMobileUpdates(value => !value)}
+              className="inline-flex items-center gap-1 text-sm font-medium text-accent sm:hidden">
+              {showAllMobileUpdates ? 'Show fewer updates' : 'View all updates'}
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          )}
         </section>
       )}
 
@@ -1037,7 +1047,7 @@ export function HomeClient({
           <div
             ref={bridgeDrag.rail}
             {...bridgeDrag.dragProps}
-            className={`no-scrollbar flex gap-8 overflow-x-auto pb-2 pr-8 sm:gap-10 ${
+            className={`home-bridge-rail no-scrollbar flex gap-8 overflow-x-auto pb-2 pr-8 sm:gap-10 ${
               bridgeDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
@@ -1103,7 +1113,7 @@ export function HomeClient({
           <div
             ref={collectionDrag.rail}
             {...collectionDrag.dragProps}
-            className={`no-scrollbar flex gap-4 overflow-x-auto pb-2 pr-8 ${
+            className={`home-collection-rail no-scrollbar flex gap-4 overflow-x-auto pb-2 pr-8 ${
               collectionDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
@@ -1143,8 +1153,8 @@ export function HomeClient({
             You Might Like
           </h2>
 
-          <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12 lg:gap-8">
-            <div className="relative flex flex-col gap-5 sm:flex-row lg:col-span-5">
+          <div className="home-recommendations grid grid-cols-1 items-start gap-7 lg:grid-cols-12 lg:gap-8">
+            <div className="home-recommendation-spotlight relative flex flex-col gap-5 sm:flex-row lg:col-span-5">
               <Link
                 href={storyPath(spotlight)}
                 className="aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-lg bg-surface shadow-[var(--shadow-md)] transition-transform duration-300 hover:-translate-y-1 sm:w-44"
@@ -1211,7 +1221,7 @@ export function HomeClient({
             </div>
 
             {supportingPicks.length > 0 && (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:col-span-7">
+              <div className="home-recommendation-grid grid grid-cols-2 gap-4 sm:grid-cols-4 lg:col-span-7">
                 {supportingPicks.map((item) => (
                   <StoryCard key={item.id} story={item} />
                 ))}

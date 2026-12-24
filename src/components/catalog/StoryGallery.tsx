@@ -167,7 +167,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   return (
     <section
       aria-label="Featured stories"
-      className="md:relative md:left-1/2 md:w-[min(94.5vw,1800px)] md:-translate-x-1/2 md:px-8 lg:px-12"
+      className="home-story-gallery md:relative md:left-1/2 md:w-[min(94.5vw,1800px)] md:-translate-x-1/2 md:px-8 lg:px-12"
     >
       {/* Desktop & Tablet Widened Interactive Gallery */}
       <div
@@ -292,7 +292,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
 
       {/* Mobile Scroll-Snap Gallery (88-92% width with adjacent story peek) */}
       <div
-        className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 md:hidden"
+        className="home-featured-mobile no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 md:hidden"
         onScroll={e => {
           const track = e.currentTarget;
           const first = track.children[0] as HTMLElement | undefined;
@@ -315,7 +315,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
           return (
             <article
               key={story.id}
-              className="featured-story-panel relative h-[430px] w-[89vw] shrink-0 snap-start overflow-hidden rounded-xl bg-surface sm:w-[86vw]"
+              className="home-featured-card featured-story-panel relative h-[430px] w-[89vw] shrink-0 snap-start overflow-hidden rounded-xl bg-surface sm:w-[86vw]"
             >
               <button type="button" aria-label={'Details for ' + story.title} className="block h-full w-full"
                 onClick={e => openDetails(story, e.currentTarget)}>

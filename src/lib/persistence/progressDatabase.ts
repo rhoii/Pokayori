@@ -3,8 +3,12 @@ import type { ProgressDocument, ProgressSnapshot } from './progressSnapshot';
 
 const globalDb = globalThis as typeof globalThis & { pokayoriProgressPool?: Pool; pokayoriProgressReady?: Promise<void> };
 
+export function progressDatabaseUrl() {
+  return process.env.POKAYORI_DATABASE_URL || process.env.DATABASE_URL || process.env.POSTGRES_URL;
+}
+
 async function database() {
-  const connectionString = process.env.POKAYORI_DATABASE_URL;
+  const connectionString = progressDatabaseUrl();
   if (!connectionString) throw new Error('Progress storage is not configured');
   const pool = globalDb.pokayoriProgressPool ??= new Pool({ connectionString, max: 2, idleTimeoutMillis: 10000,
     connectionTimeoutMillis: 5000, allowExitOnIdle: true });

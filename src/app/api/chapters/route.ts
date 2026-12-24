@@ -70,6 +70,7 @@ export async function GET(req: Request) {
 
     const language = params.get('language')?.trim().slice(0, 10) || 'en';
 
+    const timings: string[] = [];
     const feed = await registry.resolveSeriesChapters(
       {
         title,
@@ -86,6 +87,7 @@ export async function GET(req: Request) {
         language,
         offset,
         limit: 100,
+        onTiming: (name, ms) => timings.push(name + ';dur=' + ms.toFixed(1)),
       },
       req.signal
     );
@@ -93,8 +95,11 @@ export async function GET(req: Request) {
     const list = feed.chapters.map((ch) => ({
       id: ch.id,
       chapter: ch.chapter,
+      chapterNumber: ch.chapterNumber,
       volume: ch.volume,
       title: ch.title,
+      language: ch.language,
+      publishAt: ch.publishAt,
       scanlationGroup: ch.scanlationGroup,
       scanlationGroupUrl: ch.scanlationGroupUrl,
       pageCount: ch.pageCount,
@@ -120,7 +125,7 @@ export async function GET(req: Request) {
         total: feed.total,
         more: feed.more,
       },
-      { headers: { 'Cache-Control': 'private, no-store' } }
+      { headers: { 'Cache-Control': 'private, no-store', 'Server-Timing': timings.join(', ') } }
     );
   } catch (err) {
     if (err instanceof MangaProviderError) {

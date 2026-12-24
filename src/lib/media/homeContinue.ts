@@ -1,6 +1,7 @@
 import type { ShelfEntry, StoryItem } from '@/types/story';
 import { getEpisodeStates } from './watched';
 import { animeBookmarkSignals, animeRecoveryDismissed } from './animeProgress';
+import { readReadingProgress } from './readingProgress';
 
 export type ContinueSignal = {
   id: string;
@@ -8,15 +9,28 @@ export type ContinueSignal = {
   season?: number;
   episode?: number;
   chapter?: string;
+  chapterId?: string;
   page?: number;
+  pageCount?: number;
+  source?: string;
+  language?: string;
   fraction?: number;
   updatedAt: number;
 };
 
 // Restore the selected episode before the existing story player mounts.
 export function prepareContinueResume(storage: Storage, signal?: ContinueSignal) {
-  if (signal?.kind !== 'watch' || !signal.episode || signal.season === undefined) return;
+  if (!signal) return;
   try {
+    if (signal.kind === 'read' && signal.chapterId) {
+      const key = 'pokayori:chapter:' + signal.id;
+      storage.setItem(key, signal.chapterId);
+      if (signal.chapter) storage.setItem(key + ':resume-number', signal.chapter);
+      if (signal.source) storage.setItem(key + ':provider', signal.source);
+      if (signal.language) storage.setItem(key + ':language', signal.language);
+      return;
+    }
+    if (signal.kind !== 'watch' || !signal.episode || signal.season === undefined) return;
     const key = 'pokayori:play:' + signal.id;
     storage.setItem(key + ':season', String(signal.season));
     storage.setItem(key + ':episode', String(signal.episode));
@@ -27,6 +41,10 @@ export function prepareContinueResume(storage: Storage, signal?: ContinueSignal)
 // Playback and reader bookmarks can exist without a My Shelf entry.
 export function readContinueSignals(storage: Storage): ContinueSignal[] {
   const signals = new Map<string, ContinueSignal>();
+  const setReadSignal = (signal: ContinueSignal) => {
+    const current = signals.get(signal.id);
+    if (!current || signal.updatedAt >= current.updatedAt) signals.set(signal.id, signal);
+  };
   try {
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i);
@@ -47,7 +65,9 @@ export function readContinueSignals(storage: Storage): ContinueSignal[] {
             fraction: state.status === 'in_progress' ? state.progress : undefined,
             updatedAt: state.updatedAt ?? 0, current: String(s) === current && String(e) === episode }];
         }).sort((a, b) => b.updatedAt - a.updatedAt || Number(b.current) - Number(a.current) || b.episode - a.episode);
-        if (candidates[0]) signals.set(id, candidates[0]);
+        if (candidates[0] && (!signals.has(id) || candidates[0].updatedAt >= signals.get(id)!.updatedAt)) {
+          signals.set(id, candidates[0]);
+        }
       }
       const read = /^pokayori:chapter:(.+):resume-number$/.exec(key);
       if (read) {
@@ -59,7 +79,22 @@ export function readContinueSignals(storage: Storage): ContinueSignal[] {
         for (const char of chapterId) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0;
         const page = Number(storage.getItem('pokayori:reader:' + id + ':' + hash));
         const done = storage.getItem('pokayori:reader:done:' + id + ':' + hash) === '1';
-        if (page > 1 && !done) signals.set(id, { id, kind: 'read', chapter, page, updatedAt: 0 });
+        if (!done && page > 1) setReadSignal({ id, kind: 'read', chapterId, chapter, page, updatedAt: 0 });
+      }
+      const reading = /^pokayori:chapter:(.+):reading-progress$/.exec(key);
+      if (reading) {
+        const id = reading[1];
+        const progress = readReadingProgress(storage, id);
+        if (!progress) continue;
+        let hash = 0;
+        for (const char of progress.chapterId) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0;
+        const done = storage.getItem('pokayori:reader:done:' + id + ':' + hash) === '1';
+        if (!done) setReadSignal({
+          id, kind: 'read', chapterId: progress.chapterId, chapter: progress.chapterNumber ||
+            storage.getItem('pokayori:chapter:' + id + ':resume-number') || undefined,
+          page: progress.page, pageCount: progress.pageCount, fraction: progress.page / progress.pageCount,
+          source: progress.source || undefined, language: progress.language || undefined, updatedAt: progress.updatedAt,
+        });
       }
     }
   } catch {
@@ -80,6 +115,7 @@ export function sortByContinueActivity(entries: ShelfEntry[], signals: ContinueS
   const activity = (entry: ShelfEntry) => {
     const signal = byId.get(entry.storyId);
     if (signal?.kind === 'watch') return signal.updatedAt;
+    if (signal?.kind === 'read') return signal.updatedAt;
     // Older video entries without a playback timestamp have unknown recency.
     if (entry.mediaType === 'movie' || entry.mediaType === 'tv' || entry.mediaType === 'anime') return 0;
     const fallback = Date.parse(entry.updatedAt);

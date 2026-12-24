@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { playbackTitle } from '@/lib/media/playbackTitle';
 import { usePlaybackTitle } from '@/lib/media/usePlaybackTitle';
+import { notifyProgressChanged } from '@/lib/media/progressEvents';
+import { saveReadingProgress } from '@/lib/media/readingProgress';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -37,18 +39,24 @@ import {
 } from '@/lib/manga/readerPrefs';
 import {
   reportAtHomeDelivery,
+  sameChapterPages,
   selectNextPagesToLoad,
   type PageLoadEntry,
 } from '@/lib/manga/imageQueue';
 import {
   buildImageCacheKey,
   getNetworkProfile,
+  READER_IMAGE_TIMEOUT_MS,
   recordPerfMetric,
   setPerfTiming,
   sharedReaderImageCache,
 } from '@/lib/manga/imageCache';
 
 type Chapter = {
+  storyId: string;
+  chapterId?: string;
+  sourceId?: string;
+  language?: string;
   urls: string[];
   dataSaverUrls?: string[];
   expiresAt?: number;
@@ -89,7 +97,6 @@ const BG_CLASSES: Record<ReaderBackground, string> = {
   paper: 'bg-[#ece4d8]',
 };
 
-const IMAGE_REQUEST_TIMEOUT_MS = 12_000;
 
 function ReadingCanvas({
   chapter,
@@ -116,6 +123,7 @@ function ReadingCanvas({
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const requestedRef = useRef<Set<number>>(new Set());
   const retryTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  const transientRetriesRef = useRef<Record<number, number>>({});
   const lastScrollTopRef = useRef(0);
   const scrollDirectionRef = useRef<1 | -1>(1);
   const prefetchedNextRef = useRef(false);
@@ -152,6 +160,7 @@ function ReadingCanvas({
   useEffect(() => {
     Object.values(retryTimersRef.current).forEach(clearTimeout);
     retryTimersRef.current = {};
+    transientRetriesRef.current = {};
     Object.values(loadTimersRef.current).forEach(clearTimeout);
     loadTimersRef.current = {};
     preloadAbortRef.current?.abort();
@@ -215,6 +224,28 @@ function ReadingCanvas({
   }, [chapter.bookmark, chapter.resetToTop, count, effectiveMode, immersive]);
 
   // Bounded-concurrency scheduler: promote idle/queued pages up to adaptive maxConcurrent
+  useEffect(() => {
+    if (effectiveMode !== 'vertical') return;
+    const radius = Math.max(network.manhwaAhead, network.mangaAhead) + 4;
+    const distant: number[] = [];
+    for (const [key, entry] of Object.entries(entriesRef.current)) {
+      const idx = Number(key);
+      if (Math.abs(idx - (page - 1)) <= radius || entry.status === 'loaded' || entry.status === 'failed') continue;
+      clearTimeout(loadTimersRef.current[idx]);
+      clearTimeout(retryTimersRef.current[idx]);
+      delete loadTimersRef.current[idx];
+      delete retryTimersRef.current[idx];
+      delete transientRetriesRef.current[idx];
+      requestedRef.current.delete(idx);
+      distant.push(idx);
+    }
+    if (distant.length) setEntries(prev => {
+      const next = { ...prev };
+      for (const idx of distant) if (next[idx]?.status !== 'loaded') delete next[idx];
+      return next;
+    });
+  }, [page, effectiveMode, network]);
+
   useEffect(() => {
     if (count === 0) return;
     const lookahead = effectiveMode === 'vertical' ? network.manhwaAhead : network.mangaAhead;
@@ -339,11 +370,23 @@ function ReadingCanvas({
       setPage(nextPage);
       try {
         localStorage.setItem(chapter.bookmark, String(nextPage));
+        if (chapter.chapterId) {
+          saveReadingProgress(localStorage, chapter.storyId, {
+            chapterId: chapter.chapterId,
+            chapterNumber: chapter.chapterNumber ?? null,
+            page: nextPage,
+            pageCount: count,
+            source: chapter.sourceId ?? null,
+            language: chapter.language ?? null,
+            updatedAt: Date.now(),
+          });
+          notifyProgressChanged(chapter.storyId);
+        }
       } catch {
         /* Private session */
       }
     },
-    [chapter.bookmark]
+    [chapter, count]
   );
 
   const visiblePageIndices = useMemo(() => {
@@ -537,7 +580,7 @@ function ReadingCanvas({
       clearTimeout(loadTimersRef.current[idx]);
       delete loadTimersRef.current[idx];
       const cur = entriesRef.current[idx];
-      if (cur?.status === 'loaded') return;
+      if (!cur?.src || cur.status === 'loaded' || cur.status === 'failed') return;
       const attempt = cur?.attempt ?? 1;
       if (cur?.src) {
         reportAtHomeDelivery({
@@ -548,6 +591,25 @@ function ReadingCanvas({
       }
 
       const { primary, fallback } = getUrlsForPage(idx);
+
+      // Retry the same page before changing quality or refreshing its manifest.
+      // Unmount the old image during backoff so a stalled request cannot win later.
+      const retries = transientRetriesRef.current[idx] ?? 0;
+      if (retries < 2) {
+        transientRetriesRef.current[idx] = retries + 1;
+        const bookmark = chapterRef.current.bookmark;
+        const src = cur.src;
+        recordPerfMetric('retryCount', 1);
+        setEntries(prev => ({ ...prev, [idx]: { ...prev[idx], status: 'retrying', src: null,
+          errorReason: 'Retrying page…', startedAt: Date.now() } }));
+        clearTimeout(retryTimersRef.current[idx]);
+        retryTimersRef.current[idx] = setTimeout(() => {
+          if (chapterRef.current.bookmark !== bookmark) return;
+          setEntries(prev => ({ ...prev, [idx]: { ...prev[idx], status: 'retrying', src,
+            errorReason: null, startedAt: Date.now() } }));
+        }, 600 * 2 ** retries);
+        return;
+      }
 
       if (attempt === 1 && fallback && fallback !== cur?.src) {
         recordPerfMetric('retryCount', 1);
@@ -594,7 +656,7 @@ function ReadingCanvas({
           const bookmark = chapterRef.current.bookmark;
           void chapterRef.current.refreshPages?.().catch(() => null).then((fresh) => {
             if (chapterRef.current.bookmark !== bookmark) return;
-            if (fresh?.pages?.length) {
+            if (fresh?.pages?.length && sameChapterPages(chapterRef.current.urls, fresh.pages)) {
               onUpdateUrls(fresh.pages, fresh.dataSaverPages, fresh.expiresAt);
               const freshUrl =
                 prefs.quality === 'data-saver' && fresh.dataSaverPages?.[idx]
@@ -655,7 +717,7 @@ function ReadingCanvas({
         loadTimersRef.current[i] = setTimeout(() => {
           delete loadTimersRef.current[i];
           handleImageError(i, 'Image request timed out');
-        }, IMAGE_REQUEST_TIMEOUT_MS);
+        }, READER_IMAGE_TIMEOUT_MS);
       } else if (!isLoadingWithSrc && loadTimersRef.current[i]) {
         clearTimeout(loadTimersRef.current[i]);
         delete loadTimersRef.current[i];
@@ -666,6 +728,8 @@ function ReadingCanvas({
   const retrySinglePage = useCallback(
     async (idx: number) => {
       const bookmark = chapterRef.current.bookmark;
+      transientRetriesRef.current[idx] = 0;
+      clearTimeout(retryTimersRef.current[idx]);
       setEntries((prev) => ({
         ...prev,
         [idx]: {
@@ -680,7 +744,7 @@ function ReadingCanvas({
       if (chapterRef.current.refreshPages) {
         const fresh = await chapterRef.current.refreshPages().catch(() => null);
         if (chapterRef.current.bookmark !== bookmark) return;
-        if (fresh?.pages?.length) {
+        if (fresh?.pages?.length && sameChapterPages(chapterRef.current.urls, fresh.pages)) {
           onUpdateUrls(fresh.pages, fresh.dataSaverPages, fresh.expiresAt);
           const freshUrl =
             prefs.quality === 'data-saver' && fresh.dataSaverPages?.[idx]
@@ -708,7 +772,7 @@ function ReadingCanvas({
         [idx]: {
           status: 'loading',
           attempt: 1,
-          src: primary ? `${primary}${primary.includes('?') ? '&' : '?'}retry=${Date.now()}` : null,
+          src: primary,
           errorReason: null,
           startedAt: Date.now(),
         },
@@ -803,7 +867,8 @@ function ReadingCanvas({
             pageRefs.current[idx] = el;
           }}
           data-page-index={idx}
-          className="flex flex-wrap items-center justify-between gap-3 border-y border-border bg-surface px-4 py-3 text-xs text-ink"
+          style={effectiveMode === 'vertical' ? { aspectRatio: String(entry?.aspectRatio || (mediaType === 'manhwa' ? 0.75 : 2 / 3)) } : undefined}
+          className="flex flex-wrap content-center items-center justify-between gap-3 border-y border-border bg-surface px-4 py-3 text-xs text-ink"
         >
           <div className="min-w-0 space-y-0.5">
             <p className="font-medium text-ink">
@@ -846,7 +911,7 @@ function ReadingCanvas({
     }
 
     const activeSrc = entry?.src;
-    const isHighPriority = idx === 0 || visiblePageIndices.includes(idx);
+    const isHighPriority = idx === page - 1 || idx === page || idx === 0;
     const slotKey = `${chapter.doneKey}::${prefs.quality}::${idx}`;
     const showSpinner =
       status === 'loading' || status === 'retrying' || Math.abs(idx - (page - 1)) <= 2;
@@ -909,7 +974,7 @@ function ReadingCanvas({
                   ? `Loading final page`
                   : `Loading page ${idx + 1}`
             }
-            className="flex min-h-[12rem] w-full flex-col items-center justify-center gap-2 bg-surface/40 px-4 py-8 text-[11px] text-muted"
+            className={`flex w-full flex-col items-center justify-center gap-2 bg-surface/40 px-4 py-8 text-[11px] text-muted ${effectiveMode === 'vertical' ? 'absolute inset-0 pk-shimmer' : 'min-h-[12rem]'}`}
           >
             {showSpinner && (
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-accent" />
@@ -1309,7 +1374,20 @@ export function ChapterReader({
       let hash = 0;
       for (const char of identity) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0;
       setError('');
+      const bookmark = 'pokayori:reader:' + storyId + ':' + hash;
+      const chapterId = meta?.chapterId ?? identity;
+      const page = (() => {
+        try { return Number(localStorage.getItem(bookmark)) || 1; } catch { return 1; }
+      })();
+      if (typeof window !== 'undefined') saveReadingProgress(window.localStorage, storyId, {
+        chapterId, chapterNumber: meta?.chapterNumber ?? null, page, pageCount: urls.length,
+        source: meta?.sourceId ?? null, language: meta?.language ?? null, updatedAt: Date.now(),
+      });
       setChapter({
+        storyId,
+        chapterId,
+        sourceId: meta?.sourceId,
+        language: meta?.language,
         urls,
         dataSaverUrls: meta?.dataSaverUrls,
         expiresAt: meta?.expiresAt,
@@ -1325,7 +1403,7 @@ export function ChapterReader({
         alternateEdition: meta?.alternateEdition ?? null,
         switchProvider: meta?.switchProvider ?? null,
         refreshPages: meta?.refreshPages,
-        bookmark: 'pokayori:reader:' + storyId + ':' + hash,
+        bookmark,
         doneKey: 'pokayori:reader:done:' + storyId + ':' + hash,
         label,
         nextChapter,

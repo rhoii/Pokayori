@@ -26,6 +26,7 @@ import { MediaTypeBadge } from '@/components/ui/MediaTypeBadge';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { StoryRecommendations } from '@/components/story/StoryRecommendations';
 import { StoryMediaLoading } from '@/components/story/StoryMediaLoading';
+import { ChapterBrowser } from '@/components/story/ChapterBrowser';
 import {
   CrossMediaContinuation,
   WatchContinuation,
@@ -478,6 +479,7 @@ export function StoryHubClient({
         </section>
       </div>
 
+      {(story.mediaType === 'manga' || story.mediaType === 'manhwa') && <ChapterBrowser key={story.id} story={story} />}
       <section aria-labelledby="story-details-heading" className="space-y-6 border-t border-border pt-6">
         <div
           className={

@@ -6,6 +6,8 @@ import { ToastProvider } from '@/components/ui/Toast';
 import { ShelfClient } from './ShelfClient';
 import { getFavoriteIds } from '@/lib/store/personalization';
 import { markEpisodeInProgress, markEpisodeWatched } from '@/lib/media/watched';
+import { readingProgressKey, saveReadingProgress } from '@/lib/media/readingProgress';
+import type { StoryItem } from '@/types/story';
 
 const SEED_SHELF = {
   version: 1,
@@ -103,6 +105,49 @@ describe('ShelfClient', () => {
     expect(screen.getByRole('button', { name: /^Solo Leveling -/ })).toBeTruthy();
   });
 
+  it('filters Continue cards with each existing format tab and keeps the bookshelf in that format', () => {
+    const formats = [
+      { title: 'Anime story', mediaType: 'anime', displayCategory: 'anime' },
+      { title: 'Movie story', mediaType: 'movie', displayCategory: 'movie' },
+      { title: 'TV story', mediaType: 'tv', displayCategory: 'tv' },
+      { title: 'Donghua story', mediaType: 'anime', displayCategory: 'donghua' },
+      { title: 'Manga story', mediaType: 'manga', displayCategory: 'manga' },
+      { title: 'Manhwa story', mediaType: 'manhwa', displayCategory: 'manhwa' },
+    ] as const;
+    const allEntries = formats.map((item, index) => ({
+      storyId: 'continue-' + index, title: item.title, mediaType: item.mediaType,
+      displayCategory: item.displayCategory, coverImage: null, unitLabel: item.mediaType === 'movie' ? 'min' : item.mediaType === 'manga' || item.mediaType === 'manhwa' ? 'ch' : 'eps',
+      totalUnits: 10, progress: 2, status: 'in_progress', rating: null, note: '', customListIds: [], updatedAt: '2026-12-17T00:00:00.000Z',
+    }));
+    localStorage.setItem(SHELF_STORAGE_KEY, JSON.stringify({ version: 1, entries: allEntries, customLists: [] }));
+    render(<ToastProvider><ShelfProvider><ShelfClient /></ShelfProvider></ToastProvider>);
+
+    const continueSection = screen.getByRole('region', { name: 'Continue watching and reading' });
+    for (const item of formats) {
+      selectFormat(new RegExp(item.displayCategory === 'movie' ? 'Movies' : item.displayCategory === 'tv' ? '^TV' : item.displayCategory, 'i'));
+      expect(within(continueSection).getByRole('heading', { name: 'Continue (1)' })).toBeTruthy();
+      expect(within(continueSection).getByRole('link', { name: new RegExp(item.title) })).toBeTruthy();
+      for (const other of formats.filter(candidate => candidate.title !== item.title)) {
+        expect(within(continueSection).queryByRole('link', { name: new RegExp(other.title) })).toBeNull();
+      }
+      expect(within(screen.getByRole('region', { name: 'Personal bookshelf' }))
+        .getByRole('button', { name: new RegExp(item.title) })).toBeTruthy();
+    }
+  });
+
+  it('shows a selected-format empty state and zero count when only another format has progress', () => {
+    const manga = { ...SEED_SHELF.entries[0], storyId: 'reading-manga', title: 'Reading manga', mediaType: 'manga', displayCategory: 'manga' };
+    const movie = { ...SEED_SHELF.entries[1], storyId: 'saved-movie', title: 'Saved movie', mediaType: 'movie', displayCategory: 'movie', status: 'plan_to', progress: 0 };
+    localStorage.setItem(SHELF_STORAGE_KEY, JSON.stringify({ ...SEED_SHELF, entries: [manga, movie] }));
+    render(<ToastProvider><ShelfProvider><ShelfClient /></ShelfProvider></ToastProvider>);
+    selectFormat(/Movies/);
+    const continueSection = screen.getByRole('region', { name: 'Continue watching and reading' });
+    expect(within(continueSection).getByRole('heading', { name: 'Continue (0)' })).toBeTruthy();
+    expect(within(continueSection).getByRole('status')).toHaveTextContent('No Movies stories to continue.');
+    expect(within(screen.getByRole('region', { name: 'Personal bookshelf' }))
+      .getByRole('button', { name: /^Saved movie -/ })).toBeTruthy();
+  });
+
   it('shows saved stories with playback progress in both Continue and In Progress, and refreshes on updates', () => {
     const onePiece = { ...SEED_SHELF.entries[1], storyId: 'one-piece', title: 'ONE PIECE',
       status: 'plan_to', progress: 0, displayCategory: 'anime' };
@@ -123,6 +168,43 @@ describe('ShelfClient', () => {
     expect(screen.getByText('No stories match this view')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('button', { name: /^ONE PIECE -/ })).toBeTruthy();
+  });
+
+  it.each([
+    ['Manga', 'manga', 'Manga'],
+    ['Manhwa', 'manhwa', 'Manhwa'],
+    ['Manhua', 'manga', 'Manga'],
+  ] as const)('adds a progress-only %s entry to My Shelf without changing reader resume data', async (title, mediaType, shelfFormat) => {
+    const storyId = 'reading-' + title.toLowerCase();
+    localStorage.setItem(SHELF_STORAGE_KEY, JSON.stringify({ ...SEED_SHELF, entries: [] }));
+    saveReadingProgress(localStorage, storyId, {
+      chapterId: 'chapter-12.5-en', chapterNumber: '12.5', page: 3, pageCount: 50,
+      source: 'mangadex', language: 'en', updatedAt: Date.now(),
+    });
+    const story = {
+      id: storyId, slug: storyId, title, nativeTitle: null, mediaType, year: 2024,
+      releaseDate: null, status: 'ongoing', rating: null, coverImage: 'https://example.com/cover.jpg',
+      bannerImage: null, synopsis: '', genres: [], moods: [], totalUnits: 100, unitLabel: 'ch',
+      franchiseId: null, externalLinks: [], source: 'jikan', originalLanguage: title === 'Manhua' ? 'CN' : null,
+    } as StoryItem;
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ story }) }));
+    render(<ToastProvider><ShelfProvider><ShelfClient /></ShelfProvider></ToastProvider>);
+
+    const resume = await screen.findByRole('link', { name: new RegExp(`Resume reading ${title}, Chapter 12\\.5 · Page 3/50, 6%`) });
+    expect(resume).toHaveAttribute('href', `/story/${storyId}?open=1`);
+    expect(screen.getByRole('button', { name: new RegExp(`${title} - Chapter 12\\.5 · Page 3/50`) })).toBeTruthy();
+    const entries = JSON.parse(localStorage.getItem(SHELF_STORAGE_KEY)!).entries;
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ storyId, mediaType, status: 'in_progress' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
+    const tabs = screen.getByRole('group', { name: 'Shelf formats' });
+    expect(within(tabs).getByRole('button', { name: new RegExp(shelfFormat) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: new RegExp(`${title} - Chapter 12\\.5 · Page 3/50`) })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(readingProgressKey(storyId))!)).toMatchObject({
+      chapterId: 'chapter-12.5-en', page: 3, source: 'mangadex', language: 'en',
+    });
+    vi.unstubAllGlobals();
   });
 
   it('clears status, format, search and favorites together', () => {

@@ -10,6 +10,21 @@ export interface PageLoadEntry {
   aspectRatio?: number;
 }
 
+// A refreshed MangaDex node may change hosts while retaining the same page
+// paths. Other URL changes cannot safely establish page identity.
+export function sameChapterPages(previous: string[], refreshed: string[]): boolean {
+  if (previous.length !== refreshed.length || !previous.length) return false;
+  return previous.every((url, index) => {
+    if (url === refreshed[index]) return true;
+    try {
+      const a = new URL(url), b = new URL(refreshed[index]);
+      const node = (host: string) => host.endsWith('.mangadex.network') || host.endsWith('.mangadex.org');
+      return node(a.hostname) && node(b.hostname) && a.protocol === b.protocol &&
+        a.pathname === b.pathname && a.search === b.search;
+    } catch { return false; }
+  });
+}
+
 /**
  * Selects which page indices should be actively loading, respecting a strict
  * concurrency ceiling (`maxConcurrent`) while prioritizing the current page,

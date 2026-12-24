@@ -20,7 +20,7 @@ import { ShelfWall } from './ShelfBookcase';
 import { SelectedBookDetails } from './SelectedBookDetails';
 import { useShelfFormats } from './useShelfFormats';
 import {
-  groupShelfFormats, hasResumeProgress, matchesShelfCategory, shelfProgress, shelfResumeUrl,
+  groupShelfFormats, hasResumeProgress, matchesShelfCategory, shelfProgress, shelfResumeUrl, SHELF_FORMATS,
   type ShelfCategory, type ShelfFormat, type ShelfSort,
 } from './shelfView';
 
@@ -90,22 +90,30 @@ export function ShelfClient({
   useEffect(() => {
     if (!mounted) return;
     const nativeIds = new Set(animeBookmarkSignals(window.localStorage).map(item => item.id));
-    const missing = readContinueSignals(window.localStorage).filter(signal =>
-      signal.kind === 'watch' && (nativeIds.has(signal.id) || /(?:^|-)anime(?:-|$)/.test(signal.id)) &&
-      !animeRecoveryDismissed(signal.id) &&
-      !entries.some(entry => entry.storyId === signal.id));
+    const missing = readContinueSignals(window.localStorage).filter(signal => {
+      if (entries.some(entry => entry.storyId === signal.id)) return false;
+      if (signal.kind === 'read') return true;
+      return (nativeIds.has(signal.id) || /(?:^|-)anime(?:-|$)/.test(signal.id)) &&
+        !animeRecoveryDismissed(signal.id);
+    });
     const controller = new AbortController();
-    void Promise.all(missing.map(async ({ id }) => {
+    void Promise.all(missing.map(async signal => {
       try {
-        const response = await fetch('/api/story/' + encodeURIComponent(id), { signal: controller.signal });
+        const response = await fetch('/api/story/' + encodeURIComponent(signal.id), { signal: controller.signal });
         if (!response.ok) return null;
         const data = await response.json() as { story?: StoryItem };
-        return data.story?.id === id && data.story.mediaType === 'anime' ? data.story : null;
+        if (data.story?.id !== signal.id) return null;
+        if (signal.kind === 'read') {
+          return data.story.mediaType === 'manga' || data.story.mediaType === 'manhwa' ? data.story : null;
+        }
+        return data.story.mediaType === 'anime' ? data.story : null;
       } catch { return null; }
     })).then(stories => {
       if (controller.signal.aborted) return;
       for (const story of stories) {
-        if (story && !animeRecoveryDismissed(story.id)) upsertFromStory(story, 'in_progress', { silent: true });
+        if (story && (story.mediaType !== 'anime' || !animeRecoveryDismissed(story.id))) {
+          upsertFromStory(story, 'in_progress', { silent: true });
+        }
       }
     });
     return () => controller.abort();
@@ -168,6 +176,10 @@ export function ShelfClient({
   const displayedShelves = searching && !selectedFormat ? availableShelves : availableShelves.filter(shelf => shelf.id === selectedFormat);
   const continuing = sortByContinueActivity(
     mounted ? entries.filter(entry => !entry.continueDismissed && hasResumeProgress(entry)) : [], signals);
+  const continueEntries = selectedFormat
+    ? continuing.filter(entry => (formats[entry.storyId] ?? entry.displayCategory ??
+      (entry.mediaType === 'anime' ? 'unclassified' : entry.mediaType)) === selectedFormat)
+    : continuing;
   const tabEntries = mounted ? entries.filter(entry => archived || entry.status !== 'dropped') : [];
   const tabCounts = { all: tabEntries.length, in_progress: tabEntries.filter(entry => hasResumeProgress(entry)).length };
   const selected = visible.find(e => e.storyId === selectedId);
@@ -203,13 +215,7 @@ export function ShelfClient({
 
   if (!mounted) return <ShelfLayoutLoading />;
 
-  return <div className="my-shelf">
-    <header className="shelf-header">
-      <div className="shelf-heading">
-        <h1 className="sr-only">My Shelf</h1>
-        {mounted && <span className="shelf-count">{entries.filter(e => e.status !== 'dropped').length} {entries.filter(e => e.status !== 'dropped').length === 1 ? 'story' : 'stories'}</span>}
-      </div>
-      <div className="shelf-header-actions">
+  const headerActions = <div className="shelf-header-actions">
         {continuing.length > 0 && <button type="button" aria-label="Tonight's Pick"
           onClick={() => setPick(continuing[Math.floor(Math.random() * continuing.length)])}
           className="shelf-header-action pk-touch-target">
@@ -226,8 +232,11 @@ export function ShelfClient({
           </div>}
           <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={importShelf} />
         </div>
-      </div>
-    </header>
+      </div>;
+
+  return <div className="my-shelf">
+    <h1 className="sr-only">My Shelf</h1>
+    {continuing.length === 0 && <header className="shelf-header">{headerActions}</header>}
 
     {pick && <section aria-label="Tonight's pick" className="flex flex-wrap items-center gap-3 rounded-xl bg-surface p-3">
       <span className="font-display text-lg text-ink">Tonight’s Pick · {pick.title}</span>
@@ -235,7 +244,8 @@ export function ShelfClient({
       <button type="button" aria-label="Dismiss tonight's pick" onClick={() => setPick(null)} className="pk-touch-target ml-auto p-2 text-muted"><X size={16} /></button>
     </section>}
 
-    {mounted && continuing.length > 0 && <ContinueShelf entries={continuing} cover={cover} formats={formats}
+    {mounted && continuing.length > 0 && <ContinueShelf entries={continueEntries} cover={cover} formats={formats} headingActions={headerActions}
+      emptyMessage={selectedFormat ? `No ${SHELF_FORMATS.find(format => format.id === selectedFormat)?.label ?? 'matching'} stories to continue.` : 'No stories to continue in this view.'}
       onComplete={id => updateStatus(id, 'completed')} onRemoveContinue={removeFromContinue} onRemoveShelf={removeEntry} />}
 
     <section aria-label="Personal bookshelf" className="shelf-browser">

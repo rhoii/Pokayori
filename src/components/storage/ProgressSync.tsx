@@ -3,9 +3,17 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { mergeProgress, readProgressSnapshot, validProgressSnapshot, type ProgressDocument, type ProgressSnapshot } from '@/lib/persistence/progressSnapshot';
 import { notifyProgressChanged } from '@/lib/media/progressEvents';
+import { progressRetryDelay, ProgressSyncError, requireProgressResponse } from '@/lib/persistence/progressRetry';
 
 const CACHE = 'pokayori_progress_sync_v1';
 const ENDPOINT = '/api/user-progress';
+
+async function requestProgress(options: RequestInit) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try { return await fetch(ENDPOINT, { ...options, signal: controller.signal }); }
+  finally { clearTimeout(timeout); }
+}
 
 function cached(): ProgressDocument | null {
   try {
@@ -41,14 +49,30 @@ export function ProgressSync({ children }: { children: ReactNode }) {
     let enabled = false;
     let initial = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let scheduledAt = Infinity;
+    let notBefore = 0;
+    let failures = 0;
+    const arm = (delay: number) => {
+      if (stopped) return;
+      const when = Math.max(Date.now() + delay, notBefore);
+      if (timer && scheduledAt <= when) return;
+      clearTimeout(timer);
+      scheduledAt = when;
+      timer = setTimeout(() => {
+        timer = undefined;
+        scheduledAt = Infinity;
+        void sync();
+      }, Math.max(0, when - Date.now()));
+    };
     const sync = async () => {
       if (busy || stopped) return;
+      if (Date.now() < notBefore) { arm(0); return; }
       busy = true;
       try {
-        const response = await fetch(ENDPOINT, { cache: 'no-store' });
-        if (!response.ok) { enabled = false; return; }
+        const response = await requestProgress({ cache: 'no-store' });
+        requireProgressResponse(response);
         const remote = await response.json() as ProgressDocument;
-        if (!Number.isSafeInteger(remote.version) || !validProgressSnapshot(remote.data)) return;
+        if (!Number.isSafeInteger(remote.version) || !validProgressSnapshot(remote.data)) throw new Error('Invalid progress response');
         enabled = true;
         const local = readProgressSnapshot(localStorage);
         const previous = cached();
@@ -60,23 +84,38 @@ export function ProgressSync({ children }: { children: ReactNode }) {
         }
         let saved = remote;
         if (!same(data, remote.data)) {
-          const result = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          const result = await requestProgress({ method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ version: remote.version, data }) });
-          if (!result.ok) return; // Retry against the latest version on the next sync.
+          requireProgressResponse(result);
           saved = await result.json() as ProgressDocument;
-          if (!Number.isSafeInteger(saved.version) || !validProgressSnapshot(saved.data)) return;
+          if (!Number.isSafeInteger(saved.version) || !validProgressSnapshot(saved.data)) throw new Error('Invalid progress response');
         }
         if (stopped) return;
         const changed = applyRemote(local, saved.data);
         // Readers and players initialize their bookmarks on mount.
         if (initial && changed) setGeneration(value => value + 1);
         localStorage.setItem(CACHE, JSON.stringify(saved));
-      } catch { /* Local progress remains available when storage or the network is offline. */ }
-      finally { busy = false; initial = false; }
+        failures = 0;
+        notBefore = Date.now() + 15000;
+      } catch (error) {
+        enabled = false;
+        failures += 1;
+        const delay = progressRetryDelay(failures,
+          error instanceof ProgressSyncError ? error.status : undefined,
+          error instanceof ProgressSyncError ? error.retryAfter : undefined);
+        notBefore = Date.now() + delay;
+        clearTimeout(timer);
+        timer = undefined;
+        scheduledAt = Infinity;
+        arm(delay);
+      } finally {
+        busy = false;
+        initial = false;
+        if (!stopped) arm(failures ? Math.max(0, notBefore - Date.now()) : 15000);
+      }
     };
     const schedule = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => { void sync(); }, 2000);
+      arm(2000);
     };
     const leave = () => {
       if (!enabled) return;
@@ -94,14 +133,13 @@ export function ProgressSync({ children }: { children: ReactNode }) {
     };
     const onVisibility = () => { if (document.visibilityState === 'hidden') leave(); else void sync(); };
     void sync();
-    const interval = setInterval(() => { void sync(); }, 15000);
     window.addEventListener('pokayori:progress-changed', schedule);
     window.addEventListener('storage', schedule);
     window.addEventListener('pagehide', leave);
     window.addEventListener('online', sync);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      stopped = true; clearInterval(interval); clearTimeout(timer);
+      stopped = true; clearTimeout(timer);
       window.removeEventListener('pokayori:progress-changed', schedule);
       window.removeEventListener('storage', schedule);
       window.removeEventListener('pagehide', leave);

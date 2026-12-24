@@ -1,3 +1,5 @@
+export const READER_IMAGE_TIMEOUT_MS = 25_000;
+
 export interface NetworkProfile {
   tier: 'fast' | 'medium' | 'slow';
   saveData: boolean;
@@ -256,9 +258,16 @@ export class ReaderImageCache {
       img.decoding = 'async';
 
       let settled = false;
+      const timeout = setTimeout(() => {
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+        finish(false);
+      }, READER_IMAGE_TIMEOUT_MS);
       const finish = (ok: boolean) => {
         if (settled) return;
         settled = true;
+        clearTimeout(timeout);
         signal?.removeEventListener('abort', onAbort);
         recordPerfMetric('activeRequests', -1);
 
@@ -276,7 +285,7 @@ export class ReaderImageCache {
             fromCache: false,
           });
         } else {
-          this.entries.delete(key);
+          if (this.entries.get(key) === entry) this.entries.delete(key);
           resolve({ ok: false, url, fromCache: false });
         }
       };

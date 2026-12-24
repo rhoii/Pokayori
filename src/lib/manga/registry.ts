@@ -2,6 +2,7 @@ import { AtsumaruProvider } from './providers/atsumaru';
 import { KomgaProvider } from './providers/komga';
 import { MangaDexProvider } from './providers/mangadex';
 import { MangaKatanaProvider } from './providers/mangakatana';
+import { ChapterCatalogCache, isTransientChapterError } from './chapterCatalogCache';
 import {
   MangaProviderError,
   type MangaChapterProvider,
@@ -14,6 +15,8 @@ import {
 
 class MangaProviderRegistry {
   private readonly providers = new Map<MangaProviderId, MangaChapterProvider>();
+  private readonly matches = new ChapterCatalogCache<Awaited<ReturnType<MangaChapterProvider['matchSeries']>>>(600_000, 1_800_000);
+  private readonly feeds = new ChapterCatalogCache<NormalizedChapterFeed>(120_000, 1_800_000);
 
   constructor() {
     this.register(new MangaDexProvider());
@@ -43,11 +46,17 @@ class MangaProviderRegistry {
 
   async resolveSeriesChapters(
     query: SeriesMatchQuery,
-    options: { providerId?: MangaProviderId; language?: string; offset?: number; limit?: number } = {},
+    options: { providerId?: MangaProviderId; language?: string; offset?: number; limit?: number; onTiming?: (name: string, ms: number) => void } = {},
     signal?: AbortSignal
   ): Promise<NormalizedChapterFeed> {
     const provider = this.getProvider(options.providerId ?? 'mangakatana');
-    const series = await provider.matchSeries(query, signal);
+    const matchStart = performance.now();
+    // Shared work has its own deadline so one disconnected client cannot cancel another.
+    const deadline = () => AbortSignal.timeout(30_000);
+    const series = await this.matches.get(JSON.stringify([provider.info.id, query]),
+      () => provider.matchSeries(query, deadline()), value => value !== null, isTransientChapterError);
+    options.onTiming?.('match', performance.now() - matchStart);
+    signal?.throwIfAborted();
     if (!series) {
       return {
         provider: provider.info,
@@ -58,7 +67,12 @@ class MangaProviderRegistry {
         more: false,
       };
     }
-    return provider.getChapters(series, options, signal);
+    const feedStart = performance.now();
+    const feed = await this.feeds.get(JSON.stringify([provider.info.id, series.seriesId, options.language ?? 'en', options.offset ?? 0, options.limit ?? 100]),
+      () => provider.getChapters(series, options, deadline()), value => value.chapters.length > 0, isTransientChapterError);
+    options.onTiming?.('chapters', performance.now() - feedStart);
+    signal?.throwIfAborted();
+    return feed;
   }
 
   async resolveChapterPages(

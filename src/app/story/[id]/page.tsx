@@ -105,7 +105,7 @@ async function ResolvedStoryHubPage({
   const id = storyRouteId(segment);
   const query = await searchParams;
   const mediaOpen = query.open === '1';
-  const initialChapter = typeof query.chapter === 'string' && /^\d+$/.test(query.chapter) && Number(query.chapter) > 0 ? query.chapter : undefined;
+  const initialChapter = typeof query.chapter === 'string' && /^\d+(?:\.\d+)?$/.test(query.chapter) ? query.chapter : undefined;
   let detail = getStoryDetail(id);
   const aniId = extractAniListNumericId(id) ?? (detail?.story.mediaType === "anime" ? anilistId(detail.story) : null);
   const tmdb = extractTmdbId(id);

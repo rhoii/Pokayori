@@ -7,7 +7,8 @@ export const FORMAT_PAGES = {
   donghua: { title: 'Donghua', description: 'Discover Chinese animated stories and series.' },
   manga: { title: 'Manga', description: 'Browse Japanese comics across genres and publication statuses.' },
   manhwa: { title: 'Manhwa', description: 'Discover Korean comics and webtoons to read next.' },
-} satisfies Record<DisplayMediaCategory, { title: string; description: string }>;
+  manhua: { title: 'Manhua', description: 'Browse Chinese comics and webcomics across genres.' },
+} satisfies Record<DisplayMediaCategory | 'manhua', { title: string; description: string }>;
 
 export type FormatPage = keyof typeof FORMAT_PAGES;
 

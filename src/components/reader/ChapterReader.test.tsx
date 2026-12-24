@@ -1,7 +1,27 @@
 import React from 'react';
-import { render, fireEvent, screen } from '@testing-library/react';
+import { act, render, fireEvent, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ChapterReader } from './ChapterReader';
+
+it('retries only the failed image with backoff before offering a manual retry', () => {
+  vi.useFakeTimers();
+  try {
+    render(<ChapterReader storyId="retry-test" />);
+    fireEvent.change(screen.getByLabelText('Image links'), { target: { value: 'https://example.org/1.jpg\nhttps://example.org/2.jpg' } });
+    fireEvent.click(screen.getByText('Load pages'));
+    fireEvent.error(screen.getByAltText('Page 1'));
+    act(() => { vi.advanceTimersByTime(600); });
+    fireEvent.error(screen.getByAltText('Page 1'));
+    act(() => { vi.advanceTimersByTime(1200); });
+    fireEvent.error(screen.getByAltText('Page 1'));
+    expect(screen.getByRole('button', { name: 'Retry page 1' })).toBeTruthy();
+    expect(screen.getByAltText('Page 2')).toHaveAttribute('src', 'https://example.org/2.jpg');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry page 1' }));
+    expect(screen.getByAltText('Page 1')).toHaveAttribute('src', 'https://example.org/1.jpg');
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('rejects insecure sources and loads HTTPS pages in supplied order', () => {
   render(<ChapterReader storyId="example" />);

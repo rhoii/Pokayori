@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ThemeProvider, THEME_STORAGE_KEY } from '../layout/ThemeProvider';
 import { ThemeSwitcher } from '../layout/ThemeSwitcher';
 import { SafeCoverImage } from '../ui/SafeCoverImage';
@@ -8,6 +8,7 @@ import { AppShell } from '../layout/AppShell';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/explore',
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
@@ -68,5 +69,15 @@ describe('Phase 01 — Cozy Foundation & Design System', () => {
     expect(exploreLinks.length).toBeGreaterThan(0);
     expect(exploreLinks[0]).toHaveAttribute('href', '/explore');
     expect(exploreLinks[0]).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('opens the sidebar theme selector and saves the selected theme', () => {
+    render(<ThemeProvider><AppShell><div>Page Content</div></AppShell></ThemeProvider>);
+    const sidebar = within(screen.getByRole('complementary', { name: 'Pokayori sidebar' }));
+    expect(sidebar.getByRole('button', { name: 'Search Pokayori' })).toBeInTheDocument();
+    fireEvent.click(sidebar.getByRole('button', { name: 'Choose theme' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Sunlit Paper' }));
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('sunlit-paper');
+    expect(screen.queryByRole('menu', { name: 'Choose theme' })).not.toBeInTheDocument();
   });
 });

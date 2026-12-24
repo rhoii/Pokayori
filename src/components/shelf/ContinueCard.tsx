@@ -57,10 +57,15 @@ export function ContinueCard({ entry, coverUrl, format, onComplete, onRemoveCont
         <SafeCoverImage src={coverUrl} alt="" mediaType={entry.mediaType} className="h-full w-full object-contain" />
       </span>
       <span className="shelf-continue-body">
-        <span className="shelf-continue-title">{entry.title}</span>
-        <span className="shelf-continue-progress">{progress.label}{progress.percent !== null && ' · ' + progress.percent + '%'}</span>
-        {playbackDetail && <span className="shelf-continue-progress">{playbackDetail}</span>}
-        {label && <span className="shelf-continue-format">{label}</span>}
+        <span className="shelf-continue-title-wrap">
+          <span className="shelf-continue-title">{entry.title}</span>
+          <span className="shelf-continue-title-tooltip" aria-hidden="true">{entry.title}</span>
+        </span>
+        <span className="shelf-continue-context">{progress.label}{label && ' · ' + label}</span>
+        {(playbackDetail || progress.percent !== null) && <span className="shelf-continue-progress">
+          {playbackDetail}{playbackDetail && progress.percent !== null && ' · '}
+          {progress.percent !== null && progress.percent + '%'}
+        </span>}
         <span className="shelf-continue-bottom">
           {progress.percent !== null && <span className="shelf-progress-track" aria-hidden="true"><span style={{ width: progress.percent + '%' }} /></span>}
           <span className="shelf-resume-action">Resume <ArrowRight size={13} aria-hidden="true" /></span>

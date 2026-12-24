@@ -40,6 +40,14 @@ export function isJapaneseAnime(
   return story.source !== 'anilist';
 }
 
+/** Chinese-language comics may be catalogued by existing providers as manga. */
+export function isManhuaStory(story: Pick<StoryItem, 'mediaType' | 'originalLanguage' | 'tags'>): boolean {
+  if (story.mediaType !== 'manga') return false;
+  const origin = story.originalLanguage?.trim().toUpperCase();
+  if (origin) return origin === 'CN' || origin === 'ZH' || origin === 'CHINESE';
+  return Boolean(story.tags?.some((tag) => /manhua|chinese comic/i.test(tag)));
+}
+
 export function classifyDisplayCategory(
   story: Pick<StoryItem, 'mediaType' | 'originalLanguage' | 'source' | 'tags'>
 ): DisplayMediaCategory {

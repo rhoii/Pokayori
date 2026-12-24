@@ -117,6 +117,18 @@ describe('HomeClient discovery, trending & independent navigation', () => {
     expect(section.getByText(/Chapter 12/)).toBeInTheDocument();
   });
 
+  it('expands and collapses additional mobile updates', () => {
+    const updates = Array.from({ length: 7 }, (_, i) => story({ id: 'update-' + i, title: 'Update ' + i }));
+    render(<ToastProvider><ShelfProvider><HomeClient stories={updates} featuredStories={[updates[0]]}
+      bridges={[]} initialLatestUpdates={updates} /></ShelfProvider></ToastProvider>);
+    const section = within(screen.getByRole('region', { name: 'Latest Updates' }));
+    expect(section.getAllByRole('link').filter(link => link.dataset.mobileExtra === 'true')).toHaveLength(2);
+    fireEvent.click(section.getByRole('button', { name: 'View all updates' }));
+    expect(section.getAllByRole('link').filter(link => link.dataset.mobileExtra === 'true')).toHaveLength(0);
+    fireEvent.click(section.getByRole('button', { name: 'Show fewer updates' }));
+    expect(section.getAllByRole('link').filter(link => link.dataset.mobileExtra === 'true')).toHaveLength(2);
+  });
+
   it('synchronizes Latest Updates prev/next arrows, incomplete final page alignment, and category switching', async () => {
     const updates = Array.from({ length: 13 }, (_, idx) =>
       story({

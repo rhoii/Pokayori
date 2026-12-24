@@ -7,13 +7,14 @@ import { ArrowUp, Search, Shuffle, X } from 'lucide-react';
 import { isDiscoveryEligible } from '@/lib/catalog/availability';
 import {
   classifyDisplayCategory,
+  isManhuaStory,
   matchesDisplayCategory,
   type DisplayMediaCategory,
 } from '@/lib/catalog/classification';
 import { pickSurpriseStory } from '@/lib/store/personalization';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { StoryCard } from '@/components/catalog/StoryCard';
-import { ExploreFeature } from './ExploreLibrary';
+import { CategoryFeaturedStory, ExploreFeature } from './ExploreLibrary';
 import filterStyles from './ExploreFilters.module.css';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -102,12 +103,13 @@ function getStatusOptions(
 export function ExploreClient({ initialStories, fixedMedia }: { initialStories: StoryItem[]; fixedMedia?: FormatPage }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const fixedCatalogMedia: DisplayMediaCategory | undefined = fixedMedia === 'manhua' ? 'manga' : fixedMedia;
 
   const [tab, setTab] = useState(() => fixedMedia ? 'all' as CatalogTab : getTab(searchParams.get('tab')));
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get('q') ?? '');
   const [media, setMedia] = useState<DisplayMediaCategory | 'all'>(
-    fixedMedia ?? getMedia(tab, searchParams.get('media'))
+    fixedCatalogMedia ?? getMedia(tab, searchParams.get('media'))
   );
   const [mood, setMood] = useState<MoodTag | 'all'>(
     (searchParams.get('mood') as MoodTag | 'all') || 'all'
@@ -154,13 +156,13 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
     setDebouncedQuery(nextQ);
     const nextTab = fixedMedia ? 'all' : getTab(params.get('tab'));
     setTab(nextTab);
-    setMedia(fixedMedia ?? getMedia(nextTab, params.get('media')));
+    setMedia(fixedCatalogMedia ?? getMedia(nextTab, params.get('media')));
     setMood((params.get('mood') as MoodTag | 'all') || 'all');
     setStatus((params.get('status') as StoryReleaseStatus | 'all') || 'all');
     setGenre(params.get('genre') ?? 'all');
     setYear(params.get('year') ?? 'all');
     setSort((params.get('sort') as CatalogSort) || 'recommended');
-  }, [initialQs, fixedMedia]);
+  }, [initialQs, fixedMedia, fixedCatalogMedia]);
 
   // Debounce search query (300ms)
   useEffect(() => {
@@ -172,7 +174,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
     const params = new URLSearchParams();
     if (tab !== 'all') params.set('tab', tab);
     if (debouncedQuery.trim()) params.set('q', debouncedQuery.trim());
-    if ((fixedMedia ?? media) !== 'all') params.set('media', fixedMedia ?? media);
+    if ((fixedCatalogMedia ?? media) !== 'all') params.set('media', fixedCatalogMedia ?? media);
     if (mood !== 'all') params.set('mood', mood);
     if (genre !== 'all') params.set('genre', genre);
     if (year !== 'all') params.set('year', year);
@@ -180,7 +182,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
     if (status !== 'all') params.set('status', status);
 
     return params.toString();
-  }, [tab, debouncedQuery, media, fixedMedia, mood, genre, year, sort, status]);
+  }, [tab, debouncedQuery, media, fixedCatalogMedia, mood, genre, year, sort, status]);
 
   useEffect(() => {
     const params = new URLSearchParams(catalogQuery);
@@ -336,7 +338,10 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
     return items.filter((item) => {
       const displayCat = classifyDisplayCategory(item);
       if (!matchesTab(tab, displayCat)) return false;
-      if ((fixedMedia ?? media) !== 'all' && !matchesDisplayCategory(item, fixedMedia ?? media)) return false;
+      if (fixedMedia === 'manhua' && !isManhuaStory(item)) return false;
+      if (fixedMedia === 'manga' && isManhuaStory(item)) return false;
+      if (fixedMedia && fixedMedia !== 'manhua' && !matchesDisplayCategory(item, fixedMedia)) return false;
+      if (!fixedMedia && media !== 'all' && !matchesDisplayCategory(item, media)) return false;
       if (seen.has(item.id)) return false;
       seen.add(item.id);
       return true;
@@ -377,7 +382,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
     setQuery('');
     setDebouncedQuery('');
     if (!fixedMedia) setTab('all');
-    setMedia(fixedMedia ?? 'all');
+    setMedia(fixedCatalogMedia ?? 'all');
     setMood('all');
     setGenre('all');
     setYear('all');
@@ -467,7 +472,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
   );
 
   return (
-    <div className="space-y-3">
+    <div className={fixedMedia ? 'space-y-5' : 'space-y-3'}>
       <header>
         {fixedMedia ? (
           <h1 className="font-display text-xl font-semibold text-ink sm:text-2xl">{FORMAT_PAGES[fixedMedia].title}</h1>
@@ -476,6 +481,8 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
           <div className="w-full rounded-xl bg-surface px-3 sm:w-80">{searchControl}</div>
         </div>}
       </header>
+
+      {fixedMedia && results.length > 0 && <CategoryFeaturedStory stories={results} category={fixedMedia} />}
 
       {!fixedMedia && !hasActiveFilters && !query.trim() && !loading && !fetchError && (
         <ExploreFeature stories={results} />
@@ -567,7 +574,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
                   status === 'all'
                     ? fixedMedia === 'anime' || fixedMedia === 'donghua'
                       ? 'Airing status'
-                      : fixedMedia === 'manga' || fixedMedia === 'manhwa'
+                      : fixedMedia === 'manga' || fixedMedia === 'manhwa' || fixedMedia === 'manhua'
                         ? 'Publication status'
                         : 'Status'
                     : (statusOptions.find((o) => o.value === status)?.label ??

@@ -1,6 +1,7 @@
 import { storyPath } from '@/lib/catalog/storyUrl';
 import { getEpisodeStates } from '@/lib/media/watched';
 import { animeBookmarkSignals } from '@/lib/media/animeProgress';
+import { readReadingProgress } from '@/lib/media/readingProgress';
 import { formatPlaybackTime } from '@/lib/media/playerPrefs';
 import type { ShelfEntry } from '@/types/story';
 import type { DisplayMediaCategory } from '@/lib/catalog/classification';
@@ -71,7 +72,10 @@ export function shelfProgress(entry: ShelfEntry, readStorage = false): { label: 
   if (readStorage && !isWatchableMedia(entry.mediaType)) {
     try {
       const key = 'pokayori:chapter:' + entry.storyId;
-      const chapter = localStorage.getItem(key + ':resume-number');
+      const saved = readReadingProgress(localStorage, entry.storyId);
+      const chapter = saved?.chapterNumber || localStorage.getItem(key + ':resume-number');
+      if (saved) return { label: 'Chapter ' + (chapter || 'in progress') + ' · Page ' + saved.page + '/' + saved.pageCount,
+        percent: Math.min(100, Math.round(saved.page / saved.pageCount * 100)) };
       if (chapter) return { label: 'Chapter ' + chapter, percent: entry.totalUnits && entry.progress > 0
         ? Math.min(100, Math.round(entry.progress / entry.totalUnits * 100)) : null };
       if (localStorage.getItem(key)) return { label: 'Chapter in progress', percent: null };
@@ -106,7 +110,14 @@ export function hasResumeProgress(entry: ShelfEntry, readStorage = true) {
   if (entry.progress > 0) return true;
   if (!readStorage || typeof window === 'undefined') return false;
   try {
-    if (!isWatchableMedia(entry.mediaType)) return Boolean(localStorage.getItem('pokayori:chapter:' + entry.storyId));
+    if (!isWatchableMedia(entry.mediaType)) {
+      const saved = readReadingProgress(localStorage, entry.storyId);
+      const chapterId = saved?.chapterId || localStorage.getItem('pokayori:chapter:' + entry.storyId);
+      if (!chapterId) return false;
+      let hash = 0;
+      for (const char of chapterId) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) | 0;
+      return localStorage.getItem('pokayori:reader:done:' + entry.storyId + ':' + hash) !== '1';
+    }
     if (entry.mediaType === 'movie') {
       const state = getEpisodeStates(entry.storyId)['1:1'];
       return (state?.status !== 'watched') && ((state?.seconds ?? 0) > 0 ||

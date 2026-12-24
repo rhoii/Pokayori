@@ -1,12 +1,39 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildImageCacheKey,
   getNetworkProfile,
   ReaderImageCache,
+  READER_IMAGE_TIMEOUT_MS,
 } from './imageCache';
-import { selectNextPagesToLoad } from './imageQueue';
+import { sameChapterPages, selectNextPagesToLoad } from './imageQueue';
 
 describe('imageCache & adaptive queue', () => {
+  it('accepts refreshed MangaDex nodes only for the same ordered page paths', () => {
+    const old = ['https://a.mangadex.network/data/hash/1.jpg', 'https://a.mangadex.network/data/hash/2.jpg'];
+    const fresh = old.map(url => url.replace('a.mangadex.network', 'b.mangadex.network'));
+    expect(sameChapterPages(old, fresh)).toBe(true);
+    expect(sameChapterPages(old, [...fresh].reverse())).toBe(false);
+    expect(sameChapterPages(old, ['https://other.example/1.jpg', fresh[1]])).toBe(false);
+  });
+  it('deduplicates stalled preloads and releases the cache slot after timeout', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('Image', class { src = ''; onload = null; onerror = null; });
+    try {
+      const cache = new ReaderImageCache(4);
+      const request = { key: 'page', url: 'https://example.org/page.jpg' };
+      const first = cache.preload(request);
+      expect(cache.preload(request)).toBe(first);
+      await vi.advanceTimersByTimeAsync(READER_IMAGE_TIMEOUT_MS);
+      expect((await first).ok).toBe(false);
+      const retry = cache.preload(request);
+      expect(retry).not.toBe(first);
+      await vi.advanceTimersByTimeAsync(READER_IMAGE_TIMEOUT_MS);
+      await retry;
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
   it('returns sensible fast defaults when navigator.connection is unavailable', () => {
     const profile = getNetworkProfile();
     expect(profile.maxConcurrent).toBeGreaterThanOrEqual(2);
