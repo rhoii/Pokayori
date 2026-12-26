@@ -662,6 +662,9 @@ export function AnimePahe({
         });
         player.on('hlsLevelLoaded',syncLevels);
         player.on('hlsLevelSwitched',syncLevels);
+        player.on('hlsBufferAppended',()=>{
+          element.dispatchEvent(new Event('progress'));
+        });
         player.loadSource(url);
         player.attachMedia(element);
       }).catch(()=>{

@@ -353,7 +353,7 @@ export function VideoControls({
       const ranges = readBufferedRanges(v.buffered, currentDuration);
       setBufferedSnapshot({
         sourceKey: srcKey,
-        ranges: seekedRef.current ? bufferedRangeAtTime(ranges, v.currentTime) : ranges,
+        ranges,
       });
     };
     const clearBuffered = () => setBufferedSnapshot({ sourceKey: srcKey, ranges: [] });
