@@ -21,7 +21,7 @@ type Player = {
   loadSource(url:string):void;
   attachMedia(video:HTMLVideoElement):void;
   destroy():void;
-  on(event:string, handler:(event:string,data:{fatal?:boolean;levels?:HlsLevel[]})=>void):void;
+  on(event:string, handler:(event:string,data:{fatal?:boolean;levels?:HlsLevel[];level?:number})=>void):void;
   levels?: HlsLevel[];
   currentLevel: number;
 };
