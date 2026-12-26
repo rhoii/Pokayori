@@ -713,6 +713,25 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
 
 /* Video controls share warm ivory icons and brass interaction states. */
 .pk-prompt-stack { bottom: calc(100% + 10px + var(--prompt-clearance, 0px)); }
+.pk-seek-range { -webkit-appearance: none; appearance: none; }
+.pk-seek-range::-webkit-slider-runnable-track { height: 2px; background: transparent; }
+.pk-seek-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+.pk-seek-range::-moz-range-track { height: 2px; background: transparent; }
+.pk-seek-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--accent);
+}
 .pk-chrome-shade, .pk-timeline-track, .pk-native-video-controls { transition: opacity 300ms ease; }
 .pk-player-chrome[data-controls-hidden='true'] .pk-chrome-shade,
 .pk-player-chrome[data-controls-hidden='true'] .pk-timeline-track,

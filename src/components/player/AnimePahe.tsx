@@ -13,6 +13,8 @@ import {
 import {VideoControls} from './VideoControls';
 import { Select } from '@/components/ui/Select';
 import { PlayerLoadingVisual } from './PlayerLoadingVisual';
+import { isTimeBuffered } from './animeBuffering';
+import { defaultMiruroStreamIndex } from './miruroStreamSelection';
 
 type HlsLevel = { height?: number; bitrate?: number };
 type Player = {
@@ -45,6 +47,12 @@ function loadHls() {
   return loading;
 }
 
+function subtitleLanguage(label: string) {
+  if (/^en(?:glish)?(?:\b|[-_])/i.test(label)) return 'en';
+  if (/^(?:ja|jpn|japanese)(?:\b|[-_])/i.test(label)) return 'ja';
+  return 'und';
+}
+
 const PROVIDER_LABELS: Record<string, string> = {
   Anikoto: 'Yorozuya',
   anikoto: 'Yorozuya',
@@ -69,7 +77,7 @@ type AttemptDiagnostic = {
   message?: string;
 };
 
-type Result = {provider?:string;sourceKey?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
+type Result = {provider?:string;sourceKey?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];subtitleScope?:'stream'|'watch';subtitleReferer?:string;intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
 export interface AnimePlaybackSnapshot {
   providerLabel: string;
   hasSub: boolean;
@@ -147,6 +155,8 @@ export function AnimePahe({
   const [speed,setSpeed]=useState(initialPrefs.current.speed);
   const [videoReady,setVideoReady]=useState(false);
   const [buffering,setBuffering]=useState(false);
+  const seekNeedsPlaybackRef=useRef(false);
+  const [subtitlePreference,setSubtitlePreference]=useState<string|null|undefined>(undefined);
   const [internalDimLights,setInternalDimLights]=useState(false);
   const dimLights = controlledDimLights !== undefined ? controlledDimLights : internalDimLights;
   const setDimLights = (next:boolean | ((prev:boolean)=>boolean)) => {
@@ -234,6 +244,7 @@ export function AnimePahe({
     if(lastAppliedAudioRef.current === preferredAudio && preferredAudio === 'sub') return;
     lastAppliedAudioRef.current = preferredAudio;
     const wantDub = preferredAudio === 'dub';
+    if (result.options[index] && /dub/i.test(result.options[index].label) === wantDub) return;
     const matchIdx = result.options.findIndex((o) => /dub/i.test(o.label) === wantDub);
     if(matchIdx >= 0) {
       if(video.current && Number.isFinite(video.current.currentTime) && video.current.currentTime>3) {
@@ -241,7 +252,7 @@ export function AnimePahe({
       }
       setIndex(matchIdx);
     }
-  },[preferredAudio,result]);
+  },[preferredAudio,result,index]);
 
   const handleSpeedChange=(nextSpeed:number)=>{
     setSpeed(nextSpeed);
@@ -390,6 +401,7 @@ export function AnimePahe({
           attempts.push({provider:displayProvider(name),ok:true,durationMs:Date.now()-startedAt});
           if(active) {
             setDiagnostics(attempts);
+            setIndex(name === 'miruro' ? defaultMiruroStreamIndex(data.options) : 0);
             setResult(data);
             if(typeof data.totalEpisodes==='number'&&data.totalEpisodes>0) onTotalEpisodesRef.current?.(data.totalEpisodes);
           }
@@ -423,6 +435,7 @@ export function AnimePahe({
     if(!element || !url || embedded || !result) return;
     setVideoReady(false);
     setBuffering(false);
+    seekNeedsPlaybackRef.current=false;
     setPlaybackState('connecting');
     let player:Player|undefined;
     let closed=false;
@@ -677,13 +690,26 @@ export function AnimePahe({
             }
             if(autoplay) void v.play().catch(()=>{});
           }}
-          onLoadedData={()=>{setVideoReady(true);setBuffering(false);}}
-          onCanPlay={()=>{setVideoReady(true);setBuffering(false);}}
+          onLoadedData={()=>{setVideoReady(true);}}
+          onCanPlay={e=>{
+            setVideoReady(true);
+            const v=e.currentTarget;
+            if (!seekNeedsPlaybackRef.current || (v.paused && isTimeBuffered(v.buffered, v.currentTime))) setBuffering(false);
+            if (v.paused) seekNeedsPlaybackRef.current=false;
+          }}
           onPlay={()=>{setPlaybackState('playing');setResumePromptSec(0);}}
-          onPlaying={()=>{setVideoReady(true);setBuffering(false);setPlaybackState('playing');}}
+          onPlaying={()=>{setVideoReady(true);setBuffering(false);seekNeedsPlaybackRef.current=false;setPlaybackState('playing');}}
           onPause={()=>{if(!video.current?.ended) {setPlaybackState('paused');reportPlayback();}}}
           onSeeked={()=>reportPlayback()}
-          onWaiting={()=>{setBuffering(true);setPlaybackState('buffering');}}
+          onSeeking={e=>{
+            const v=e.currentTarget;
+            if (!isTimeBuffered(v.buffered, v.currentTime)) {
+              seekNeedsPlaybackRef.current=true;
+              setBuffering(true);
+              setPlaybackState('buffering');
+            }
+          }}
+          onWaiting={()=>{seekNeedsPlaybackRef.current=true;setBuffering(true);setPlaybackState('buffering');}}
           onTimeUpdate={e=>{
             const v=e.currentTarget;
             if (!v.paused && !v.ended && (!activity.current || activity.current.time !== v.currentTime)) {
@@ -702,7 +728,6 @@ export function AnimePahe({
             }
           }}
           onEnded={()=>{lastPlayback.current=null; clearBookmarkSeconds(bookmark); setPlaybackState('completed'); onComplete?.(); if(auto) onNext?.();}}>
-          {result.options[index].tracks?.map((track,i)=><track key={track.src} kind="subtitles" src={track.src} label={track.label} srcLang={/^en/i.test(track.label)?'en':'und'} default={i===0}/>)}
         </video>
         <PlayerLoadingVisual visible={!videoReady || buffering} frameVisible={videoReady}
           kind={buffering ? 'buffering' : playbackState === 'recovering' ? 'switching' : 'episode'} />
@@ -719,7 +744,11 @@ export function AnimePahe({
           onQualityChange={next=>{setQuality(next); if(hlsRef.current) hlsRef.current.currentLevel=next;}}
           speed={speed}
           onSpeedChange={handleSpeedChange}
-          tracks={result.options[index].tracks || []}
+          tracks={(result.options[index].tracks || []).map((track) => ({ ...track, language: subtitleLanguage(track.label) }))}
+          subtitleTrackScope={result.options[index].subtitleScope}
+          subtitleReferer={result.options[index].subtitleReferer}
+          subtitlePreference={subtitlePreference}
+          onSubtitlePreferenceChange={setSubtitlePreference}
           options={result.options}
           selectedOption={index}
           onSelectOption={handleSelectOption}

@@ -283,6 +283,45 @@ it('retains native audio and the episode when changing native sources', async ()
   expect(request.mock.calls.some(([url]) => url.includes('episode=2') && url.includes('source=miruro'))).toBe(true);
 });
 
+it('defaults Shinpachi to vault-6-direct-1 and falls back to the first option when vault is absent', async () => {
+  const story = CURATED_STORIES.find(s => s.id === 'frieren-anime')!;
+  let includeVault = true;
+  const request = vi.fn(async (url: string) => {
+    if (!url.includes('/api/animepahe')) return Response.json(null);
+    if (!url.includes('source=miruro')) return Response.json({
+      title: story.title,
+      options: [{ url: 'https://media.example/anikoto-sub.mp4', label: 'Subbed · Anikoto' }],
+    });
+    return Response.json({
+      title: story.title,
+      options: [
+        { url: 'https://media.example/icarus.mp4', label: 'Subbed · icarus-1-1' },
+        { url: 'https://media.example/cf.mp4', label: 'Subbed · cf01a14a6b812971c1a9197cd89' },
+        ...(includeVault ? [{ url: 'https://media.example/vault.mp4', label: 'Subbed · vault-6-direct-1' }] : []),
+        { url: 'https://media.example/vault7.mp4', label: 'Subbed · vault-7-direct-1' },
+      ],
+    });
+  });
+  vi.stubGlobal('fetch', request);
+  const view = render(<StoryPlayer story={story} />);
+  await waitFor(() => expect(view.container.querySelector('video')?.src).toBe('https://media.example/anikoto-sub.mp4'));
+  choose('Source', 'Shinpachi');
+  await waitFor(() => expect(view.container.querySelector('video')?.src).toBe('https://media.example/vault.mp4'));
+
+  fireEvent.click(screen.getByTitle('Stream / Audio'));
+  expect(screen.getByRole('button', { name: 'Subbed · icarus-1-1' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Subbed · cf01a14a6b812971c1a9197cd89' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Subbed · vault-6-direct-1/ })).toHaveTextContent('✓');
+  fireEvent.click(screen.getByRole('button', { name: 'Subbed · icarus-1-1' }));
+  await waitFor(() => expect(view.container.querySelector('video')?.src).toBe('https://media.example/icarus.mp4'));
+
+  includeVault = false;
+  choose('Source', 'Yorozuya');
+  await waitFor(() => expect(view.container.querySelector('video')?.src).toBe('https://media.example/anikoto-sub.mp4'));
+  choose('Source', 'Shinpachi');
+  await waitFor(() => expect(view.container.querySelector('video')?.src).toBe('https://media.example/icarus.mp4'));
+});
+
 it('opens the selected online chapter and remembers its ID',async()=>{
   vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json({list:[{id:'abc',label:'Ch. 1'}]}))
     .mockResolvedValueOnce(Response.json({pages:['https://example.org/1.jpg']})));

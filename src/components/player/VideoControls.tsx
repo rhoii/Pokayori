@@ -27,6 +27,8 @@ import {
   savePlayerPrefs,
   type SubStylePrefs,
 } from '@/lib/media/playerPrefs';
+import { activeSubtitleText, parseHlsSubtitleTracks, parseSubtitleCues, type ParsedSubtitleCue } from './subtitleCues';
+import { bufferedRangeAtTime, readBufferedRanges, type BufferedRange } from './animeBuffering';
 
 export interface QualityLevel {
   index: number;
@@ -36,6 +38,7 @@ export interface QualityLevel {
 export interface SubtitleTrackOption {
   src: string;
   label: string;
+  language?: string;
 }
 
 export interface StreamOption {
@@ -53,6 +56,10 @@ interface VideoControlsProps {
   speed: number;
   onSpeedChange: (speed: number) => void;
   tracks: SubtitleTrackOption[];
+  subtitleTrackScope?: 'stream' | 'watch';
+  subtitleReferer?: string;
+  subtitlePreference?: string | null;
+  onSubtitlePreferenceChange?: (preference: string | null) => void;
   options?: StreamOption[];
   selectedOption?: number;
   onSelectOption?: (index: number) => void;
@@ -71,6 +78,13 @@ interface VideoControlsProps {
 
 type ActiveMenu = 'none' | 'settings' | 'subtitles' | 'quality' | 'servers' | 'playback';
 type SubStyle = SubStylePrefs;
+const subtitleKey = (track: SubtitleTrackOption) => `${track.language ?? ''}:${track.label}`;
+function findSubtitleTrack(tracks: SubtitleTrackOption[], preference: string) {
+  const exact = tracks.findIndex((track) => subtitleKey(track) === preference);
+  if (exact >= 0) return exact;
+  const language = preference.split(':', 1)[0];
+  return language && language !== 'und' ? tracks.findIndex((track) => track.language === language) : -1;
+}
 
 export function VideoControls({
   srcKey,
@@ -83,6 +97,10 @@ export function VideoControls({
   speed,
   onSpeedChange,
   tracks,
+  subtitleTrackScope,
+  subtitleReferer,
+  subtitlePreference: controlledSubtitlePreference,
+  onSubtitlePreferenceChange,
   options = [],
   selectedOption = 0,
   onSelectOption,
@@ -102,10 +120,21 @@ export function VideoControls({
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [bufferedEnd, setBufferedEnd] = useState(0);
+  const [bufferedSnapshot, setBufferedSnapshot] = useState<{ sourceKey?: string; ranges: BufferedRange[] }>({ ranges: [] });
+  const seekedRef = useRef(false);
+  const bufferedRanges = bufferedSnapshot.sourceKey === srcKey ? bufferedSnapshot.ranges : [];
   const [muted, setMuted] = useState(initialPrefs.current.muted);
   const [volume, setVolume] = useState(initialPrefs.current.volume);
   const [activeTrack, setActiveTrack] = useState(0);
+  const localSubtitlePreference = useRef<string | null | undefined>(undefined);
+  const [subtitleUnavailable, setSubtitleUnavailable] = useState(false);
+  const [subtitleLoading, setSubtitleLoading] = useState(false);
+  const [subtitleLoadError, setSubtitleLoadError] = useState<string | null>(null);
+  const [subtitleCues, setSubtitleCues] = useState<ParsedSubtitleCue[]>([]);
+  const tracksRef = useRef(tracks);
+  tracksRef.current = tracks;
+  const [playlistTrackResult, setPlaylistTrackResult] = useState<{ key: string; tracks: SubtitleTrackOption[] } | null>(null);
+  const subtitlePreference = onSubtitlePreferenceChange ? controlledSubtitlePreference : localSubtitlePreference.current;
   const [cueText, setCueText] = useState<string[]>([]);
   const [subStyle, setSubStyle] = useState<SubStyle>(initialPrefs.current.subStyle);
   const [menu, setMenu] = useState<ActiveMenu>('none');
@@ -129,48 +158,142 @@ export function VideoControls({
     autoSkippedRef.current = { key: srcKey, intro: false, outro: false };
   }, [srcKey]);
 
+  const tracksKey = tracks.map((track) => `${track.language ?? ''}:${track.label}:${track.src}`).join('|');
+  const streamTrackKey = `${srcKey ?? ''}\u0000${tracksKey}`;
+  const playlistTrackResolving = Boolean(subtitleTrackScope) && playlistTrackResult?.key !== streamTrackKey;
+  const availableTracks = subtitleTrackScope
+    ? (playlistTrackResolving ? [] : playlistTrackResult?.tracks ?? [])
+    : tracks;
+  const availableTracksRef = useRef(availableTracks);
+  availableTracksRef.current = availableTracks;
+  const availableTracksKey = availableTracks.map((track) => `${track.language ?? ''}:${track.label}:${track.src}`).join('|');
+
   useEffect(() => {
-    setActiveTrack(tracks.length ? 0 : -1);
+    if (!subtitleTrackScope || !srcKey) {
+      setPlaylistTrackResult(null);
+      return;
+    }
+    const controller = new AbortController();
+    let current = true;
+    setPlaylistTrackResult(null);
     setCueText([]);
-  }, [tracks]);
+    setSubtitleCues([]);
+    setSubtitleLoadError(null);
+    setSubtitleLoading(false);
+    setSubtitleUnavailable(false);
+    const manifestUrl = new URL(srcKey, window.location.href);
+    if (subtitleReferer && manifestUrl.origin === window.location.origin && manifestUrl.pathname === '/api/hls') {
+      manifestUrl.searchParams.set('ref', subtitleReferer);
+    }
+    void fetch(manifestUrl.href, { signal: controller.signal, credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Playlist request failed (HTTP ${response.status}).`);
+        const playlist = await response.text();
+        const discovered = parseHlsSubtitleTracks(playlist, manifestUrl.href);
+        if (!current) return;
+        // Prefer subtitle renditions advertised by this exact stream. The
+        // provider's corresponding stream/watch tracks are only a fallback.
+        setPlaylistTrackResult({ key: streamTrackKey, tracks: discovered.length ? discovered : tracksRef.current });
+      })
+      .catch(() => {
+        if (current && !controller.signal.aborted) {
+          setPlaylistTrackResult({ key: streamTrackKey, tracks: tracksRef.current });
+        }
+      });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [srcKey, subtitleTrackScope, subtitleReferer, streamTrackKey]);
+  useEffect(() => {
+    setCueText([]);
+    setSubtitleCues([]);
+    setSubtitleLoading(false);
+    setSubtitleLoadError(null);
+    if (playlistTrackResolving) {
+      setActiveTrack(-1);
+      setSubtitleUnavailable(false);
+      return;
+    }
+    if (subtitlePreference === null) {
+      setActiveTrack(-1);
+      setSubtitleUnavailable(false);
+      return;
+    }
+    if (subtitlePreference !== undefined) {
+      const wanted = subtitlePreference;
+      const currentTracks = availableTracksRef.current;
+      const match = findSubtitleTrack(currentTracks, wanted);
+      setActiveTrack(match);
+      setSubtitleUnavailable(match < 0);
+      return;
+    }
+    setActiveTrack(availableTracksRef.current.length ? 0 : -1);
+    setSubtitleUnavailable(Boolean(subtitleTrackScope) && availableTracksRef.current.length === 0);
+    if (availableTracksRef.current[0]) {
+      const defaultPreference = subtitleKey(availableTracksRef.current[0]);
+      if (onSubtitlePreferenceChange) onSubtitlePreferenceChange(defaultPreference);
+      else localSubtitlePreference.current = defaultPreference;
+    }
+  }, [availableTracksKey, playlistTrackResolving, subtitlePreference, subtitleTrackScope, onSubtitlePreferenceChange]);
 
   useEffect(() => {
     const v = videoRef.current;
-    if (!v?.textTracks) return;
-    const list = v.textTracks;
+    if (!v) return;
     const syncCues = () => {
-      if (activeTrack < 0 || activeTrack >= list.length) {
-        setCueText([]);
-        return;
-      }
-      const track = list[activeTrack];
-      // Keep native rendering hidden so our custom positioned/styled overlay renders instead.
-      if (track.mode !== 'hidden') track.mode = 'hidden';
-      const cues = track.activeCues;
-      if (!cues || !cues.length) {
-        setCueText([]);
-        return;
-      }
-      const lines: string[] = [];
-      for (let i = 0; i < cues.length; i += 1) {
-        const text = (cues[i] as VTTCue).text;
-        if (text) lines.push(text.replace(/<[^>]+>/g, ''));
-      }
-      setCueText(lines);
+      setCueText(activeTrack < 0 ? [] : activeSubtitleText(subtitleCues, v.currentTime));
     };
-
-    for (let i = 0; i < list.length; i += 1) {
-      list[i].mode = i === activeTrack ? 'hidden' : 'disabled';
-    }
     syncCues();
-    const active = activeTrack >= 0 && activeTrack < list.length ? list[activeTrack] : null;
-    active?.addEventListener('cuechange', syncCues);
     v.addEventListener('timeupdate', syncCues);
+    v.addEventListener('seeking', syncCues);
+    v.addEventListener('seeked', syncCues);
     return () => {
-      active?.removeEventListener('cuechange', syncCues);
       v.removeEventListener('timeupdate', syncCues);
+      v.removeEventListener('seeking', syncCues);
+      v.removeEventListener('seeked', syncCues);
     };
-  }, [videoRef, activeTrack, tracks, srcKey]);
+  }, [videoRef, activeTrack, subtitleCues, srcKey]);
+
+  useEffect(() => {
+    setSubtitleCues([]);
+    setCueText([]);
+    setSubtitleLoading(false);
+    if (playlistTrackResolving || activeTrack < 0) {
+      return;
+    }
+    const selectedTrack = availableTracksRef.current[activeTrack];
+    if (!selectedTrack) {
+      setActiveTrack(-1);
+      setSubtitleUnavailable(true);
+      return;
+    }
+    const controller = new AbortController();
+    let current = true;
+    setSubtitleLoadError(null);
+    setSubtitleLoading(true);
+    void fetch(selectedTrack.src, { signal: controller.signal, credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Subtitle request failed (HTTP ${response.status}).`);
+        const cues = parseSubtitleCues(await response.text());
+        if (!cues.length) throw new Error('The subtitle file did not contain valid timed cues.');
+        if (!current) return;
+        setSubtitleCues(cues);
+        setSubtitleLoading(false);
+        setSubtitleUnavailable(false);
+      })
+      .catch((error: unknown) => {
+        if (!current || controller.signal.aborted) return;
+        setSubtitleLoadError(error instanceof Error ? error.message : 'The subtitle file could not be loaded.');
+        setSubtitleUnavailable(true);
+        setSubtitleLoading(false);
+        setActiveTrack(-1);
+        setCueText([]);
+      });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [activeTrack, availableTracksKey, playlistTrackResolving, srcKey]);
 
   const updateSubStyle = (patch: Partial<SubStyle>) => {
     setSubStyle((prev) => {
@@ -183,6 +306,8 @@ export function VideoControls({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    seekedRef.current = false;
+    setBufferedSnapshot({ sourceKey: srcKey, ranges: [] });
     // Apply persisted volume/mute preferences on mount/source change
     const prefs = loadPlayerPrefs();
     v.volume = prefs.volume;
@@ -194,16 +319,14 @@ export function VideoControls({
     setVolume(v.volume);
     const syncPlay = () => setPlaying(!v.paused && !v.ended);
     const syncBuffered = () => {
-      try {
-        if (v.buffered && v.buffered.length > 0) {
-          setBufferedEnd(v.buffered.end(v.buffered.length - 1));
-        } else {
-          setBufferedEnd(0);
-        }
-      } catch {
-        setBufferedEnd(0);
-      }
+      const currentDuration = Number.isFinite(v.duration) ? v.duration : 0;
+      const ranges = readBufferedRanges(v.buffered, currentDuration);
+      setBufferedSnapshot({
+        sourceKey: srcKey,
+        ranges: seekedRef.current ? bufferedRangeAtTime(ranges, v.currentTime) : ranges,
+      });
     };
+    const clearBuffered = () => setBufferedSnapshot({ sourceKey: srcKey, ranges: [] });
     const syncTime = () => {
       setCurrentTime(v.currentTime || 0);
       setDuration(Number.isFinite(v.duration) ? v.duration : 0);
@@ -214,20 +337,60 @@ export function VideoControls({
       setVolume(v.volume);
       savePlayerPrefs({ volume: v.volume, muted: v.muted });
     };
+    let seekRefreshFrame = 0;
+    let seekRefreshTimers: ReturnType<typeof setTimeout>[] = [];
+    const cancelSeekRefresh = () => {
+      if (seekRefreshFrame) cancelAnimationFrame(seekRefreshFrame);
+      seekRefreshFrame = 0;
+      seekRefreshTimers.forEach(clearTimeout);
+      seekRefreshTimers = [];
+    };
+    const refreshAfterSeek = () => {
+      cancelSeekRefresh();
+      seekedRef.current = true;
+      syncTime();
+      seekRefreshFrame = requestAnimationFrame(() => {
+        seekRefreshFrame = 0;
+        syncTime();
+      });
+      // Some media pipelines publish the post-seek TimeRanges just after the
+      // seeked event and don't emit a new progress event for that update.
+      for (const delay of [120, 400, 1000]) {
+        seekRefreshTimers.push(setTimeout(syncTime, delay));
+      }
+    };
+    const beginSeek = () => {
+      cancelSeekRefresh();
+      clearBuffered();
+    };
     v.addEventListener('play', syncPlay);
     v.addEventListener('pause', syncPlay);
     v.addEventListener('ended', syncPlay);
     v.addEventListener('timeupdate', syncTime);
     v.addEventListener('progress', syncBuffered);
+    v.addEventListener('loadeddata', syncBuffered);
+    v.addEventListener('canplay', syncBuffered);
+    v.addEventListener('playing', syncBuffered);
+    v.addEventListener('waiting', syncBuffered);
+    v.addEventListener('seeking', beginSeek);
+    v.addEventListener('seeked', refreshAfterSeek);
     v.addEventListener('loadedmetadata', syncTime);
     v.addEventListener('durationchange', syncTime);
     v.addEventListener('volumechange', syncVol);
+    syncBuffered();
     return () => {
       v.removeEventListener('play', syncPlay);
       v.removeEventListener('pause', syncPlay);
       v.removeEventListener('ended', syncPlay);
       v.removeEventListener('timeupdate', syncTime);
       v.removeEventListener('progress', syncBuffered);
+      v.removeEventListener('loadeddata', syncBuffered);
+      v.removeEventListener('canplay', syncBuffered);
+      v.removeEventListener('playing', syncBuffered);
+      v.removeEventListener('waiting', syncBuffered);
+      v.removeEventListener('seeking', beginSeek);
+      v.removeEventListener('seeked', refreshAfterSeek);
+      cancelSeekRefresh();
       v.removeEventListener('loadedmetadata', syncTime);
       v.removeEventListener('durationchange', syncTime);
       v.removeEventListener('volumechange', syncVol);
@@ -395,7 +558,7 @@ export function VideoControls({
         toggleFullscreen();
       } else if (e.key.toLowerCase() === 't' && onToggleTheater) {
         onToggleTheater();
-      } else if (e.key.toLowerCase() === 'c' && tracks.length > 0) {
+      } else if (e.key.toLowerCase() === 'c' && availableTracks.length > 0) {
         selectTrack(activeTrack >= 0 ? -1 : 0);
       }
     };
@@ -410,6 +573,12 @@ export function VideoControls({
   };
 
   const selectTrack = (idx: number) => {
+    const nextPreference = idx < 0 ? null : availableTracks[idx] ? subtitleKey(availableTracks[idx]) : null;
+    if (onSubtitlePreferenceChange) onSubtitlePreferenceChange(nextPreference);
+    else localSubtitlePreference.current = nextPreference;
+    setSubtitleUnavailable(false);
+    setSubtitleLoading(idx >= 0);
+    setSubtitleLoadError(null);
     setActiveTrack(idx);
     if (idx < 0) setCueText([]);
   };
@@ -513,7 +682,7 @@ export function VideoControls({
         <div
           ref={subtitleOverlayRef}
           style={{ bottom: `${subStyle.position}%` }}
-          className="pointer-events-none absolute inset-x-4 z-10 flex flex-col items-center gap-1 text-center"
+          className="pointer-events-none absolute inset-x-4 z-[30] flex flex-col items-center gap-1 text-center"
         >
           {cueText.map((line, i) => {
             const isMusic = /[♪♫♬]|\b(?:music|singing|song|bgm|instrumental)\b/i.test(line);
@@ -638,7 +807,19 @@ export function VideoControls({
                     <span>Off</span>
                     {activeTrack === -1 && <span>✓</span>}
                   </button>
-                  {tracks.map((track, idx) => (
+                  {subtitleLoadError ? (
+                    <p role="alert" className="rounded-md bg-red-950/50 px-2.5 py-2 text-[11px] leading-snug text-red-100">
+                      {subtitleLoadError} Choose another available track.
+                    </p>
+                  ) : subtitleUnavailable ? (
+                    <p role="status" className="rounded-md bg-amber-950/50 px-2.5 py-2 text-[11px] leading-snug text-amber-100">
+                      The selected subtitle is unavailable on this source. Choose another available track.
+                    </p>
+                  ) : subtitleLoading ? (
+                    <p role="status" className="px-2.5 py-1 text-[11px] text-zinc-300">Loading subtitles…</p>
+                  ) : null}
+                  {playlistTrackResolving && <p role="status" className="px-2.5 py-1 text-[11px] text-zinc-300">Checking this stream&apos;s subtitles…</p>}
+                  {availableTracks.map((track, idx) => (
                     <button
                       key={track.src}
                       type="button"
@@ -852,8 +1033,11 @@ export function VideoControls({
           )}
 
           {menu === 'settings' && (() => {
-            const activeTrackLabel =
-              activeTrack >= 0 && tracks[activeTrack] ? tracks[activeTrack].label : 'Off';
+            const activeTrackLabel = subtitleLoadError
+              ? 'Subtitle failed to load'
+              : subtitleUnavailable
+                ? 'Unavailable on source'
+              : activeTrack >= 0 && availableTracks[activeTrack] ? availableTracks[activeTrack].label : 'Off';
             const activeServerLabel = options[selectedOption]?.label || 'Default';
             return (
               <div className="space-y-3">
@@ -889,7 +1073,7 @@ export function VideoControls({
 
                   <button
                     type="button"
-                    disabled={tracks.length === 0}
+                    disabled={availableTracks.length === 0 && !subtitleUnavailable && !subtitleLoadError && !playlistTrackResolving}
                     onClick={() => setMenu('subtitles')}
                     className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08] disabled:opacity-50"
                   >
@@ -917,7 +1101,7 @@ export function VideoControls({
 
                 {/* Action & Toggle Rows */}
                 <div className="space-y-1 border-t border-white/10 pt-2">
-                  {tracks.length > 0 && (
+                  {availableTracks.length > 0 && (
                     <button
                       type="button"
                       onClick={() => selectTrack(activeTrack >= 0 ? -1 : 0)}
@@ -953,7 +1137,7 @@ export function VideoControls({
                     <ChevronRight className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
                   </button>
 
-                  {tracks.length > 0 && (
+                  {availableTracks.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setMenu('subtitles')}
@@ -1040,12 +1224,25 @@ export function VideoControls({
       </div>
       )}
         <div className="pk-timeline-track relative flex h-3 w-full items-center">
-          {/* Buffered progress track */}
-          {duration > 0 && bufferedEnd > 0 && (
-            <span
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 z-0 h-0.5 -translate-y-1/2 rounded-full bg-white/30" />
+          {duration > 0 && bufferedRanges.map((range, index) => {
+            const start = Math.max(0, Math.min(100, (range.start / duration) * 100));
+            const end = Math.max(start, Math.min(100, (range.end / duration) * 100));
+            return end > start ? <span
+              key={`${index}:${range.start}:${range.end}`}
+              data-buffer-range="true"
               aria-hidden="true"
-              style={{ width: `${Math.min(100, (bufferedEnd / duration) * 100)}%` }}
-              className="pointer-events-none absolute left-0 top-1/2 z-0 h-1 -translate-y-1/2 rounded-full bg-white/30 transition-[width] duration-200"
+              title="Buffered video range"
+              style={{ left: `${start}%`, width: `${end - start}%` }}
+              className="pointer-events-none absolute top-1/2 z-[1] h-0.5 -translate-y-1/2 rounded-full bg-white/85"
+            /> : null;
+          })}
+          {duration > 0 && currentTime > 0 && (
+            <span
+              data-played-range="true"
+              aria-hidden="true"
+              style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
+              className="pointer-events-none absolute left-0 top-1/2 z-[2] h-0.5 -translate-y-1/2 rounded-full bg-accent"
             />
           )}
           {duration > 0 &&
@@ -1079,7 +1276,7 @@ export function VideoControls({
             onChange={(e) => {
               if (videoRef.current) videoRef.current.currentTime = +e.target.value;
             }}
-            className="relative z-10 h-1 w-full cursor-pointer accent-accent"
+            className="pk-seek-range absolute inset-0 z-10 h-3 w-full cursor-pointer bg-transparent accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           />
         </div>
 
@@ -1155,7 +1352,7 @@ export function VideoControls({
               </button>
             )}
 
-            {tracks.length > 0 && (
+            {(availableTracks.length > 0 || subtitleUnavailable || subtitleLoadError || playlistTrackResolving) && (
               <button
                 type="button"
                 aria-label="Subtitles"

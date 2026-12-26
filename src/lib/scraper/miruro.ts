@@ -24,6 +24,10 @@ interface MiruroStream {
   referer?: string;
   quality?: string;
   isActive?: boolean;
+  // Some Miruro servers return subtitles alongside each stream instead of
+  // on the enclosing watch response. Keep those tracks tied to that stream.
+  subtitles?: MiruroSubtitle[];
+  tracks?: MiruroSubtitle[];
 }
 
 interface MiruroSubtitle {
@@ -39,6 +43,8 @@ interface MiruroWatchResponse {
   intro?: { start?: number; end?: number } | null;
   outro?: { start?: number; end?: number } | null;
 }
+
+type MiruroSubtitleScope = 'stream' | 'watch';
 
 const episodesCache = new Map<number, { providers: Record<string, MiruroProviderData>; expiresAt: number }>();
 
@@ -85,6 +91,16 @@ function buildHlsProxyUrl(streamUrl: string, referer?: string) {
     params.set('ref', referer);
   }
   return `/api/hls?${params.toString()}`;
+}
+
+function resolveStreamReferer(stream: MiruroStream) {
+  if (stream.referer && /^https:\/\//i.test(stream.referer)) return stream.referer;
+  if (!stream.url) return undefined;
+  try {
+    return `${new URL(stream.url).origin}/`;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function resolveMiruro(
@@ -164,6 +180,8 @@ export async function resolveMiruro(
     label: string;
     hls?: boolean;
     tracks?: { src: string; label: string }[];
+    subtitleScope?: MiruroSubtitleScope;
+    subtitleReferer?: string;
     intro?: { start: number; end: number } | null;
     outro?: { start: number; end: number } | null;
   }[] = [];
@@ -181,11 +199,24 @@ export async function resolveMiruro(
       if (!stream.url || seenUrls.has(stream.url)) continue;
       seenUrls.add(stream.url);
       const suffix = stream.server || stream.quality || 'HLS';
+      const streamTracks = stream.subtitles ?? stream.tracks;
+      const subtitleScope: MiruroSubtitleScope = streamTracks ? 'stream' : 'watch';
+      const streamReferer = resolveStreamReferer(stream);
       options.push({
         url: buildHlsProxyUrl(stream.url, stream.referer),
         label: `${audioLabel} · ${suffix}`,
         hls: true,
-        tracks: toTracks(watch.subtitles, stream.referer),
+        // A stream-level list is authoritative, including an empty list. Do
+        // not silently borrow another stream's tracks when the provider has
+        // explicitly said this server has none. Older responses expose one
+        // watch-level list, which remains supported as the provider's shared
+        // track set when no stream-level field was returned.
+        tracks: toTracks(
+          stream.subtitles ?? stream.tracks ?? watch.subtitles,
+          streamReferer,
+        ),
+        subtitleScope,
+        subtitleReferer: streamReferer,
         intro,
         outro,
       });
