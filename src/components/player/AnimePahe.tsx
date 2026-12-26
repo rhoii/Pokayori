@@ -25,7 +25,7 @@ type Player = {
   levels?: HlsLevel[];
   currentLevel: number;
 };
-type HlsClass = {new():Player; isSupported():boolean; Events:{ERROR:string; MANIFEST_PARSED?:string}};
+type HlsClass = {new(config?:Record<string,unknown>):Player; isSupported():boolean; Events:{ERROR:string; MANIFEST_PARSED?:string}};
 let loading:Promise<HlsClass>|undefined;
 
 function loadHls() {
@@ -568,10 +568,13 @@ export function AnimePahe({
     return ()=>{active=false;masterController.abort();};
   },[story,episode,retry,source,onlineEnabled,failedSources,aniId]);
 
+  const activeOption = result?.options[index];
+  const isActiveHls = Boolean(activeOption && isHlsOption(activeOption));
+
   // Attach error handling before a cached or immediately failing source can fire.
   React.useLayoutEffect(()=>{
     const element=video.current;
-    if(!element || !url || embedded || !result) return;
+    if(!element || !url || embedded || !isActiveHls && !activeOption) return;
     setVideoReady(false);
     setBuffering(false);
     seekNeedsPlaybackRef.current=false;
@@ -638,10 +641,16 @@ export function AnimePahe({
     const ready=()=>{clearTimeout(timer);syncLevels();};
     element.addEventListener('loadedmetadata',ready);
     element.addEventListener('error',fail);
-    if(isHlsOption(result.options[index])) {
+    if(isActiveHls) {
       loadHls().then(Hls=>{
         if(closed) return;
-        player=new Hls();
+        player=new Hls({
+          startFragPrefetch: true,
+          maxBufferLength: 30,
+          maxMaxBufferLength: 60,
+          backBufferLength: 30,
+          maxBufferHole: 0.5,
+        });
         hlsRef.current=player;
         player.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal) fail();});
         player.on(Hls.Events.MANIFEST_PARSED || 'hlsManifestParsed',(_,data)=>{
@@ -673,7 +682,7 @@ export function AnimePahe({
       player?.destroy();
       element.removeAttribute('src');
     };
-  },[url,index,embedded,result,source]);
+  },[url,index,embedded,isActiveHls,source]);
 
   useEffect(()=>{
     if(video.current) video.current.playbackRate=speed;

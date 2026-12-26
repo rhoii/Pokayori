@@ -98,7 +98,7 @@ export async function GET(request: Request) {
       status: 200,
       headers: mediaSecurityHeaders({
         'Content-Type': 'application/vnd.apple.mpegurl',
-        'Cache-Control': 'private, no-store',
+        'Cache-Control': 'private, max-age=15',
       }),
     });
   }
