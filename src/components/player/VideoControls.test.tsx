@@ -4,8 +4,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { VideoControls } from './VideoControls';
 import { loadPlayerPrefs } from '@/lib/media/playerPrefs';
 
-function Player({ tracks = [], visible = true, controlled = false, srcKey, subtitleTrackScope, subtitleReferer }: {
+function Player({ tracks = [], levels = [], visible = true, controlled = false, srcKey, subtitleTrackScope, subtitleReferer }: {
   tracks?: Array<{ src: string; label: string; language?: string }>;
+  levels?: Array<{ index: number; label: string }>;
   visible?: boolean;
   controlled?: boolean;
   srcKey?: string;
@@ -17,7 +18,7 @@ function Player({ tracks = [], visible = true, controlled = false, srcKey, subti
   const [subtitlePreference, setSubtitlePreference] = useState<string | null | undefined>(undefined);
   return <div ref={container}>
     <video ref={video} />
-    {visible && <VideoControls videoRef={video} containerRef={container} levels={[]} quality={-1}
+    {visible && <VideoControls videoRef={video} containerRef={container} levels={levels} quality={-1}
       srcKey={srcKey} subtitleTrackScope={subtitleTrackScope} subtitleReferer={subtitleReferer}
       onQualityChange={() => {}} speed={1} onSpeedChange={() => {}} tracks={tracks}
       subtitlePreference={controlled ? subtitlePreference : undefined}
@@ -150,14 +151,17 @@ it('re-reads buffered ranges after the browser settles them following seeked', a
 });
 
 it('preserves the selected subtitle by language/label across source changes and reports unavailable tracks', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response('WEBVTT\n\n00:00:02.000 --> 00:00:04.000\nCaption', { status: 200 }))));
   const firstTracks = [
     { src: '/en-a.vtt', label: 'English', language: 'en' },
     { src: '/ja-a.vtt', label: 'Japanese', language: 'ja' },
   ];
   const view = render(<Player controlled tracks={firstTracks} />);
   fireEvent.click(screen.getByRole('button', { name: 'Player settings' }));
-  fireEvent.click(screen.getByRole('button', { name: /Subtitles English/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Subtitles English/ }));
+  await screen.findByRole('button', { name: /English/ });
   fireEvent.click(screen.getByRole('button', { name: /Japanese/ }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /Japanese/ })).toHaveClass('bg-accent'));
 
   view.rerender(<Player controlled visible={false} tracks={[]} />);
   view.rerender(<Player controlled tracks={[
@@ -165,12 +169,14 @@ it('preserves the selected subtitle by language/label across source changes and 
     { src: '/ja-b.vtt', label: 'Japanese forced', language: 'ja' },
   ]} />);
   fireEvent.click(screen.getByRole('button', { name: 'Player settings' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /Subtitles Japanese forced/ })).toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: /Subtitles Japanese forced/ }));
+  await screen.findByRole('button', { name: /Japanese forced/ });
   await waitFor(() => expect(screen.getByRole('button', { name: /Japanese forced/ })).toHaveClass('bg-accent'));
 
   view.rerender(<Player controlled tracks={[{ src: '/en-c.vtt', label: 'English', language: 'en' }]} />);
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/selected subtitle is unavailable/i));
-  expect(screen.getByRole('button', { name: /English/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Player settings' }));
+  expect(await screen.findByRole('button', { name: /Subtitles Unavailable on source/ })).toBeInTheDocument();
 });
 
 it('renders loaded subtitle cues over the video and clears them when the track is turned off', async () => {
@@ -249,6 +255,35 @@ it('uses subtitle renditions advertised by the selected HLS stream before watch-
   expect(screen.queryByText('Vault watch caption')).not.toBeInTheDocument();
   expect(fetchMock.mock.calls[0]?.[0]).toContain('ref=https%3A%2F%2Ficarus-cdn.example%2F');
   expect(fetchMock.mock.calls.some(([input]) => String(input).includes('vault-shared.vtt'))).toBe(false);
+});
+
+it('retries a proxied Shinpachi subtitle once with the subtitle host as referrer after a 403', async () => {
+  const playlist = `/api/hls?url=${encodeURIComponent('https://video.example/master.m3u8')}&ref=${encodeURIComponent('https://video.example/watch')}`;
+  const track = `/api/hls?url=${encodeURIComponent('https://subs.example/en.vtt')}&ref=${encodeURIComponent('https://video.example/watch')}`;
+  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('master.m3u8')) return Promise.resolve(new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000\nvideo.m3u8', { status: 200 }));
+    if (url.includes('en.vtt') && url.includes('ref=https%3A%2F%2Fvideo.example%2Fwatch')) return Promise.resolve(new Response('forbidden', { status: 403 }));
+    if (url.includes('en.vtt') && url.includes('ref=https%3A%2F%2Fsubs.example%2F')) {
+      return Promise.resolve(new Response('WEBVTT\n\n00:00:02.000 --> 00:00:05.000\nRecovered Shinpachi caption', { status: 200 }));
+    }
+    return Promise.resolve(new Response('not found', { status: 404 }));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  const view = render(<Player controlled subtitleTrackScope="stream" subtitleReferer="https://video.example/watch" srcKey={playlist} tracks={[
+    { src: track, label: 'English', language: 'en' },
+  ]} />);
+  const video = view.container.querySelector('video')!;
+  video.currentTime = 3;
+  fireEvent.timeUpdate(video);
+  expect(await screen.findByText('Recovered Shinpachi caption')).toBeInTheDocument();
+  expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('en.vtt'))).toHaveLength(2);
+});
+
+it('shows the detected resolution and marks a single HLS rendition as the only quality', () => {
+  render(<Player levels={[{ index: 0, label: '720p' }]} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Player settings' }));
+  expect(screen.getByText('720p · only quality')).toBeInTheDocument();
 });
 
 it('shows the selected stream as unavailable when its HLS playlist and stream metadata have no subtitles', async () => {

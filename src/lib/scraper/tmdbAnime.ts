@@ -1,11 +1,15 @@
 import { bingeApiUrl, embedUrl } from '@/lib/media/providers';
 
+const TMDB_ANIMATION_GENRE_ID = 16;
+
 interface TmdbTvResult {
   id: number;
   name?: string;
   original_name?: string;
   first_air_date?: string;
   popularity?: number;
+  genre_ids?: number[];
+  origin_country?: string[];
 }
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
@@ -13,18 +17,50 @@ const tmdbCache = new Map<string, { id: number; name: string; expiresAt: number 
 
 const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
+function pickBestAnimeResult(
+  results: TmdbTvResult[],
+  accepted: Set<string>,
+  year: number
+): TmdbTvResult | undefined {
+  // Never resolve an anime episode to a live-action TV show with a matching title.
+  const animated = results.filter(
+    (r) => Array.isArray(r.genre_ids) && r.genre_ids.includes(TMDB_ANIMATION_GENRE_ID)
+  );
+  if (!animated.length) return undefined;
+
+  const exactTitle = animated.filter(
+    (r) =>
+      (r.name && accepted.has(normalize(r.name))) ||
+      (r.original_name && accepted.has(normalize(r.original_name)))
+  );
+  const pool = exactTitle.length ? exactTitle : animated;
+  const japanese = pool.filter((r) => r.origin_country?.includes('JP'));
+  const regionalPool = japanese.length ? japanese : pool;
+
+  if (year > 1900) {
+    const yearMatch = regionalPool.find((r) => {
+      const airYear = r.first_air_date ? Number(r.first_air_date.slice(0, 4)) : 0;
+      return airYear > 0 && Math.abs(airYear - year) <= 1;
+    });
+    if (yearMatch) return yearMatch;
+  }
+
+  return exactTitle.length ? regionalPool[0] : undefined;
+}
+
 export async function resolveTmdbAnime(
   title: string,
   year: number,
   episode: number,
-  alternative?: string
+  alternative?: string,
+  context?: { storyId?: string; mal?: number; ani?: number }
 ) {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return null;
 
   const names = [...new Set([title, alternative].filter((s): s is string => !!s?.trim()))];
   const accepted = new Set(names.map(normalize).filter(Boolean));
-  const cacheKey = `${names[0] || ''}:${year || 0}`.toLowerCase();
+  const cacheKey = `binge:anime:${context?.storyId ?? ''}:${context?.mal ?? ''}:${context?.ani ?? ''}:${names[0] || ''}:${year || 0}`.toLowerCase();
 
   let cached = tmdbCache.get(cacheKey);
   if (!cached || cached.expiresAt <= Date.now()) {
@@ -43,12 +79,7 @@ export async function resolveTmdbAnime(
       const results = data.results || [];
       if (!results.length) continue;
 
-      best =
-        results.find(
-          (r) =>
-            (r.name && accepted.has(normalize(r.name))) ||
-            (r.original_name && accepted.has(normalize(r.original_name)))
-        ) ?? results[0];
+      best = pickBestAnimeResult(results, accepted, year);
       if (best?.id) break;
     }
 
@@ -63,12 +94,7 @@ export async function resolveTmdbAnime(
       if (res?.ok) {
         const data = (await res.json()) as { results?: TmdbTvResult[] };
         const results = data.results || [];
-        best =
-          results.find(
-            (r) =>
-              (r.name && accepted.has(normalize(r.name))) ||
-              (r.original_name && accepted.has(normalize(r.original_name)))
-          ) ?? results[0];
+        best = pickBestAnimeResult(results, accepted, year);
       }
     }
 
@@ -80,6 +106,9 @@ export async function resolveTmdbAnime(
   return {
     title: cached.name,
     provider: 'BingeAPI',
+    mediaType: 'anime' as const,
+    episode,
+    tmdbId: cached.id,
     options: [
       {
         url: `${bingeApiUrl('tv', cached.id, 1, episode)}&sub_lang=eng&sub_os=1`,

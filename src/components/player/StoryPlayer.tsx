@@ -167,7 +167,40 @@ export function StoryPlayer({
     : 1);
   usePlaybackTitle(playbackTitle(story.title, type === 'tv' ? 'tv' : anime && episodic ? 'anime' : undefined,
     episodic ? episode : undefined, season));
-  const [server, setServer] = useState(anime ? 'Episodes' : isAnimeLike ? 'Yorozuya' : 'BingeAPI');
+const ANIME_RESTORABLE_SERVERS = new Set(['Episodes', 'AniKoto', 'Miruro', 'NativeOnline', 'AuthorizedHls']);
+const MOVIE_TV_RESTORABLE_SERVERS = new Set(['BingeAPI', 'Stellar', 'FrameXTV', 'VixSrc', 'CineSrc', 'VidSrc', 'VidLink', 'CinePro', 'AuthorizedMovieTv']);
+
+function loadSavedProvider(mediaType: string, fallback: string, anime: boolean, isAnimeLike: boolean): string {
+  if (anime || isAnimeLike) return 'AniKoto';
+  try {
+    const raw = localStorage.getItem(`pokayori:provider:${mediaType}`);
+    if (!raw) return fallback;
+    return MOVIE_TV_RESTORABLE_SERVERS.has(raw) ? raw : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveProviderPref(mediaType: string, name: string, anime: boolean, isAnimeLike: boolean) {
+  if (anime || isAnimeLike) return;
+  try {
+    if (!MOVIE_TV_RESTORABLE_SERVERS.has(name)) {
+      return;
+    }
+    localStorage.setItem(`pokayori:provider:${mediaType}`, name);
+  } catch {
+    /* Private session */
+  }
+}
+
+  const [server, setServer] = useState(() =>
+    loadSavedProvider(type, anime || isAnimeLike ? 'AniKoto' : 'BingeAPI', anime, isAnimeLike)
+  );
+  useEffect(() => {
+    if (anime || isAnimeLike) {
+      setServer('AniKoto');
+    }
+  }, [key, anime, isAnimeLike]);
   const nativeSource = NATIVE_SOURCES[server];
   const position = `${key}:${season}:${episode}`;
   const movieTv = !isAnimeLike && (type === 'movie' || type === 'tv');
@@ -462,6 +495,7 @@ export function StoryPlayer({
     frameXtvInternalTarget.current = null;
     frameXtvRestore.current = 0;
     setServer(name);
+    saveProviderPref(type, name, anime, isAnimeLike);
     setNotice('');
     setSnapshot(null);
     setStart(resumeAt(season, episode));
@@ -904,6 +938,11 @@ export function StoryPlayer({
     const label = SERVER_LABELS[name] + (separateEmbed ? ' (external player)' : '');
     return { value: name, label: disabled ? `${label} (unavailable)` : degraded ? `${label} (may be unreliable)` : label, disabled };
   });
+  const resolvedSourceValue = isNative && snapshot
+    ? serverList.find((name) => NATIVE_SOURCES[name] !== 'auto' && NATIVE_SOURCES[name] === snapshot.sourceKey) ??
+      serverList.find((name) => NATIVE_SOURCES[name] !== 'auto' && SERVER_LABELS[name] === snapshot.providerLabel) ??
+      server
+    : server;
   const hasEmbedAudio = showsEmbed && anime && !['VidSrc', 'BingeAPI'].includes(server) && !(server === 'JustPlay' && hardSub);
   const hasNativeAudio = isNative && snapshot?.hasSub && snapshot.hasDub;
   const watchKey = episodeKey(season, episode);
@@ -1130,9 +1169,13 @@ export function StoryPlayer({
           <div ref={prefsMenu} className={`watch-toolbar relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1 ${dimLights ? 'z-[70]' : ''}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               {sourceOptions.length > 0 && (
-                <Select menuClassName="watch-select-menu" aria-label="Source" size="sm" variant="ghost" value={local ? 'local' : server}
+                <Select menuClassName="watch-select-menu" aria-label="Source" size="sm" variant="ghost" value={local ? 'local' : resolvedSourceValue}
                   className="pk-touch-target max-w-full"
-                  triggerLabel={local ? 'Local file' : isNative && snapshot ? snapshot.providerLabel : SERVER_LABELS[server]}
+                  triggerLabel={local ? 'Local file' : isNative
+                    ? snapshot
+                      ? [snapshot.providerLabel, snapshot.activeOptionLabel].filter(Boolean).join(' · ')
+                      : server === 'Episodes' ? 'Resolving source…' : SERVER_LABELS[server]
+                    : SERVER_LABELS[server]}
                   options={local ? [{ value: 'local', label: 'Local file', disabled: true }, ...sourceOptions] : sourceOptions}
                   onValueChange={changeSource} />
               )}

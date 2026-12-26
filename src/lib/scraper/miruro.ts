@@ -194,6 +194,13 @@ export async function resolveMiruro(
     const seenUrls = new Set<string>();
     const intro = toSkipRange(watch.intro);
     const outro = toSkipRange(watch.outro);
+    // Watch-level subtitles on Miruro's sun/ultracloud upstreams validate against
+    // the vault/ultracloud referer rather than the miruro.to page referer.
+    const watchSubtitleReferer = resolveStreamReferer(
+      hlsStreams.find((s) => /ultracloud/i.test(s.referer || '') || /vault/i.test(s.server || '')) ??
+        hlsStreams[0] ??
+        {}
+    );
 
     for (const stream of hlsStreams) {
       if (!stream.url || seenUrls.has(stream.url)) continue;
@@ -201,7 +208,7 @@ export async function resolveMiruro(
       const suffix = stream.server || stream.quality || 'HLS';
       const streamTracks = stream.subtitles ?? stream.tracks;
       const subtitleScope: MiruroSubtitleScope = streamTracks ? 'stream' : 'watch';
-      const streamReferer = resolveStreamReferer(stream);
+      const streamReferer = streamTracks ? resolveStreamReferer(stream) : (watchSubtitleReferer ?? resolveStreamReferer(stream));
       options.push({
         url: buildHlsProxyUrl(stream.url, stream.referer),
         label: `${audioLabel} · ${suffix}`,

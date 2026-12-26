@@ -30,6 +30,21 @@ import {
 import { activeSubtitleText, parseHlsSubtitleTracks, parseSubtitleCues, type ParsedSubtitleCue } from './subtitleCues';
 import { bufferedRangeAtTime, readBufferedRanges, type BufferedRange } from './animeBuffering';
 
+function subtitleOriginRefererFallback(src: string) {
+  try {
+    const url = new URL(src, window.location.href);
+    if (url.origin !== window.location.origin || url.pathname !== '/api/hls') return null;
+    const upstream = url.searchParams.get('url');
+    if (!upstream) return null;
+    const fallback = `${new URL(upstream).origin}/`;
+    if (url.searchParams.get('ref') === fallback) return null;
+    url.searchParams.set('ref', fallback);
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 export interface QualityLevel {
   index: number;
   label: string;
@@ -52,6 +67,7 @@ interface VideoControlsProps {
   levels: QualityLevel[];
   getLevels?: () => QualityLevel[];
   quality: number;
+  activeQualityLabel?: string;
   onQualityChange: (level: number) => void;
   speed: number;
   onSpeedChange: (speed: number) => void;
@@ -93,6 +109,7 @@ export function VideoControls({
   levels,
   getLevels,
   quality,
+  activeQualityLabel,
   onQualityChange,
   speed,
   onSpeedChange,
@@ -131,6 +148,7 @@ export function VideoControls({
   const [subtitleLoading, setSubtitleLoading] = useState(false);
   const [subtitleLoadError, setSubtitleLoadError] = useState<string | null>(null);
   const [subtitleCues, setSubtitleCues] = useState<ParsedSubtitleCue[]>([]);
+  const [loadedSubtitleKey, setLoadedSubtitleKey] = useState<string | null>(null);
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
   const [playlistTrackResult, setPlaylistTrackResult] = useState<{ key: string; tracks: SubtitleTrackOption[] } | null>(null);
@@ -167,6 +185,10 @@ export function VideoControls({
   const availableTracksRef = useRef(availableTracks);
   availableTracksRef.current = availableTracks;
   const availableTracksKey = availableTracks.map((track) => `${track.language ?? ''}:${track.label}:${track.src}`).join('|');
+  const activeSubtitleKey = activeTrack >= 0 && availableTracks[activeTrack]
+    ? `${srcKey ?? ''}\u0000${availableTracks[activeTrack].src}`
+    : null;
+  const activeTrackLoaded = Boolean(activeSubtitleKey && loadedSubtitleKey === activeSubtitleKey && !subtitleLoading && !subtitleLoadError);
 
   useEffect(() => {
     if (!subtitleTrackScope || !srcKey) {
@@ -178,6 +200,7 @@ export function VideoControls({
     setPlaylistTrackResult(null);
     setCueText([]);
     setSubtitleCues([]);
+    setLoadedSubtitleKey(null);
     setSubtitleLoadError(null);
     setSubtitleLoading(false);
     setSubtitleUnavailable(false);
@@ -257,6 +280,7 @@ export function VideoControls({
   useEffect(() => {
     setSubtitleCues([]);
     setCueText([]);
+    setLoadedSubtitleKey(null);
     setSubtitleLoading(false);
     if (playlistTrackResolving || activeTrack < 0) {
       return;
@@ -271,29 +295,35 @@ export function VideoControls({
     let current = true;
     setSubtitleLoadError(null);
     setSubtitleLoading(true);
-    void fetch(selectedTrack.src, { signal: controller.signal, credentials: 'same-origin', cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Subtitle request failed (HTTP ${response.status}).`);
-        const cues = parseSubtitleCues(await response.text());
-        if (!cues.length) throw new Error('The subtitle file did not contain valid timed cues.');
-        if (!current) return;
-        setSubtitleCues(cues);
-        setSubtitleLoading(false);
-        setSubtitleUnavailable(false);
-      })
-      .catch((error: unknown) => {
-        if (!current || controller.signal.aborted) return;
-        setSubtitleLoadError(error instanceof Error ? error.message : 'The subtitle file could not be loaded.');
-        setSubtitleUnavailable(true);
-        setSubtitleLoading(false);
-        setActiveTrack(-1);
-        setCueText([]);
-      });
+    void (async () => {
+      let response = await fetch(selectedTrack.src, { signal: controller.signal, credentials: 'same-origin', cache: 'no-store' });
+      if (response.status === 403 && subtitleTrackScope) {
+        const fallbackUrl = subtitleOriginRefererFallback(selectedTrack.src);
+        if (fallbackUrl) {
+          response = await fetch(fallbackUrl, { signal: controller.signal, credentials: 'same-origin', cache: 'no-store' });
+        }
+      }
+      if (!response.ok) throw new Error(`Subtitle request failed (HTTP ${response.status}).`);
+      const cues = parseSubtitleCues(await response.text());
+      if (!cues.length) throw new Error('The subtitle file did not contain valid timed cues.');
+      if (!current) return;
+      setSubtitleCues(cues);
+      setLoadedSubtitleKey(`${srcKey ?? ''}\u0000${selectedTrack.src}`);
+      setSubtitleLoading(false);
+      setSubtitleUnavailable(false);
+    })().catch((error: unknown) => {
+      if (!current || controller.signal.aborted) return;
+      setSubtitleLoadError(error instanceof Error ? error.message : 'The subtitle file could not be loaded.');
+      setSubtitleUnavailable(true);
+      setSubtitleLoading(false);
+      setActiveTrack(-1);
+      setCueText([]);
+    });
     return () => {
       current = false;
       controller.abort();
     };
-  }, [activeTrack, availableTracksKey, playlistTrackResolving, srcKey]);
+  }, [activeTrack, availableTracksKey, playlistTrackResolving, srcKey, subtitleTrackScope]);
 
   const updateSubStyle = (patch: Partial<SubStyle>) => {
     setSubStyle((prev) => {
@@ -610,8 +640,11 @@ export function VideoControls({
 
   const toggleMenu = (target: ActiveMenu) => setMenu((cur) => (cur === target ? 'none' : target));
   const activeLevels = levels.length > 0 ? levels : (getLevels?.() ?? []);
+  const autoQualityLabel = activeQualityLabel ? `Auto · ${activeQualityLabel}` : 'Auto';
   const currentQualityLabel =
-    quality === -1 ? 'Auto' : (activeLevels.find((l) => l.index === quality)?.label ?? 'Auto');
+    activeLevels.length === 1
+      ? `${activeLevels[0].label} · only quality`
+      : quality === -1 ? autoQualityLabel : (activeLevels.find((l) => l.index === quality)?.label ?? autoQualityLabel);
 
   useEffect(() => {
     if (sleepMinutes <= 0) {
@@ -750,35 +783,48 @@ export function VideoControls({
                 Quality
               </button>
               <div className="max-h-48 space-y-1 overflow-y-auto">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onQualityChange(-1);
-                    setMenu('none');
-                  }}
-                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                    quality === -1 ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
-                  }`}
-                >
-                  <span>Auto</span>
-                  {quality === -1 && <span>✓</span>}
-                </button>
-                {activeLevels.map((lvl) => (
-                  <button
-                    key={lvl.index}
-                    type="button"
-                    onClick={() => {
-                      onQualityChange(lvl.index);
-                      setMenu('none');
-                    }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                      quality === lvl.index ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
-                    }`}
-                  >
-                    <span>{lvl.label}</span>
-                    {quality === lvl.index && <span>✓</span>}
-                  </button>
-                ))}
+                {activeLevels.length === 0 ? (
+                  <p className="px-2.5 py-2 text-[11px] text-zinc-300">
+                    Only one quality is available for this stream.
+                  </p>
+                ) : activeLevels.length === 1 ? (
+                  <div className="flex w-full items-center justify-between rounded-lg bg-accent px-2.5 py-1.5 text-left font-semibold text-black">
+                    <span>{activeLevels[0].label}</span>
+                    <span className="text-[10px] font-medium">Only quality</span>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onQualityChange(-1);
+                        setMenu('none');
+                      }}
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
+                        quality === -1 ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                      }`}
+                    >
+                      <span>{autoQualityLabel}</span>
+                      {quality === -1 && <span>✓</span>}
+                    </button>
+                    {activeLevels.map((lvl) => (
+                      <button
+                        key={lvl.index}
+                        type="button"
+                        onClick={() => {
+                          onQualityChange(lvl.index);
+                          setMenu('none');
+                        }}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
+                          quality === lvl.index ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                        }`}
+                      >
+                        <span>{lvl.label}</span>
+                        {quality === lvl.index && <span>✓</span>}
+                      </button>
+                    ))}
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -827,11 +873,11 @@ export function VideoControls({
                         selectTrack(idx);
                       }}
                       className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                        activeTrack === idx ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                      activeTrackLoaded && activeTrack === idx ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
                       }`}
                     >
                       <span className="truncate">{track.label}</span>
-                      {activeTrack === idx && <span>✓</span>}
+                    {activeTrackLoaded && activeTrack === idx && <span>✓</span>}
                     </button>
                   ))}
                 </div>
@@ -1037,7 +1083,7 @@ export function VideoControls({
               ? 'Subtitle failed to load'
               : subtitleUnavailable
                 ? 'Unavailable on source'
-              : activeTrack >= 0 && availableTracks[activeTrack] ? availableTracks[activeTrack].label : 'Off';
+              : activeTrackLoaded && availableTracks[activeTrack] ? availableTracks[activeTrack].label : subtitleLoading ? 'Loading…' : 'Off';
             const activeServerLabel = options[selectedOption]?.label || 'Default';
             return (
               <div className="space-y-3">
@@ -1045,16 +1091,15 @@ export function VideoControls({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={activeLevels.length <= 1}
                     onClick={() => setMenu('quality')}
-                    className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08] disabled:opacity-50"
+                    className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08]"
                   >
                     <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-zinc-400">
                       <span className="rounded bg-white/15 px-1 py-0.5 text-[9px] font-bold text-zinc-200">HD</span>
                       Quality
                     </span>
                     <span className="w-full truncate font-semibold text-white">
-                      {activeLevels.length <= 1 ? (activeLevels[0]?.label || 'Auto') : currentQualityLabel}
+                      {activeLevels.length === 0 ? 'Single quality' : currentQualityLabel}
                     </span>
                   </button>
 
@@ -1113,12 +1158,12 @@ export function VideoControls({
                       </span>
                       <span
                         className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                          activeTrack >= 0 ? 'bg-accent' : 'bg-zinc-700'
+                          activeTrackLoaded ? 'bg-accent' : 'bg-zinc-700'
                         }`}
                       >
                         <span
                           className={`h-3 w-3 rounded-full bg-white shadow transition-transform ${
-                            activeTrack >= 0 ? 'translate-x-3.5' : 'translate-x-0.5'
+                            activeTrackLoaded ? 'translate-x-3.5' : 'translate-x-0.5'
                           }`}
                         />
                       </span>
@@ -1338,19 +1383,23 @@ export function VideoControls({
           </span>
 
           <div data-player-menu="triggers" className="ml-auto flex items-center gap-1">
-            {activeLevels.length > 1 && (
-              <button
-                type="button"
-                aria-label="Quality"
-                title="Quality"
-                onClick={() => toggleMenu('quality')}
-                className={`rounded px-1.5 py-1 text-[10px] font-bold tracking-wide transition-all duration-150 hover:bg-white/15 active:scale-95 ${
-                  menu === 'quality' ? 'bg-accent text-black' : 'border border-white/25 text-zinc-100'
-                }`}
-              >
-                {currentQualityLabel === 'Auto' ? 'HD' : currentQualityLabel}
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label="Quality"
+              title="Quality"
+              onClick={() => toggleMenu('quality')}
+              className={`rounded px-1.5 py-1 text-[10px] font-bold tracking-wide transition-all duration-150 hover:bg-white/15 active:scale-95 ${
+                menu === 'quality' ? 'bg-accent text-black' : 'border border-white/25 text-zinc-100'
+              }`}
+            >
+              {activeLevels.length === 0
+                ? 'HD'
+                : activeLevels.length === 1
+                  ? activeLevels[0].label
+                  : quality === -1
+                    ? (activeQualityLabel ?? 'Auto')
+                    : currentQualityLabel}
+            </button>
 
             {(availableTracks.length > 0 || subtitleUnavailable || subtitleLoadError || playlistTrackResolving) && (
               <button
@@ -1360,7 +1409,7 @@ export function VideoControls({
                 aria-expanded={menu === 'subtitles'}
                 onClick={() => toggleMenu('subtitles')}
                 className={`rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 ${
-                  menu === 'subtitles' || activeTrack >= 0 ? 'text-accent' : 'text-zinc-300'
+                  menu === 'subtitles' || activeTrackLoaded ? 'text-accent' : 'text-zinc-300'
                 }`}
               >
                 <Subtitles className="h-4 w-4" />

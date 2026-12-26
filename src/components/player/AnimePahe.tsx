@@ -66,6 +66,9 @@ const PROVIDER_LABELS: Record<string, string> = {
   online: 'Okita',
 };
 const displayProvider = (name?: string) => (name && PROVIDER_LABELS[name]) || 'Yorozuya';
+const isHlsOption = (option?: Result['options'][number]) => Boolean(
+  option && (option.hls || /\.m3u8(?:[?#]|$)/i.test(option.url))
+);
 const PER_PROVIDER_TIMEOUT_MS = 12_000;
 const OVERALL_DEADLINE_MS = 28_000;
 
@@ -80,6 +83,8 @@ type AttemptDiagnostic = {
 type Result = {provider?:string;sourceKey?:string;notice?:string; title:string;link?:string;totalEpisodes?:number;options:{url:string;label:string;hls?:boolean;tracks?:{src:string;label:string}[];subtitleScope?:'stream'|'watch';subtitleReferer?:string;intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}[]};
 export interface AnimePlaybackSnapshot {
   providerLabel: string;
+  sourceKey?: string;
+  activeOptionLabel?: string;
   hasSub: boolean;
   hasDub: boolean;
   audio: 'sub' | 'dub';
@@ -146,12 +151,17 @@ export function AnimePahe({
   const [diagnostics,setDiagnostics]=useState<AttemptDiagnostic[]>([]);
   const [failedSources,setFailedSources]=useState<string[]>([]);
   const [playbackState,setPlaybackState]=useState<PlaybackState>('resolving');
+  const startupStartedAt=useRef<number|null>(null);
+  const startupKey=useRef('');
+  const [startupResolutionMs,setStartupResolutionMs]=useState<number|null>(null);
+  const [startupFirstFrameMs,setStartupFirstFrameMs]=useState<number|null>(null);
   const [internalAuto,setInternalAuto]=useState(initialPrefs.current.autoNext);
   const [internalAutoplay,setInternalAutoplay]=useState(initialPrefs.current.autoplay);
   const auto = controlledAutoNext !== undefined ? controlledAutoNext : internalAuto;
   const autoplay = controlledAutoplay !== undefined ? controlledAutoplay : internalAutoplay;
   const [levels,setLevels]=useState<{index:number;label:string}[]>([]);
   const [quality,setQuality]=useState(-1);
+  const [activeQualityLabel,setActiveQualityLabel]=useState<string|undefined>(undefined);
   const [speed,setSpeed]=useState(initialPrefs.current.speed);
   const [videoReady,setVideoReady]=useState(false);
   const [buffering,setBuffering]=useState(false);
@@ -304,6 +314,8 @@ export function AnimePahe({
     const hasSub = result.options.some((o) => !/dub/i.test(o.label));
     onPlaybackSnapshotRef.current?.({
       providerLabel: displayProvider(result.provider),
+      sourceKey: result.sourceKey,
+      activeOptionLabel: result.options[index]?.label,
       hasSub,
       hasDub,
       audio: /dub/i.test(result.options[index]?.label ?? '') ? 'dub' : 'sub',
@@ -317,18 +329,73 @@ export function AnimePahe({
     if(error && story.mediaType === 'movie') onUseServer?.('BingeAPI');
   }, [error, story.mediaType, onUseServer]);
 
+  // Warm HLS.js while the source API is resolving so script download doesn't
+  // start only after the provider has already returned an HLS playlist.
   useEffect(()=>{
+    if(source==='auto' || source==='anikoto' || source==='miruro' || source==='authorized-hls') {
+      void loadHls().catch(()=>{});
+    }
+  },[source]);
+
+  const skipMetadataKey=useRef('');
+  useEffect(()=>{
+    const current=result;
+    if((current?.provider!=='Anikoto' && current?.provider!=='Miruro') || !mal || !current.options.some(option=>!option.intro || !option.outro)) return;
+    const urls=current.options.map(option=>option.url).join('|');
+    const key=`${story.id}:${episode}:${source}:${retry}:${urls}`;
+    if(skipMetadataKey.current===key) return;
+    skipMetadataKey.current=key;
+    const controller=new AbortController();
+    const params=new URLSearchParams({
+      title:story.title,
+      year:String(story.year||0),
+      episode:String(episode),
+      mal:String(mal),
+      source:'anikoto',
+      skipTimes:'1',
+    });
+    void fetch(`/api/animepahe?${params}`,{signal:controller.signal,cache:'no-store'})
+      .then(async(response)=>response.ok ? response.json() : null)
+      .then((data:{intro?:{start:number;end:number}|null;outro?:{start:number;end:number}|null}|null)=>{
+        if(!data || controller.signal.aborted) return;
+        setResult((previous)=>previous && previous.sourceKey===current.sourceKey &&
+          previous.options.map(option=>option.url).join('|')===urls
+          ? {...previous,options:previous.options.map(option=>({
+            ...option,
+            intro:option.intro ?? data.intro ?? null,
+            outro:option.outro ?? data.outro ?? null,
+          }))}
+          : previous);
+      })
+      .catch(()=>{});
+    return ()=>controller.abort();
+  },[result,story.id,story.title,story.year,episode,source,retry,mal]);
+
+  useEffect(()=>{
+    const measurementKey=`${story.id}:${episode}:${source}:${retry}`;
+    if(startupKey.current!==measurementKey) {
+      startupKey.current=measurementKey;
+      startupStartedAt.current=performance.now();
+      setStartupResolutionMs(null);
+      setStartupFirstFrameMs(null);
+    }
     const masterController=new AbortController();
     let active=true;
     const deadlineAt=Date.now()+OVERALL_DEADLINE_MS;
-    const params=new URLSearchParams({title:story.title,year:String(story.year||0),episode:String(episode)});
+    const params=new URLSearchParams({
+      title:story.title,
+      year:String(story.year||0),
+      episode:String(episode),
+      mediaType:story.mediaType,
+      storyId:story.id,
+    });
     const alias=story.alternativeTitles?.[0] || (story.id==='frieren-anime'?'Sousou no Frieren':'');
     if(alias) params.set('alternative',alias);
     const malId=story.mediaType==='anime' ? providerId(story) : null;
     if(malId) params.set('mal',String(malId));
     if(aniId) params.set('ani',String(aniId));
 
-    async function lookup(name:string, force:boolean):Promise<Result> {
+    async function lookup(name:string, force:boolean, parentSignal:AbortSignal=masterController.signal):Promise<Result> {
       const remaining=deadlineAt-Date.now();
       if(remaining<=250) {
         const err=new Error('Overall resolution deadline reached');
@@ -336,8 +403,9 @@ export function AnimePahe({
         throw err;
       }
       const perProviderController=new AbortController();
-      const onMasterAbort=()=>perProviderController.abort();
-      masterController.signal.addEventListener('abort',onMasterAbort,{once:true});
+      const onParentAbort=()=>perProviderController.abort();
+      if(parentSignal.aborted) perProviderController.abort();
+      else parentSignal.addEventListener('abort',onParentAbort,{once:true});
       const budget=Math.min(PER_PROVIDER_TIMEOUT_MS,remaining);
       const timer=setTimeout(()=>perProviderController.abort(),budget);
       try {
@@ -355,8 +423,17 @@ export function AnimePahe({
             throw err;
           }
         }
+        if(name==='binge' && story.mediaType==='anime' && data?.mediaType && data.mediaType!=='anime') {
+          const err=new Error('No anime source available from Sadaharu');
+          (err as Error & {code?:string}).code='ANIME_MEDIA_MISMATCH';
+          throw err;
+        }
         if(!response.ok || !data || !Array.isArray(data.options) || !data.options.length) {
-          const err=new Error(data?.error || data?.notice || 'No playable episode found');
+          const err=new Error(
+            name==='binge' && story.mediaType==='anime'
+              ? 'No anime source available from Sadaharu'
+              : (data?.error || data?.notice || 'No playable episode found')
+          );
           (err as Error & {code?:string}).code=data?.code || (response.ok ? 'EMPTY_OPTIONS' : `HTTP_${response.status}`);
           throw err;
         }
@@ -375,15 +452,18 @@ export function AnimePahe({
         throw err;
       } finally {
         clearTimeout(timer);
-        masterController.signal.removeEventListener('abort',onMasterAbort);
+        parentSignal.removeEventListener('abort',onParentAbort);
       }
     }
 
     async function run() {
       const attempts: AttemptDiagnostic[] = [];
+      const autoChain = story.mediaType === 'anime'
+        ? ['anikoto', 'miruro', ...(onlineEnabled ? ['online'] : [])]
+        : ['anikoto', 'miruro', 'binge', ...(onlineEnabled ? ['online'] : [])];
       const chain = source !== 'auto'
         ? [source]
-        : ['anikoto','miruro','binge',...(onlineEnabled?['online']:[])].filter(p=>!failedSources.includes(p));
+        : autoChain.filter(p => !failedSources.includes(p));
 
       if(!chain.length) {
         if(active) {
@@ -392,37 +472,96 @@ export function AnimePahe({
         return;
       }
 
-      for(const name of chain) {
-        if(!active || masterController.signal.aborted) return;
+      let resolved:Result|undefined;
+      if(source==='auto' && chain.length>1) {
+        const raceController=new AbortController();
+        const abortRace=()=>raceController.abort();
+        masterController.signal.addEventListener('abort',abortRace,{once:true});
+        let staggerTimer:ReturnType<typeof setTimeout>|undefined;
+        try {
+          resolved=await new Promise<Result|undefined>((resolve)=>{
+            let nextCandidate=0;
+            let inFlight=0;
+            let finished=false;
+            const stopOnAbort=()=>{
+              if(finished) return;
+              finished=true;
+              resolve(undefined);
+            };
+            raceController.signal.addEventListener('abort',stopOnAbort,{once:true});
+            const launchNext=()=>{
+              if(finished || nextCandidate>=chain.length) return;
+              if(staggerTimer) clearTimeout(staggerTimer);
+              staggerTimer=undefined;
+              const name=chain[nextCandidate++];
+              inFlight+=1;
+              const startedAt=Date.now();
+              void lookup(name,retry>0,raceController.signal).then((data)=>{
+                attempts.push({provider:displayProvider(name),ok:true,durationMs:Date.now()-startedAt});
+                if(finished) return;
+                finished=true;
+                raceController.abort();
+                resolve(data);
+              }).catch((reason)=>{
+                if(finished) return;
+                inFlight-=1;
+                if(!masterController.signal.aborted) {
+                  const msg=reason instanceof Error ? reason.message : 'Lookup failed';
+                  const code=(reason as {code?:string})?.code || (reason instanceof Error && reason.name==='TimeoutError' ? 'TIMEOUT' : 'FAILED');
+                  attempts.push({provider:displayProvider(name),ok:false,durationMs:Date.now()-startedAt,code,message:msg});
+                }
+                if(masterController.signal.aborted) {
+                  finished=true;
+                  resolve(undefined);
+                } else if(nextCandidate<chain.length) {
+                  launchNext();
+                } else if(inFlight===0) {
+                  finished=true;
+                  resolve(undefined);
+                }
+              });
+              if(nextCandidate<chain.length && !staggerTimer) {
+                staggerTimer=setTimeout(launchNext,650);
+              }
+            };
+            launchNext();
+          });
+        } finally {
+          if(staggerTimer) clearTimeout(staggerTimer);
+          raceController.abort();
+          masterController.signal.removeEventListener('abort',abortRace);
+        }
+      } else {
+        const name=chain[0];
         const startedAt=Date.now();
         try {
-          const forceRetry = source !== 'auto' || retry > 0;
-          const data=await lookup(name, forceRetry);
+          resolved=await lookup(name,source!=='auto' || retry>0);
           attempts.push({provider:displayProvider(name),ok:true,durationMs:Date.now()-startedAt});
-          if(active) {
-            setDiagnostics(attempts);
-            setIndex(name === 'miruro' ? defaultMiruroStreamIndex(data.options) : 0);
-            setResult(data);
-            if(typeof data.totalEpisodes==='number'&&data.totalEpisodes>0) onTotalEpisodesRef.current?.(data.totalEpisodes);
-          }
-          return;
         } catch(reason) {
           if(masterController.signal.aborted) return;
-          if((reason as {outOfRange?:boolean})?.outOfRange) {
-            return;
-          }
+          if((reason as {outOfRange?:boolean})?.outOfRange) return;
           const msg=reason instanceof Error ? reason.message : 'Lookup failed';
           const code=(reason as {code?:string})?.code || (reason instanceof Error && reason.name==='TimeoutError' ? 'TIMEOUT' : 'FAILED');
           attempts.push({provider:displayProvider(name),ok:false,durationMs:Date.now()-startedAt,code,message:msg});
         }
       }
 
-      if(active) {
+      if(!active || masterController.signal.aborted) return;
+      if(resolved) {
         setDiagnostics(attempts);
-        setPlaybackState('failed');
-        const summary=attempts.map(a=>`${a.provider}: ${a.message || a.code || 'failed'}`).join(' / ');
-        setError(summary || 'No playable source found.');
+        const resolvedSource=resolved.sourceKey || source;
+        setStartupResolutionMs(Math.round(performance.now()-(startupStartedAt.current ?? performance.now())));
+        setIndex(resolvedSource==='miruro' ? defaultMiruroStreamIndex(resolved.options) : 0);
+        setResult(resolved);
+        if(typeof resolved.totalEpisodes==='number'&&resolved.totalEpisodes>0) onTotalEpisodesRef.current?.(resolved.totalEpisodes);
+        return;
       }
+      setDiagnostics(attempts);
+      setPlaybackState('failed');
+      const summary=source==='binge' && story.mediaType==='anime'
+        ? 'No anime source available from Sadaharu'
+        : attempts.map(a=>`${a.provider}: ${a.message || a.code || 'failed'}`).join(' / ');
+      setError(summary || 'No playable source found.');
     }
     setPlaybackState(failedSources.length > 0 ? 'recovering' : 'resolving');
     void run();
@@ -465,18 +604,41 @@ export function AnimePahe({
       }
     };
     const timer=setTimeout(fail,18000);
-    const syncLevels=()=>{
+    const formatLevels = (raw: { height?: number; bitrate?: number }[]) => {
+      const mapped = raw.map((lvl, i) => ({
+        index: i,
+        height: lvl.height ?? 0,
+        label: lvl.height ? `${lvl.height}p` : lvl.bitrate ? `${Math.round(lvl.bitrate / 1000)}k` : `Level ${i + 1}`,
+      }));
+      const seen = new Set<string>();
+      return mapped
+        .filter((item) => {
+          if (seen.has(item.label)) return false;
+          seen.add(item.label);
+          return true;
+        })
+        .sort((a, b) => b.height - a.height)
+        .map(({ index: idx, label }) => ({ index: idx, label }));
+    };
+    const levelLabel = (lvl: { height?: number; bitrate?: number } | undefined): string | undefined => {
+      if (!lvl) return undefined;
+      if (lvl.height) return `${lvl.height}p`;
+      if (lvl.bitrate) return `${Math.round(lvl.bitrate / 1000)}k`;
+      return undefined;
+    };
+    const syncLevels=(_event?: unknown, data?: { level?: number })=>{
       const raw=player?.levels || [];
       if(!raw.length) return;
-      setLevels(raw.map((lvl,i)=>({
-        index:i,
-        label:lvl.height ? `${lvl.height}p` : lvl.bitrate ? `${Math.round(lvl.bitrate/1000)}k` : `Level ${i+1}`
-      })));
+      setLevels(formatLevels(raw));
+      const idx = typeof data?.level === 'number' && data.level >= 0
+        ? data.level
+        : (typeof player?.currentLevel === 'number' && player.currentLevel >= 0 ? player.currentLevel : -1);
+      setActiveQualityLabel(idx >= 0 ? levelLabel(raw[idx]) : undefined);
     };
     const ready=()=>{clearTimeout(timer);syncLevels();};
     element.addEventListener('loadedmetadata',ready);
     element.addEventListener('error',fail);
-    if(result.options[index].hls || /\.m3u8(?:[?#]|$)/i.test(url)) {
+    if(isHlsOption(result.options[index])) {
       loadHls().then(Hls=>{
         if(closed) return;
         player=new Hls();
@@ -485,10 +647,7 @@ export function AnimePahe({
         player.on(Hls.Events.MANIFEST_PARSED || 'hlsManifestParsed',(_,data)=>{
           const raw=data.levels || player?.levels || [];
           if(raw.length) {
-            setLevels(raw.map((lvl,i)=>({
-              index:i,
-              label:lvl.height ? `${lvl.height}p` : lvl.bitrate ? `${Math.round(lvl.bitrate/1000)}k` : `Level ${i+1}`
-            })));
+            setLevels(formatLevels(raw));
             setQuality(-1);
           }
         });
@@ -509,6 +668,8 @@ export function AnimePahe({
       element.removeEventListener('error',fail);
       hlsRef.current=null;
       setLevels([]);
+      setQuality(-1);
+      setActiveQualityLabel(undefined);
       player?.destroy();
       element.removeAttribute('src');
     };
@@ -669,11 +830,15 @@ export function AnimePahe({
       />
     )}
     {embedded ? <iframe src={url} title={result.title} referrerPolicy="strict-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowFullScreen className="aspect-video w-full rounded-lg bg-black"/> :
-      <div ref={playerBox} style={{containerType:'inline-size'}} className={`group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-black shadow-[0_20px_56px_-20px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/5 ${dimLights?'z-50 shadow-[0_0_80px_rgba(229,154,82,0.14)]':''}`}>
-        <video ref={video} src={!(result.options[index].hls || /\.m3u8(?:[?#]|$)/i.test(url)) ? url : undefined} crossOrigin={result.options[index].tracks?.length?'anonymous':undefined} key={url} playsInline preload="metadata" className="h-full w-full object-contain"
+      <div ref={playerBox} style={{containerType:'inline-size'}}
+        data-resolved-provider={result.provider || result.sourceKey || 'Yorozuya'}
+        data-resolved-stream={result.options[index]?.label}
+        data-source-resolution-ms={startupResolutionMs ?? undefined}
+        data-first-frame-ms={startupFirstFrameMs ?? undefined}
+        className={`group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-black shadow-[0_20px_56px_-20px_rgba(0,0,0,0.65)] ring-1 ring-inset ring-white/5 ${dimLights?'z-50 shadow-[0_0_80px_rgba(229,154,82,0.14)]':''}`}>
+        <video ref={video} src={!isHlsOption(result.options[index]) ? url : undefined} crossOrigin={result.options[index].tracks?.length?'anonymous':undefined} key={url} playsInline preload="metadata" className="h-full w-full object-contain"
           onClick={e=>{const v=e.currentTarget; if(v.paused) void v.play().catch(()=>{}); else v.pause();}}
           onLoadedMetadata={e=>{
-            setVideoReady(true);
             setPlaybackState('ready');
             const v=e.currentTarget;
             v.playbackRate=speed;
@@ -690,9 +855,15 @@ export function AnimePahe({
             }
             if(autoplay) void v.play().catch(()=>{});
           }}
-          onLoadedData={()=>{setVideoReady(true);}}
+          onLoadedData={()=>{
+            setVideoReady(true);
+            if(startupStartedAt.current!==null) setStartupFirstFrameMs(Math.round(performance.now()-startupStartedAt.current));
+          }}
           onCanPlay={e=>{
             setVideoReady(true);
+            if(startupFirstFrameMs===null && startupStartedAt.current!==null) {
+              setStartupFirstFrameMs(Math.round(performance.now()-startupStartedAt.current));
+            }
             const v=e.currentTarget;
             if (!seekNeedsPlaybackRef.current || (v.paused && isTimeBuffered(v.buffered, v.currentTime))) setBuffering(false);
             if (v.paused) seekNeedsPlaybackRef.current=false;
@@ -741,6 +912,7 @@ export function AnimePahe({
             label:lvl.height ? `${lvl.height}p` : lvl.bitrate ? `${Math.round(lvl.bitrate/1000)}k` : `Level ${i+1}`
           }))}
           quality={quality}
+          activeQualityLabel={activeQualityLabel}
           onQualityChange={next=>{setQuality(next); if(hlsRef.current) hlsRef.current.currentLevel=next;}}
           speed={speed}
           onSpeedChange={handleSpeedChange}

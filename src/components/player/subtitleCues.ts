@@ -51,8 +51,104 @@ function parseTimestamp(value: string) {
   return hours * 3600 + minutes * 60 + seconds;
 }
 
+function parseAssTimestamp(value: string) {
+  const match = /^(\d+):(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/.exec(value.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  const fracRaw = match[4] ?? '0';
+  const frac = Number(fracRaw) / Math.pow(10, fracRaw.length);
+  if (![hours, minutes, seconds, frac].every(Number.isFinite)) return null;
+  return hours * 3600 + minutes * 60 + seconds + frac;
+}
+
+function cleanAssText(raw: string): string {
+  // Skip vector drawing commands (e.g. {\p1}m 0 0 l 10 10)
+  if (/\{\\p[1-9]\d*/i.test(raw)) return '';
+  return raw
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/\\N/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\h/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .trim();
+}
+
+function parseAssCues(input: string): ParsedSubtitleCue[] {
+  const lines = input.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const cues: ParsedSubtitleCue[] = [];
+  let inEvents = false;
+  let startIdx = 1;
+  let endIdx = 2;
+  let textIdx = 9;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^\[Events\]$/i.test(line)) {
+      inEvents = true;
+      continue;
+    }
+    if (/^\[[^\]]+\]$/.test(line)) {
+      inEvents = false;
+      continue;
+    }
+    if (!inEvents) continue;
+
+    if (/^Format:/i.test(line)) {
+      const cols = line
+        .slice('Format:'.length)
+        .split(',')
+        .map((c) => c.trim().toLowerCase());
+      const s = cols.indexOf('start');
+      const e = cols.indexOf('end');
+      const t = cols.indexOf('text');
+      if (s >= 0) startIdx = s;
+      if (e >= 0) endIdx = e;
+      if (t >= 0) textIdx = t;
+      continue;
+    }
+
+    if (!/^Dialogue:/i.test(line)) continue;
+    const payload = line.slice('Dialogue:'.length).trimStart();
+    // Split only up to textIdx so commas inside dialogue text remain intact.
+    const parts: string[] = [];
+    let rest = payload;
+    for (let i = 0; i < textIdx; i += 1) {
+      const comma = rest.indexOf(',');
+      if (comma < 0) break;
+      parts.push(rest.slice(0, comma).trim());
+      rest = rest.slice(comma + 1);
+    }
+    if (parts.length < Math.max(startIdx, endIdx) + 1) continue;
+    const start = parseAssTimestamp(parts[startIdx]);
+    const end = parseAssTimestamp(parts[endIdx]);
+    const text = cleanAssText(rest);
+    if (start !== null && end !== null && end > start && text) {
+      cues.push({ start, end, text });
+    }
+  }
+
+  return cues.sort((a, b) => a.start - b.start);
+}
+
 export function parseSubtitleCues(input: string): ParsedSubtitleCue[] {
-  const blocks = input.replace(/^\uFEFF/, '').replace(/\r/g, '').split(/\n\s*\n/);
+  const cleaned = input.replace(/^\uFEFF/, '');
+  const trimmed = cleaned.trimStart();
+  if (!trimmed || /^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed) || /^[\[{]/.test(trimmed)) {
+    // Reject HTML/JSON/empty payloads explicitly, except ASS/SSA sections like [Script Info] or [Events].
+    if (!/^\[(?:Script Info|V4\+? Styles|Events)\]/i.test(trimmed)) {
+      return [];
+    }
+  }
+
+  if (/^\[(?:Script Info|V4\+? Styles|Events)\]/im.test(cleaned) && /^Dialogue:/im.test(cleaned)) {
+    return parseAssCues(cleaned);
+  }
+
+  const blocks = cleaned.replace(/\r/g, '').split(/\n\s*\n/);
   const cues: ParsedSubtitleCue[] = [];
   for (const block of blocks) {
     const lines = block.split('\n').map((line) => line.trim()).filter(Boolean);

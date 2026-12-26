@@ -1,6 +1,6 @@
 import { resolveOnlineEpisode } from '@/lib/scraper/online';
 import { authorizedHlsProvider } from '@/lib/streaming/providers/authorized-hls';
-import { resolveAnikoto } from '@/lib/scraper/anikoto';
+import { fetchAnikotoSkipTimes, resolveAnikoto } from '@/lib/scraper/anikoto';
 import { resolveMiruro } from '@/lib/scraper/miruro';
 import { resolveTmdbAnime } from '@/lib/scraper/tmdbAnime';
 import { animeGG } from '@/lib/scraper/animegg';
@@ -180,12 +180,25 @@ export async function GET(req: Request) {
   }
 
   const alternative = params.get('alternative')?.trim().slice(0, 160) || undefined;
+  const mediaType = params.get('mediaType')?.trim().toLowerCase() || undefined;
+  const storyId = params.get('storyId')?.trim().slice(0, 160) || undefined;
   const malRaw = Number(params.get('mal'));
   const mal = Number.isSafeInteger(malRaw) && malRaw > 0 ? malRaw : undefined;
   const aniRaw = Number(params.get('ani'));
   const ani = Number.isSafeInteger(aniRaw) && aniRaw > 0 ? aniRaw : undefined;
 
-  const dedupeKey = `${rawSource}:${title.toLowerCase()}:${year}:${episode}:${mal ?? ''}:${ani ?? ''}`;
+  // Skip timings are optional playback decoration. Let the client request
+  // them after the stream is already ready instead of blocking source startup.
+  if (params.get('skipTimes') === '1') {
+    if (!mal) {
+      return Response.json({ intro: null, outro: null, durationMs: 0 }, { headers });
+    }
+    const skipStartedAt = Date.now();
+    const skipTimes = await fetchAnikotoSkipTimes(mal, episode);
+    return Response.json({ ...skipTimes, durationMs: Date.now() - skipStartedAt }, { headers });
+  }
+
+  const dedupeKey = `${rawSource}:${mediaType ?? ''}:${storyId ?? ''}:${title.toLowerCase()}:${year}:${episode}:${mal ?? ''}:${ani ?? ''}`;
   const timeoutMs = PROVIDER_TIMEOUTS[rawSource] ?? 9_000;
   const startedAt = Date.now();
 
@@ -196,10 +209,18 @@ export async function GET(req: Request) {
           return resolveOnlineEpisode({ title, year, episode, mal, alternative });
         }
         if (rawSource === 'binge') {
-          return resolveTmdbAnime(title, year, episode, alternative);
+          const resolved = await resolveTmdbAnime(title, year, episode, alternative, {
+            storyId,
+            mal,
+            ani,
+          });
+          if (mediaType === 'anime' && resolved && (resolved.mediaType !== 'anime' || resolved.episode !== episode)) {
+            return null;
+          }
+          return resolved;
         }
         if (rawSource === 'anikoto') {
-          return resolveAnikoto(title, episode, alternative, mal);
+          return resolveAnikoto(title, episode, alternative, mal, false);
         }
         if (rawSource === 'miruro') {
           return resolveMiruro(title, episode, ani, mal);

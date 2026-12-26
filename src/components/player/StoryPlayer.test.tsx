@@ -290,10 +290,12 @@ it('defaults Shinpachi to vault-6-direct-1 and falls back to the first option wh
     if (!url.includes('/api/animepahe')) return Response.json(null);
     if (!url.includes('source=miruro')) return Response.json({
       title: story.title,
+      sourceKey: 'anikoto',
       options: [{ url: 'https://media.example/anikoto-sub.mp4', label: 'Subbed · Anikoto' }],
     });
     return Response.json({
       title: story.title,
+      sourceKey: 'miruro',
       options: [
         { url: 'https://media.example/icarus.mp4', label: 'Subbed · icarus-1-1' },
         { url: 'https://media.example/cf.mp4', label: 'Subbed · cf01a14a6b812971c1a9197cd89' },
@@ -305,8 +307,16 @@ it('defaults Shinpachi to vault-6-direct-1 and falls back to the first option wh
   vi.stubGlobal('fetch', request);
   const view = render(<StoryPlayer story={story} />);
   await waitFor(() => expect(view.container.querySelector('video')?.src).toBe('https://media.example/anikoto-sub.mp4'));
-  choose('Source', 'Shinpachi');
+  await waitFor(() => expect(screen.getByLabelText('Source')).toHaveTextContent('Yorozuya · Subbed · Anikoto'));
+  fireEvent.click(screen.getByLabelText('Source'));
+  expect(screen.getByRole('option', { name: 'Yorozuya' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('option', { name: 'Automatic' })).toHaveAttribute('aria-selected', 'false');
+  fireEvent.click(screen.getByRole('option', { name: 'Shinpachi' }));
   await waitFor(() => expect(view.container.querySelector('video')?.src).toBe('https://media.example/vault.mp4'));
+  await waitFor(() => expect(screen.getByLabelText('Source')).toHaveTextContent('Shinpachi · Subbed · vault-6-direct-1'));
+  fireEvent.click(screen.getByLabelText('Source'));
+  expect(screen.getByRole('option', { name: 'Shinpachi' })).toHaveAttribute('aria-selected', 'true');
+  fireEvent.keyDown(document, { key: 'Escape' });
 
   fireEvent.click(screen.getByTitle('Stream / Audio'));
   expect(screen.getByRole('button', { name: 'Subbed · icarus-1-1' })).toBeInTheDocument();
@@ -417,6 +427,38 @@ it('recovers Frieren episode 2 on Sadaharu when Yorozuya returns 503',async()=>{
   await waitFor(() => expect(screen.getByLabelText('Source')).toHaveTextContent('Sadaharu'));
   expect(container.querySelector('video')?.src).toBe('https://cdn.example/2.mp4');
 });
+
+it('starts an automatic fallback while Yorozuya is still resolving and reports the selected stream startup',async()=>{
+  const story=CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
+  let yorozuyaSignal:AbortSignal|undefined;
+  const request=vi.fn((url:string,init?:RequestInit)=>{
+    if(url.includes('/api/animepahe') && url.includes('source=anikoto')) {
+      yorozuyaSignal=init?.signal ?? undefined;
+      return new Promise<Response>((_,reject)=>{
+        yorozuyaSignal?.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});
+      });
+    }
+    if(url.includes('/api/animepahe') && url.includes('source=miruro')) {
+      return Promise.resolve(Response.json({provider:'Miruro',options:[
+        {url:'https://media.example/fast.mp4',label:'Subbed · fast-stream'},
+      ]}));
+    }
+    return Promise.resolve(Response.json(null));
+  });
+  vi.stubGlobal('fetch',request);
+  const view=render(<StoryPlayer story={story}/>);
+  const source=await screen.findByLabelText('Source',{},{timeout:2500});
+  await waitFor(()=>expect(source).toHaveTextContent('Shinpachi · Subbed · fast-stream'),{timeout:2500});
+  expect(yorozuyaSignal?.aborted).toBe(true);
+  const video=view.container.querySelector('video')!;
+  const frame=view.container.querySelector('[data-resolved-provider]');
+  expect(frame).toHaveAttribute('data-resolved-provider','Miruro');
+  expect(frame).toHaveAttribute('data-resolved-stream','Subbed · fast-stream');
+  expect(Number(frame?.getAttribute('data-source-resolution-ms'))).toBeGreaterThan(0);
+  fireEvent.loadedData(video);
+  await waitFor(()=>expect(Number(frame?.getAttribute('data-first-frame-ms'))).toBeGreaterThan(0));
+});
+
 it('uses returned episode art, normalizes repeated prefixes, and shows missing images',async()=>{
   const story=CURATED_STORIES.find(s=>s.id==='frieren-anime')!;
   vi.stubGlobal('fetch',vi.fn(async(url:string)=>url.includes('source=binge')

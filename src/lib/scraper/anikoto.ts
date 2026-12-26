@@ -144,7 +144,7 @@ type AniSkipResponse = {
   results?: { skipType?: string; interval?: { startTime?: number; endTime?: number } }[];
 };
 
-async function fetchAniSkip(
+export async function fetchAnikotoSkipTimes(
   malId: number,
   episode: number
 ): Promise<{ intro: { start: number; end: number } | null; outro: { start: number; end: number } | null }> {
@@ -178,7 +178,8 @@ export async function resolveAnikoto(
   title: string,
   episode: number,
   alternative?: string,
-  mal?: number
+  mal?: number,
+  includeSkipMetadata = true
 ) {
   const names = [...new Set([title, alternative].filter((s): s is string => !!s?.trim()))];
   const accepted = new Set(names.map(normalize).filter(Boolean));
@@ -268,7 +269,9 @@ export async function resolveAnikoto(
   const needsSkipFallback =
     (Boolean(subStream?.sources[0]?.url) && !hasSubSkip) ||
     (Boolean(dubStream?.sources[0]?.url) && !hasDubSkip);
-  const aniSkip = needsSkipFallback ? await fetchAniSkip(resolvedMal, episode) : { intro: null, outro: null };
+  const aniSkip = needsSkipFallback && includeSkipMetadata
+    ? await fetchAnikotoSkipTimes(resolvedMal, episode)
+    : { intro: null, outro: null };
 
   if (subStream?.sources[0]?.url) {
     options.push({
