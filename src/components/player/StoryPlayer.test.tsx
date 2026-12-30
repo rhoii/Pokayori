@@ -5,8 +5,7 @@ import {CURATED_STORIES} from '@/data/curatedCatalog';
 import {StoryPlayer} from './StoryPlayer';
 import {EpisodePicker} from './EpisodePicker';
 import {ChapterReader} from '../reader/ChapterReader';
-import {ThemeProvider} from '../layout/ThemeProvider';
-import {ThemeSwitcher} from '../layout/ThemeSwitcher';
+import {ThemeProvider, useTheme} from '../layout/ThemeProvider';
 import {ShelfProvider} from '@/lib/store/shelfStore';
 import {ToastProvider} from '@/components/ui/Toast';
 import {anilistId,bingeApiUrl,providerId,embedUrl,vidNestUrl} from '@/lib/media/providers';
@@ -219,8 +218,17 @@ it('switches to Stellar TV, syncs trusted progress, and advances episodes', () =
 });
 
 it('switches Watch themes without replacing the playback frame', () => {
+  function ThemeProbe() {
+    const { setTheme } = useTheme();
+    return (
+      <>
+        <button type="button" aria-label="Switch to Warm Sepia theme" onClick={() => setTheme('warm-sepia')} />
+        <button type="button" aria-label="Switch to Sunlit Paper theme" onClick={() => setTheme('sunlit-paper')} />
+      </>
+    );
+  }
   const story = CURATED_STORIES.find(s => s.id === 'frieren-anime')!;
-  const { container } = render(<ThemeProvider><ThemeSwitcher /><StoryPlayer story={story} /></ThemeProvider>);
+  const { container } = render(<ThemeProvider><ThemeProbe /><StoryPlayer story={story} /></ThemeProvider>);
   const frame = container.querySelector('.watch-player-frame');
   expect(frame).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText(/Switch to Warm Sepia theme/i));

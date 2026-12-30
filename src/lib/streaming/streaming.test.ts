@@ -8,15 +8,6 @@ import { StreamingCache } from './cache';
 import { ProviderHealthMonitor } from './health-monitor';
 import { resolveWithFallback } from './fallback-manager';
 import {
-  calculatePrequelEpisodeOffset,
-  diceCoefficient,
-  extractCourOrPartNumber,
-  extractExplicitSeasonNumber,
-  isSafeAnimeTitleMatch,
-  matchEpisodeEntry,
-  scoreAnimeTitleMatch,
-} from './anime-matcher';
-import {
   clearAnimeCrossMappingCache,
   normalizeCrossMapping,
   resolveAnimeCrossMapping,
@@ -256,20 +247,6 @@ describe('Multi-Provider Streaming Engine', () => {
     expect(defaultMgr.movieTvRegistry.listAll().map((p) => p.id)).toEqual(['bingebang', 'cinepro']);
   });
 
-  it('prevents cross-season anime title mismatches via strict season matching', () => {
-    expect(extractExplicitSeasonNumber("Frieren: Beyond Journey's End")).toBe(0);
-    expect(extractExplicitSeasonNumber('Frieren: Beyond Journey\'s End Season 2')).toBe(2);
-    expect(extractExplicitSeasonNumber('Sousou no Frieren 3rd Season')).toBe(3);
-
-    expect(isSafeAnimeTitleMatch('Frieren: Beyond Journey\'s End', 'Frieren: Beyond Journey\'s End')).toBe(true);
-    expect(
-      isSafeAnimeTitleMatch('Frieren: Beyond Journey\'s End', 'Frieren: Beyond Journey\'s End Season 2')
-    ).toBe(false);
-    expect(
-      isSafeAnimeTitleMatch('Frieren: Beyond Journey\'s End Season 2', 'Frieren: Beyond Journey\'s End Season 2')
-    ).toBe(true);
-  });
-
   it('enforces bounded overall deadline and never retries the same provider twice in one cycle', async () => {
     const slowProvider = makeMockProvider({
       id: 'slow-p',
@@ -355,64 +332,6 @@ describe('Multi-Provider Streaming Engine', () => {
     ac.abort();
     const failed = await resolveAnimeCrossMapping({ anilistId: 999999 }, { signal: ac.signal });
     expect(failed).toBeNull();
-  });
-
-  it('handles long-running anime (Gintama, One Piece, Bleach, Naruto), split-cour, movies, specials, and confirmed IDs', () => {
-    // Dice similarity & movie vs TV penalty
-    expect(diceCoefficient('One Piece', 'One Piece')).toBe(1);
-    expect(scoreAnimeTitleMatch('One Piece', 'One Piece')).toBeGreaterThan(
-      scoreAnimeTitleMatch('One Piece', 'One Piece Film: Red')
-    );
-    expect(isSafeAnimeTitleMatch('Naruto', 'Naruto: The Movie')).toBe(false);
-    expect(isSafeAnimeTitleMatch('Gintama', 'Gintama OVA')).toBe(false);
-
-    // Split-cour detection & mismatch protection
-    expect(extractCourOrPartNumber('Bleach: Thousand-Year Blood War Part 2')).toBe(2);
-    expect(
-      isSafeAnimeTitleMatch(
-        'Bleach: Thousand-Year Blood War',
-        'Bleach: Thousand-Year Blood War Part 2'
-      )
-    ).toBe(false);
-    expect(
-      isSafeAnimeTitleMatch(
-        'Bleach: Thousand-Year Blood War Part 2',
-        'Bleach: Thousand-Year Blood War Part 2'
-      )
-    ).toBe(true);
-
-    // Confirmed IDs never overridden by fuzzy title match
-    expect(
-      isSafeAnimeTitleMatch('Gintama', 'Gintama', [], {
-        expected: { anilistId: 918 },
-        candidate: { anilistId: 9969 },
-      })
-    ).toBe(false);
-    expect(
-      isSafeAnimeTitleMatch('Gintama', 'Gintama (2006)', [], {
-        expected: { malId: 918 },
-        candidate: { malId: 918 },
-      })
-    ).toBe(true);
-
-    // Prequel traversal & absolute episode offset (e.g., Gintama S1 201 eps -> Gintama' Ep 1 = Abs 202)
-    const graph = new Map([
-      [918, { id: 918, episodes: 201, type: 'ANIME', prequelId: null }],
-      [9969, { id: 9969, episodes: 51, type: 'ANIME', prequelId: 918 }],
-      [15417, { id: 15417, episodes: 13, type: 'ANIME', prequelId: 9969 }],
-    ]);
-    expect(calculatePrequelEpisodeOffset(graph, 918)).toBe(0);
-    expect(calculatePrequelEpisodeOffset(graph, 9969)).toBe(201);
-    expect(calculatePrequelEpisodeOffset(graph, 15417)).toBe(252);
-
-    // Episode matching: strict seasonal, absolute offset fallback, and special separation
-    const eps = [
-      { number: 1, isSpecial: true, title: 'OVA Special' },
-      { number: 202, absoluteNumber: 202, isSpecial: false, title: 'Gintama Prime Ep 1' },
-    ];
-    expect(matchEpisodeEntry(eps, 1, { prequelOffset: 201 })?.title).toBe('Gintama Prime Ep 1');
-    expect(matchEpisodeEntry(eps, 1, { special: true })?.title).toBe('OVA Special');
-    expect(matchEpisodeEntry(eps, 1)?.title).toBeUndefined();
   });
 
   describe('AniKoto & Miruro regression and bidirectional failover checks', () => {

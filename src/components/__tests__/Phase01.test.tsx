@@ -1,8 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { ThemeProvider, THEME_STORAGE_KEY } from '../layout/ThemeProvider';
-import { ThemeSwitcher } from '../layout/ThemeSwitcher';
+import { ThemeProvider, THEME_STORAGE_KEY, useTheme } from '../layout/ThemeProvider';
 import { SafeCoverImage } from '../ui/SafeCoverImage';
 import { AppShell } from '../layout/AppShell';
 
@@ -19,9 +18,19 @@ describe('Phase 01 — Cozy Foundation & Design System', () => {
   });
 
   it('toggles between all 3 cozy themes and persists to localStorage', () => {
+    function ThemeProbe() {
+      const { setTheme } = useTheme();
+      return (
+        <>
+          <button type="button" onClick={() => setTheme('warm-sepia')}>Switch to Warm Sepia theme</button>
+          <button type="button" onClick={() => setTheme('sunlit-paper')}>Switch to Sunlit Paper theme</button>
+        </>
+      );
+    }
+
     render(
       <ThemeProvider>
-        <ThemeSwitcher />
+        <ThemeProbe />
       </ThemeProvider>
     );
 

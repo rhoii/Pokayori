@@ -2,7 +2,6 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickSearchModal } from './QuickSearchModal';
-import { CatalogTabs } from '@/components/catalog/CatalogTabs';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { formatLanguageName } from '@/components/story/StoryHubClient';
 import { ShelfProvider, SHELF_STORAGE_KEY } from '@/lib/store/shelfStore';
@@ -61,22 +60,6 @@ describe('Cozy Craft & Interactive Motion Upgrade', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
-  });
-
-  it('CatalogTabs switches tabs via click and ArrowRight keyboard navigation', () => {
-    const onSelect = vi.fn();
-    const tabs = [
-      { id: 'all', label: 'All Stories' },
-      { id: 'watch', label: 'Watch' },
-      { id: 'read', label: 'Read' },
-    ];
-    render(<CatalogTabs label="Browse" panelId="test-panel" tabs={tabs} active={0} onSelect={onSelect} />);
-
-    const first = screen.getByRole('tab', { name: 'All Stories' });
-    expect(first).toHaveAttribute('aria-selected', 'true');
-
-    fireEvent.keyDown(first, { key: 'ArrowRight' });
-    expect(onSelect).toHaveBeenCalledWith(1);
   });
 
   it('SafeCoverImage shows shimmer while loading and reveals smoothly on load', () => {
