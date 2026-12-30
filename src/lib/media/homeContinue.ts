@@ -72,6 +72,7 @@ export function readContinueSignals(storage: Storage): ContinueSignal[] {
       const read = /^pokayori:chapter:(.+):resume-number$/.exec(key);
       if (read) {
         const id = read[1];
+        if (animeRecoveryDismissed(id)) continue;
         const chapterId = storage.getItem('pokayori:chapter:' + id);
         const chapter = storage.getItem(key);
         if (!chapterId || !chapter) continue;
@@ -84,6 +85,7 @@ export function readContinueSignals(storage: Storage): ContinueSignal[] {
       const reading = /^pokayori:chapter:(.+):reading-progress$/.exec(key);
       if (reading) {
         const id = reading[1];
+        if (animeRecoveryDismissed(id)) continue;
         const progress = readReadingProgress(storage, id);
         if (!progress) continue;
         let hash = 0;

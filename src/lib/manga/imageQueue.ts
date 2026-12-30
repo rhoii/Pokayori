@@ -10,18 +10,64 @@ export interface PageLoadEntry {
   aspectRatio?: number;
 }
 
-// A refreshed MangaDex node may change hosts while retaining the same page
-// paths. Other URL changes cannot safely establish page identity.
+function unwrapReaderPageUrl(raw: string): string {
+  if (raw.startsWith('/api/chapters/page?')) {
+    try {
+      const parsed = new URL(raw, 'https://pokayori.local');
+      const inner = parsed.searchParams.get('url');
+      if (inner) return inner;
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+function normalizedPageIdentity(raw: string): { host: string; kind: 'mangadex' | 'mangakatana' | 'komga' | 'other'; key: string } | null {
+  const unwrapped = unwrapReaderPageUrl(raw);
+  if (unwrapped.startsWith('/api/chapters/komga-page?')) {
+    try {
+      const parsed = new URL(unwrapped, 'https://pokayori.local');
+      const bookId = parsed.searchParams.get('bookId') ?? '';
+      const page = parsed.searchParams.get('page') ?? '';
+      if (bookId && page) return { host: 'komga', kind: 'komga', key: `${bookId}:${page}` };
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const parsed = new URL(unwrapped);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host.endsWith('.mangadex.network') || host.endsWith('.mangadex.org')) {
+      return { host, kind: 'mangadex', key: `${parsed.pathname}${parsed.search}` };
+    }
+    if (host === 'mangakatana.com' || host.endsWith('.mangakatana.com')) {
+      // MangaKatana rotates signed `/token/<token>/<filename>` segments on every chapter fetch
+      const file = parsed.pathname.split('/').filter(Boolean).pop() ?? '';
+      return { host, kind: 'mangakatana', key: file.toLowerCase() };
+    }
+    return { host, kind: 'other', key: `${parsed.origin}${parsed.pathname}${parsed.search}` };
+  } catch {
+    return null;
+  }
+}
+
+// Validates that refreshed chapter pages represent the same chapter and page order
+// (including rotated MangaDex@Home hosts and refreshed MangaKatana /token/ URLs).
 export function sameChapterPages(previous: string[], refreshed: string[]): boolean {
   if (previous.length !== refreshed.length || !previous.length) return false;
   return previous.every((url, index) => {
-    if (url === refreshed[index]) return true;
-    try {
-      const a = new URL(url), b = new URL(refreshed[index]);
-      const node = (host: string) => host.endsWith('.mangadex.network') || host.endsWith('.mangadex.org');
-      return node(a.hostname) && node(b.hostname) && a.protocol === b.protocol &&
-        a.pathname === b.pathname && a.search === b.search;
-    } catch { return false; }
+    const aRaw = unwrapReaderPageUrl(url);
+    const bRaw = unwrapReaderPageUrl(refreshed[index]);
+    if (aRaw === bRaw) return true;
+    const a = normalizedPageIdentity(aRaw);
+    const b = normalizedPageIdentity(bRaw);
+    if (!a || !b || a.kind !== b.kind) return false;
+    if (a.kind === 'mangadex' || a.kind === 'mangakatana' || a.kind === 'komga') {
+      return Boolean(a.key) && a.key === b.key;
+    }
+    return a.key === b.key;
   });
 }
 
@@ -106,14 +152,14 @@ export function selectNextPagesToLoad(params: {
 export function createDeduplicatedRefresher<T>(
   fn: () => Promise<T | null>,
   minIntervalMs = 4000
-): () => Promise<T | null> {
+): (force?: boolean) => Promise<T | null> {
   let inFlight: Promise<T | null> | null = null;
   let lastResult: T | null = null;
   let lastCompletedAt = 0;
 
-  return () => {
+  return (force = false) => {
     if (inFlight) return inFlight;
-    if (lastResult && Date.now() - lastCompletedAt < minIntervalMs) {
+    if (!force && lastResult && Date.now() - lastCompletedAt < minIntervalMs) {
       return Promise.resolve(lastResult);
     }
     inFlight = fn()

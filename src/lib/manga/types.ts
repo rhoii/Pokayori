@@ -23,7 +23,7 @@ export interface MangaProviderInfo {
 export interface SeriesMatchQuery {
   title: string;
   alternativeTitles?: string[];
-  mediaType?: 'manga' | 'manhwa';
+  mediaType?: 'manga' | 'manhwa' | 'manhua';
   originalLanguage?: string | null;
   year?: number | null;
   author?: string | null;
@@ -124,5 +124,9 @@ export interface MangaChapterProvider {
     options: { language?: string; offset?: number; limit?: number },
     signal?: AbortSignal
   ): Promise<NormalizedChapterFeed>;
-  getChapterPages(chapterId: string, signal?: AbortSignal): Promise<NormalizedChapterPages>;
+  getChapterPages(
+    chapterId: string,
+    signal?: AbortSignal,
+    options?: { bypassCache?: boolean }
+  ): Promise<NormalizedChapterPages>;
 }

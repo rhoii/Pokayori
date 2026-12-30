@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="app-shell flex min-h-screen flex-col overflow-x-clip bg-bg text-ink md:pl-16">
+    <div className="app-shell flex min-h-screen flex-col overflow-x-clip bg-bg text-ink">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[160] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-ink"
@@ -122,7 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           headerHidden ? '-translate-y-full' : 'translate-y-0'
         }`}
       >
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8 md:justify-end lg:px-10">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8 md:justify-end lg:px-10">
           <div className="flex items-center gap-7 md:hidden">
             <Link
               href="/"
@@ -140,9 +140,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setQuickSearchOpen(true)}
               aria-label="Search Pokayori"
-              className="pk-touch-target inline-flex h-9 items-center gap-2 rounded-full bg-surface/80 px-3.5 text-xs text-muted transition-colors hover:bg-surface hover:text-ink sm:w-52 lg:w-60"
+              className="pk-touch-target inline-flex h-10 items-center gap-2 rounded-full border border-border-subtle bg-surface/90 px-4 text-sm font-medium text-muted transition-colors hover:bg-surface hover:text-ink sm:w-52 lg:w-60"
             >
-              <Search size={14} strokeWidth={1.85} className="shrink-0 text-muted" aria-hidden="true" />
+              <Search size={16} strokeWidth={1.85} className="shrink-0 text-muted" aria-hidden="true" />
               <span className="sm:hidden">Search</span>
               <span className="hidden flex-1 truncate text-left sm:inline">Find a story...</span>
               <kbd className="hidden rounded bg-bg/80 px-1.5 py-0.5 text-xs text-muted sm:inline">
@@ -157,13 +157,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         id="main-content"
-        className={`mx-auto w-full max-w-7xl flex-1 px-5 pb-4 sm:px-8 md:pb-10 lg:px-10 ${pathname === '/explore' || pathname?.startsWith('/explore/') || pathname === '/shelf' ? 'pt-3 sm:pt-4 md:pt-5' : 'pt-8 md:pt-5'}`}
+        className={`mx-auto w-full max-w-[var(--container-max)] flex-1 px-[var(--page-gutter)] pb-6 md:pb-12 ${pathname === '/explore' || pathname?.startsWith('/explore/') || pathname === '/shelf' ? 'pt-4 sm:pt-5 md:pt-7' : 'pt-8 md:pt-7'}`}
       >
         {children}
       </main>
 
-      <footer ref={footerRef} className="mobile-site-footer mt-8 bg-surface/35">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-8 py-7 text-xs text-muted lg:px-10">
+      <footer ref={footerRef} className="mobile-site-footer mt-12 bg-surface/35">
+        <div className="mx-auto flex max-w-[var(--container-max)] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-[var(--page-gutter)] py-8 text-xs text-muted">
           <div className="flex items-center gap-3">
             <PokayoriLogo showWordmark={false} />
             <span>
@@ -206,36 +206,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </button>
       )}
 
-      {/* Mobile Bottom Navigation (5 items, 44px+ targets, safe-area aware) */}
+      {/* Mobile Bottom Navigation (Midnight Bookshop walnut ledge + bookmark indicator) */}
       <nav
         aria-label="Mobile navigation"
-        className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface px-2 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 md:hidden"
+        className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
+        <div className="mx-auto grid max-w-md grid-cols-5 items-center gap-0.5">
           <Link
             href="/"
             aria-current={pathname === '/' ? 'page' : undefined}
-            className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-xs font-medium transition-colors ${
-              pathname === '/' ? 'text-ink' : 'text-muted hover:text-ink'
-            }`}
+            className="mobile-nav-item"
           >
-            <Home size={16} strokeWidth={1.85} className={pathname === '/' ? 'text-accent' : ''} aria-hidden="true" />
+            <Home size={19} strokeWidth={1.85} aria-hidden="true" />
             <span>Home</span>
           </Link>
 
           <Link
             href="/explore"
             aria-current={pathname?.startsWith('/explore') ? 'page' : undefined}
-            className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-xs font-medium transition-colors ${
-              pathname?.startsWith('/explore') ? 'text-ink' : 'text-muted hover:text-ink'
-            }`}
+            className="mobile-nav-item"
           >
-            <Compass
-              size={16}
-              strokeWidth={1.85}
-              className={pathname?.startsWith('/explore') ? 'text-accent' : ''}
-              aria-hidden="true"
-            />
+            <Compass size={19} strokeWidth={1.85} aria-hidden="true" />
             <span>Explore</span>
           </Link>
 
@@ -243,25 +234,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setQuickSearchOpen(true)}
             aria-label="Search"
-            className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-xs font-medium text-muted transition-colors hover:text-ink"
+            className="mobile-nav-item mobile-nav-search"
           >
-            <Search size={16} strokeWidth={1.85} aria-hidden="true" />
+            <span className="mobile-nav-search-ring" aria-hidden="true">
+              <Search size={18} strokeWidth={2} />
+            </span>
             <span>Search</span>
           </button>
 
           <Link
             href="/shelf"
             aria-current={pathname?.startsWith('/shelf') ? 'page' : undefined}
-            className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-xs font-medium transition-colors ${
-              pathname?.startsWith('/shelf') ? 'text-ink' : 'text-muted hover:text-ink'
-            }`}
+            className="mobile-nav-item"
           >
-            <Bookmark
-              size={16}
-              strokeWidth={1.85}
-              className={pathname?.startsWith('/shelf') ? 'text-accent' : ''}
-              aria-hidden="true"
-            />
+            <Bookmark size={19} strokeWidth={1.85} aria-hidden="true" />
             <span>Shelf</span>
           </Link>
 
@@ -270,11 +256,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setSettingsOpen(true)}
             aria-label="Settings"
             aria-expanded={settingsOpen}
-            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-xs font-medium transition-colors ${
-              settingsOpen ? 'text-accent' : 'text-muted hover:text-ink'
-            }`}
+            className="mobile-nav-item"
           >
-            <Settings size={16} strokeWidth={1.85} aria-hidden="true" />
+            <Settings size={19} strokeWidth={1.85} aria-hidden="true" />
             <span>Settings</span>
           </button>
         </div>

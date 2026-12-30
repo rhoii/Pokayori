@@ -64,7 +64,7 @@ export function ShelfBookcase({ entries, getCover, onSelect, readStorage, select
   const [expanded, setExpanded] = useState(false);
   const rowsId = useId();
   const width = availableWidth;
-  const gap = compact ? 8 : 18;
+  const gap = compact ? 10 : width < 960 ? 18 : 22;
   const bookWidth = displayBookDimensions(entries[0]?.storyId ?? '').width;
   const twoBookScale = (width - gap - 2) / (2 * bookWidth);
   const scale = compact && twoBookScale >= .8 && twoBookScale < 1

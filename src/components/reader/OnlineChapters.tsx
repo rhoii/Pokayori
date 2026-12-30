@@ -44,6 +44,7 @@ export type OnlineChapterItem = {
   chapter?: string | null;
   volume?: string | null;
   title?: string | null;
+  publishAt?: string | null;
   scanlationGroup?: string | null;
   scanlationGroupUrl?: string | null;
   pageCount?: number;
@@ -81,7 +82,7 @@ export interface ChapterNavAction {
   label: string;
   chapterNumber?: string | null;
   title?: string | null;
-  load: () => void;
+  load: (targetPage?: number) => void;
   prefetch?: () => void;
 }
 
@@ -91,6 +92,7 @@ export interface ChapterOpenMetadata {
   chapterTitle?: string | null;
   sourceId?: string;
   language?: string;
+  initialPage?: number;
   dataSaverUrls?: string[];
   expiresAt?: number;
   scanlationGroup?: string | null;
@@ -102,11 +104,38 @@ export interface ChapterOpenMetadata {
   prevChapter?: ChapterNavAction | null;
   alternateEdition?: ChapterNavAction | null;
   switchProvider?: ChapterNavAction | null;
-  refreshPages?: () => Promise<{
+  refreshPages?: (force?: boolean) => Promise<{
     pages: string[];
     dataSaverPages?: string[];
     expiresAt?: number;
   } | null>;
+}
+
+function formatModalChapterDate(iso?: string | null): { short: string; full: string } | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  const date = new Date(ms);
+  const full = date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const diffDays = Math.floor((Date.now() - ms) / 86_400_000);
+  if (diffDays >= 0) {
+    if (diffDays === 0) return { short: 'Today', full };
+    if (diffDays === 1) return { short: 'Yesterday', full };
+    if (diffDays < 7) return { short: `${diffDays}d ago`, full };
+  }
+  const sameYear = date.getUTCFullYear() === new Date().getUTCFullYear();
+  const short = date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
+  return { short, full };
 }
 
 function hostLabel(rawUrl: string): string {
@@ -222,6 +251,7 @@ export function OnlineChapters({
   const targetChapterNumberRef = useRef<string | null>(initialChapter ?? null);
   const targetChapterIdRef = useRef<string | null>(typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('chapterId') : null);
   const targetVolumeRef = useRef<string | null>(null);
+  const targetPageRef = useRef<number | null>(null);
   const availableProvidersRef = useRef<
     { id: string; displayName: string; sourceName: string; attributionUrl: string }[]
   >([]);
@@ -266,6 +296,17 @@ export function OnlineChapters({
   const [busy, setBusy] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const readAbortRef = useRef<AbortController | null>(null);
+  const lastAttemptRef = useRef<{
+    targetList: OnlineChapterItem[];
+    index: number;
+    provider: { displayName: string; sourceName: string; attributionUrl: string };
+    options?: {
+      chapterIdOverride?: string;
+      groupOverride?: string | null;
+      hasMore?: boolean;
+      batchOffset?: number;
+    };
+  } | null>(null);
   const catalogReqIdRef = useRef(0);
   const catalogCacheRef = useRef(new Map<string, ChapterCatalog>());
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -402,6 +443,7 @@ export function OnlineChapters({
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
       const qs = new URLSearchParams({ chapter: chapterId });
       if (activeProviderId !== 'mangakatana') qs.set('provider', activeProviderId);
+      if (options?.bypassCache) qs.set('refresh', '1');
       const request = new AbortController();
       const abort = () => request.abort();
       if (signal?.aborted) abort();
@@ -452,10 +494,24 @@ export function OnlineChapters({
         explicitNavigation?: boolean;
         hasMore?: boolean;
         batchOffset?: number;
+        bypassCache?: boolean;
+        targetPage?: number | null;
       }
     ) => {
       const item = targetList[i];
       if (!item) return;
+
+      lastAttemptRef.current = {
+        targetList,
+        index: i,
+        provider: activeProvider,
+        options: {
+          chapterIdOverride: options?.chapterIdOverride,
+          groupOverride: options?.groupOverride,
+          hasMore: options?.hasMore,
+          batchOffset: options?.batchOffset,
+        },
+      };
 
       const explicit = options?.explicitNavigation ?? true;
 
@@ -491,7 +547,9 @@ export function OnlineChapters({
 
       try {
         const activeChapterId = options?.chapterIdOverride ?? item.id;
-        const resolved = await fetchFreshPages(activeChapterId, providerId, controller.signal);
+        const resolved = await fetchFreshPages(activeChapterId, providerId, controller.signal, {
+          bypassCache: options?.bypassCache,
+        });
         if (controller.signal.aborted || reqId !== chapterReqIdRef.current) return;
 
         let nextIdx = i + 1;
@@ -559,7 +617,12 @@ export function OnlineChapters({
                       const manifest = { ...prefetched, fetchedAt: Date.now() };
                       // Preload only the first 2 pages at low priority
                       const firstPages = prefetched.pages.slice(0, 2);
-                      firstPages.forEach((url, pIdx) => {
+                      firstPages.forEach((rawUrl, pIdx) => {
+                        const preloadUrl =
+                          (providerId === 'mangakatana' || providerId === 'atsumaru') &&
+                          /^https:\/\//i.test(rawUrl)
+                            ? `/api/chapters/page?${new URLSearchParams({ url: rawUrl, provider: providerId }).toString()}`
+                            : rawUrl;
                         void sharedReaderImageCache.preload({
                           key: buildImageCacheKey({
                             provider: activeProvider.displayName,
@@ -569,7 +632,7 @@ export function OnlineChapters({
                             page: pIdx,
                             quality: 'original',
                           }),
-                          url,
+                          url: preloadUrl,
                           expiresAt: prefetched.expiresAt,
                           priority: 'low',
                           decode: true,
@@ -588,6 +651,7 @@ export function OnlineChapters({
             chapterTitle: item.title ?? null,
             sourceId: providerId,
             language,
+            initialPage: options?.targetPage ?? undefined,
             dataSaverUrls: resolved.dataSaverPages,
             expiresAt: resolved.expiresAt,
             scanlationGroup: activeGroup,
@@ -636,9 +700,11 @@ export function OnlineChapters({
             switchProvider: nextProviderCandidate
               ? {
                   label: `Switch to ${nextProviderCandidate.displayName}`,
-                  load: () => {
+                  load: (targetPage?: number) => {
                     targetChapterNumberRef.current = item.chapter ?? null;
                     targetVolumeRef.current = item.volume ?? null;
+                    targetPageRef.current =
+                      typeof targetPage === 'number' && targetPage >= 1 ? targetPage : null;
                     setOffset(0);
                     setProviderId(nextProviderCandidate.id);
                     try {
@@ -739,6 +805,30 @@ export function OnlineChapters({
           });
         }
         if (requestedId && !data.list.some(item => item.id === requestedId)) {
+          if (data.more) {
+            const query = new URLSearchParams(params);
+            for (let step = 1; step <= 10; step++) {
+              const nextOffset = offset + step * 100;
+              if (nextOffset > 9900) break;
+              query.set('offset', String(nextOffset));
+              const next = await fetchCatalog(query);
+              if (controller.signal.aborted || reqId !== catalogReqIdRef.current) return;
+              if (
+                Array.isArray(next.list) &&
+                next.list.some(
+                  (item) =>
+                    item.id === requestedId ||
+                    Boolean(item.alternatives?.some((alt) => alt.id === requestedId))
+                )
+              ) {
+                catalogCacheRef.current.set(query.toString(), next);
+                setOffset(nextOffset);
+                return;
+              }
+              if (!next.more) break;
+            }
+          }
+          lastAttemptRef.current = null;
           setLoadError('The selected chapter is unavailable in this source. Choose another chapter or source.');
           setStatus('');
           setCatalogLoading(false);
@@ -835,6 +925,7 @@ export function OnlineChapters({
         targetVolumeRef.current = null;
         targetChapterIdRef.current = null;
         if (targetCh && matchedChIdx < 0) {
+          lastAttemptRef.current = null;
           setLoadError("Chapter " + targetCh + " is unavailable in this source. Choose a chapter or another source.");
           setStatus("");
           return;
@@ -850,13 +941,16 @@ export function OnlineChapters({
                   data.list.findIndex((item: OnlineChapterItem) => !item.externalUrl)
                 );
 
+        const targetPage = targetPageRef.current;
+        targetPageRef.current = null;
         setIndex(initialIdx);
         if (!data.list[initialIdx]?.externalUrl) {
           // Initial load / Continue Reading restores saved page unless switching providers
           void readChapterAtRef.current(data.list, initialIdx, nextProvider, {
-            explicitNavigation: requestedId ? false : matchedChIdx >= 0,
+            explicitNavigation: targetPage ? false : requestedId ? false : matchedChIdx >= 0,
             hasMore,
             batchOffset: offset,
+            targetPage,
           });
         } else {
           setStatus('');
@@ -1032,8 +1126,13 @@ export function OnlineChapters({
             <button
               type="button"
               onClick={() => {
-                if (list.length > 0) {
-                  void readChapterAt(list, index, providerInfo, { explicitNavigation: true });
+                const attempt = lastAttemptRef.current;
+                if (attempt) {
+                  void readChapterAt(attempt.targetList, attempt.index, attempt.provider, {
+                    ...attempt.options,
+                    explicitNavigation: true,
+                    bypassCache: true,
+                  });
                 } else {
                   setRetry((n) => n + 1);
                 }
@@ -1327,57 +1426,67 @@ export function OnlineChapters({
                   : `Ch. ${item.chapter}`
                 : 'Special';
 
-              return (
-                <button
-                  key={item.id}
-                  ref={active ? activeRowRef : undefined}
-                  type="button"
-                  aria-current={active ? 'true' : undefined}
-                  onClick={() =>
-                    void readChapterAt(list, i, providerInfo, { explicitNavigation: true })
-                  }
-                  className={`relative flex w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors duration-150 ${
-                    active ? 'bg-elevated text-ink' : 'text-ink hover:bg-elevated/60'
-                  }`}
-                >
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-y-2 left-0 w-[2.5px] rounded-r-full bg-accent"
-                    />
-                  )}
-                  <div className="flex min-w-0 flex-1 items-baseline gap-3">
-                    <span
-                      className={`shrink-0 text-xs tabular-nums ${
-                        active ? 'font-semibold text-accent' : 'font-medium text-muted'
+                  const rowDate = formatModalChapterDate(item.publishAt);
+                  return (
+                    <button
+                      key={item.id}
+                      ref={active ? activeRowRef : undefined}
+                      type="button"
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() =>
+                        void readChapterAt(list, i, providerInfo, { explicitNavigation: true })
+                      }
+                      className={`relative flex w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors duration-150 ${
+                        active ? 'bg-elevated text-ink' : 'text-ink hover:bg-elevated/60'
                       }`}
                     >
-                      {chLabel}
-                    </span>
-                      <span
-                        className={`min-w-0 flex-1 break-words text-sm ${
-                        active ? 'font-semibold text-ink' : 'font-normal text-ink'
-                      }`}
-                    >
-                      {item.title || (item.chapter ? `Chapter ${item.chapter}` : item.label)}
-                    </span>
-                  </div>
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-2 left-0 w-[2.5px] rounded-r-full bg-accent"
+                        />
+                      )}
+                      <div className="flex min-w-0 flex-1 items-baseline gap-3">
+                        <span
+                          className={`shrink-0 text-xs tabular-nums ${
+                            active ? 'font-semibold text-accent' : 'font-medium text-muted'
+                          }`}
+                        >
+                          {chLabel}
+                        </span>
+                        <span
+                          className={`min-w-0 flex-1 break-words text-sm ${
+                            active ? 'font-semibold text-ink' : 'font-normal text-ink'
+                          }`}
+                        >
+                          {item.title || (item.chapter ? `Chapter ${item.chapter}` : item.label)}
+                        </span>
+                      </div>
 
-                  <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted">
-                    {rowGroup && <span className="hidden max-w-[7rem] truncate sm:inline">{rowGroup}</span>}
-                    {active ? (
-                      <span className="font-medium text-accent">Reading</span>
-                    ) : done ? (
-                      <Check size={13} className="text-accent" aria-label="Completed" />
-                    ) : savedPage > 1 ? (
-                      <span className="tabular-nums">p.{savedPage}</span>
-                    ) : null}
-                    {item.externalUrl && (
-                      <ExternalLink size={12} aria-hidden="true" className="text-muted" />
-                    )}
-                  </div>
-                </button>
-              );
+                      <div className="flex shrink-0 items-center gap-2.5 text-[11px] text-muted">
+                        {rowDate && (
+                          <time
+                            dateTime={item.publishAt ?? undefined}
+                            title={`Released ${rowDate.full}`}
+                            className="hidden tabular-nums text-muted/85 sm:inline"
+                          >
+                            {rowDate.short}
+                          </time>
+                        )}
+                        {rowGroup && <span className="hidden max-w-[7rem] truncate md:inline">{rowGroup}</span>}
+                        {active ? (
+                          <span className="font-medium text-accent">Reading</span>
+                        ) : done ? (
+                          <Check size={13} className="text-accent" aria-label="Completed" />
+                        ) : savedPage > 1 ? (
+                          <span className="tabular-nums">p.{savedPage}</span>
+                        ) : null}
+                        {item.externalUrl && (
+                          <ExternalLink size={12} aria-hidden="true" className="text-muted" />
+                        )}
+                      </div>
+                    </button>
+                  );
             })
           )}
         </div>

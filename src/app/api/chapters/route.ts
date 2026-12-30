@@ -36,7 +36,10 @@ export async function GET(req: Request) {
 
   try {
     if (chapter) {
-      const resolved = await registry.resolveChapterPages(chapter, providerParam, req.signal);
+      const bypassCache = params.get('refresh') === '1';
+      const resolved = await registry.resolveChapterPages(chapter, providerParam, req.signal, {
+        bypassCache,
+      });
       return Response.json(
         {
           pages: resolved.pages,
@@ -66,7 +69,9 @@ export async function GET(req: Request) {
     ];
 
     const mediaType =
-      mediaTypeParam === 'manhwa' || mediaTypeParam === 'manga' ? mediaTypeParam : undefined;
+      mediaTypeParam === 'manhwa' || mediaTypeParam === 'manga' || mediaTypeParam === 'manhua'
+        ? mediaTypeParam
+        : undefined;
 
     const language = params.get('language')?.trim().slice(0, 10) || 'en';
 
@@ -145,7 +150,7 @@ export async function GET(req: Request) {
       );
     }
     return Response.json(
-      { error: 'MangaDex unavailable', code: 'UPSTREAM_ERROR' },
+      { error: 'Chapter source unavailable. Please try again.', code: 'UPSTREAM_ERROR' },
       { status: 502, headers: { 'Cache-Control': 'private, no-store' } }
     );
   }

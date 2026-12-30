@@ -349,9 +349,23 @@ export class MangaDexProvider implements MangaChapterProvider {
       ),
     ].slice(0, 3);
 
-    const expectedLang =
+    const rawExpectedLang =
       query.originalLanguage?.toLowerCase() ??
-      (query.mediaType === 'manhwa' ? 'ko' : query.mediaType === 'manga' ? 'ja' : null);
+      (query.mediaType === 'manhwa'
+        ? 'ko'
+        : query.mediaType === 'manhua'
+          ? 'zh'
+          : query.mediaType === 'manga'
+            ? 'ja'
+            : null);
+    const expectedLangs =
+      rawExpectedLang === 'zh' || rawExpectedLang === 'zh-cn' || rawExpectedLang === 'zh-hk' || rawExpectedLang === 'cn'
+        ? ['zh', 'zh-hk']
+        : rawExpectedLang === 'ja' || rawExpectedLang === 'jp'
+          ? ['ja']
+          : rawExpectedLang === 'ko' || rawExpectedLang === 'kr'
+            ? ['ko']
+            : [];
 
     const seenById = new Map<string, NormalizedMangaSeries>();
 
@@ -365,8 +379,8 @@ export class MangaDexProvider implements MangaChapterProvider {
       qs.append('contentRating[]', 'safe');
       qs.append('contentRating[]', 'suggestive');
       qs.append('contentRating[]', 'erotica');
-      if (expectedLang && (expectedLang === 'ja' || expectedLang === 'ko' || expectedLang === 'zh')) {
-        qs.append('originalLanguage[]', expectedLang);
+      for (const lang of expectedLangs) {
+        qs.append('originalLanguage[]', lang);
       }
 
       const payload = await this.fetchJson<{ data?: MangaDexMangaRaw[] }>(
@@ -388,8 +402,8 @@ export class MangaDexProvider implements MangaChapterProvider {
       }
     }
 
-    // If language-filtered search yielded nothing, try one unfiltered search on primary title
-    if (seenById.size === 0 && expectedLang && searchTerms[0]) {
+    // If language-filtered search did not produce an acceptable match, try one unfiltered search
+    if (!selectBestSeriesMatch([...seenById.values()], query) && expectedLangs.length > 0 && searchTerms[0]) {
       const qs = new URLSearchParams();
       qs.set('limit', '15');
       qs.set('title', searchTerms[0]);
@@ -466,14 +480,20 @@ export class MangaDexProvider implements MangaChapterProvider {
     return feed;
   }
 
-  async getChapterPages(chapterId: string, signal?: AbortSignal): Promise<NormalizedChapterPages> {
+  async getChapterPages(
+    chapterId: string,
+    signal?: AbortSignal,
+    options?: { bypassCache?: boolean }
+  ): Promise<NormalizedChapterPages> {
     if (!UUID_REGEX.test(chapterId)) {
       throw new MangaProviderError('INVALID_REQUEST', 'Invalid MangaDex chapter ID.', 400);
     }
 
-    const priorFailure = this.unavailableChapters.get(chapterId);
-    if (priorFailure) {
-      throw priorFailure;
+    if (!options?.bypassCache) {
+      const priorFailure = this.unavailableChapters.get(chapterId);
+      if (priorFailure) {
+        throw priorFailure;
+      }
     }
 
     // Never permanently cache At-Home image URLs (tokens expire after 15 minutes)

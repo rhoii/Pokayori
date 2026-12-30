@@ -1152,7 +1152,7 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
             )}
           </div>
           {episodic && !titleUnavailable && (
-            <div className="flex shrink-0 gap-1">
+            <div className="flex shrink-0 gap-2">
               <Button variant="ghost" size="sm" className="pk-touch-target" aria-label="Previous episode"
                 disabled={!previousAvailable} onClick={selectPrevious}>
                 <SkipBack size={15} aria-hidden="true" /> Previous
@@ -1166,8 +1166,8 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
         </div>
 
         {!titleUnavailable && (sourceOptions.length > 0 || local) && (
-          <div ref={prefsMenu} className={`watch-toolbar relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1 ${dimLights ? 'z-[70]' : ''}`}>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <div ref={prefsMenu} className={`watch-toolbar relative flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 py-2 ${dimLights ? 'z-[70]' : ''}`}>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {sourceOptions.length > 0 && (
                 <Select menuClassName="watch-select-menu" aria-label="Source" size="sm" variant="ghost" value={local ? 'local' : resolvedSourceValue}
                   className="pk-touch-target max-w-full"
@@ -1195,7 +1195,7 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
                 <ScreeningToggleSwitch checked={auto} onChange={handleAutoChange} label="Auto next" />
               )}
             </div>
-            <div className="ml-auto flex flex-wrap items-center gap-0.5">
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
               {movieTv && server === 'BingeAPI' && type === 'tv' && <button type="button" className="pk-touch-target inline-flex items-center gap-1.5 rounded-lg px-2 text-xs text-muted hover:text-ink" onClick={() => void screening.toggle()}><Maximize size={15} /> Fullscreen</button>}
               <Button variant="ghost" size="sm" className="pk-touch-target" aria-pressed={dimLights}
                 onClick={() => setDimLights(!dimLights)}>

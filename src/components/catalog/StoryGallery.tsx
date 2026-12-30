@@ -78,7 +78,7 @@ function GalleryArtworkImage({ story, isExpanded, priority, prepare = false }: G
         }
       }}
       onError={() => setUsePoster(true)}
-      className="absolute inset-0 h-full w-full object-cover object-[center_22%]"
+      className={`absolute inset-0 h-full w-full object-cover object-[center_22%] transition-[transform,filter] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isExpanded ? 'scale-100 brightness-100' : 'scale-[1.06] brightness-[0.78] group-hover:scale-[1.03] group-hover:brightness-95'}`}
     />
   );
 }
@@ -128,7 +128,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
     if (idx === activeIndex) return;
     hoverTimerRef.current = window.setTimeout(() => {
       setActiveIndex(idx);
-    }, 175);
+    }, 90);
   };
 
   const cancelPendingExpand = () => {
@@ -167,7 +167,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   return (
     <section
       aria-label="Featured stories"
-      className="home-story-gallery md:relative md:left-1/2 md:w-[min(94.5vw,1800px)] md:-translate-x-1/2 md:px-8 lg:px-12"
+      className="home-story-gallery md:relative md:left-1/2 md:w-[min(calc(100vw-var(--rail-width)-1.5rem),1680px)] md:-translate-x-1/2 md:px-4 lg:px-8"
     >
       {/* Desktop & Tablet Widened Interactive Gallery */}
       <div
@@ -195,14 +195,14 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
               onMouseLeave={cancelPendingExpand}
               onFocus={() => { if (!restoringFocus.current) setActiveIndex(idx); }}
               style={{
-                transitionProperty: 'flex-grow, flex-basis',
-                transitionDuration: '580ms',
-                transitionTimingFunction: 'var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1))',
+                transitionProperty: 'flex-grow, box-shadow',
+                transitionDuration: '640ms',
+                transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
               }}
-              className={`featured-story-panel group relative cursor-pointer overflow-hidden rounded-xl bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`featured-story-panel group relative min-w-[56px] cursor-pointer overflow-hidden rounded-xl bg-surface will-change-[flex-grow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none lg:min-w-[76px] ${
                 isExpanded
-                  ? 'md:flex-[6.4] lg:flex-[8]'
-                  : 'min-w-[64px] md:flex-[1] lg:min-w-[76px] lg:flex-[1]'
+                  ? 'md:flex-[6.4_1_0%] lg:flex-[8_1_0%]'
+                  : 'md:flex-[1_1_0%] lg:flex-[1_1_0%]'
               }`}
             >
               <button ref={el => { artworkButtons.current[idx] = el; }} type="button" className="absolute inset-0 h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
@@ -225,13 +225,13 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
               {/* Staged Expanded Story Information (pauses fade-in until width opens; fades out fast) */}
               <div
                 aria-hidden={!isExpanded}
-                className={`featured-story-overlay absolute inset-x-0 bottom-0 z-10 p-9 lg:p-11 ${
+                className={`featured-story-overlay absolute inset-x-0 bottom-0 z-10 p-6 md:p-9 lg:p-11 motion-reduce:transition-none ${
                   isExpanded
-                    ? 'pointer-events-auto translate-y-0 opacity-100 transition-all duration-300 delay-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)]'
-                    : 'pointer-events-none translate-y-2 opacity-0 transition-all duration-150 ease-out'
+                    ? 'pointer-events-auto translate-y-0 opacity-100 transition-[opacity,transform] duration-[380ms] delay-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
+                    : 'pointer-events-none translate-y-3 opacity-0 transition-[opacity,transform] duration-150 ease-out'
                 }`}
               >
-                <div className="w-[min(480px,48vw)] space-y-3">
+                <div className="w-[min(30rem,46vw)] space-y-3">
                   <div className="flex items-center gap-2 featured-story-meta text-xs font-medium">
                     <span className="featured-story-accent">{FORMAT_LABEL[story.mediaType]}</span>
                     {story.year && (
@@ -262,7 +262,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                   )}
 
                   <div
-                    className="featured-story-actions flex items-center gap-2.5 pt-1.5"
+                    className="featured-story-actions flex flex-wrap items-center gap-2 pt-1 lg:gap-2.5 lg:pt-1.5"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Link

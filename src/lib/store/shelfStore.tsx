@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useToast } from '@/components/ui/Toast';
 import type { CustomList, ShelfEntry, ShelfStatus, StoryItem } from '@/types/story';
 import { classifyDisplayCategory } from '@/lib/catalog/classification';
-import { PROGRESS_CHANGED } from '@/lib/media/progressEvents';
+import { notifyProgressChanged, PROGRESS_CHANGED } from '@/lib/media/progressEvents';
 import { setAnimeRecoveryDismissed } from '@/lib/media/animeProgress';
 
 export const SHELF_STORAGE_KEY = 'pokayori_shelf_v1';
@@ -190,6 +190,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     }
     stateRef.current = next;
     setState(next);
+    notifyProgressChanged();
     return true;
   }, [showToast]);
 
@@ -246,7 +247,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       entries: [...prev.entries.slice(0, index), entry, ...prev.entries.slice(index)],
     }))) {
-      if (entry.mediaType === 'anime') setAnimeRecoveryDismissed(entry.storyId, false);
+      setAnimeRecoveryDismissed(entry.storyId, false);
       showToast({ message: `Restored to My Shelf: ${entry.title}`, tone: 'success' });
     }
   }, [persist, showToast]);
@@ -256,7 +257,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
     if (index < 0) return true;
     const entry = stateRef.current.entries[index];
     if (persist(prev => ({ ...prev, entries: prev.entries.filter(e => e.storyId !== storyId) }), options?.inlineFeedback)) {
-      if (entry.mediaType === 'anime') setAnimeRecoveryDismissed(storyId, true);
+      setAnimeRecoveryDismissed(storyId, true);
       if (!options?.inlineFeedback) showToast({
         message: `Removed from My Shelf: ${entry.title}`,
         actionLabel: 'Undo',
@@ -299,7 +300,7 @@ export function ShelfProvider({ children }: { children: React.ReactNode }) {
         updatedAt: new Date().toISOString(),
       };
       if (persist(prev => ({ ...prev, entries: [entry, ...prev.entries] }), options?.inlineFeedback)) {
-        if (story.mediaType === 'anime') setAnimeRecoveryDismissed(story.id, false);
+        setAnimeRecoveryDismissed(story.id, false);
         if (!options?.silent && !options?.inlineFeedback) showToast({
           message: `Added to My Shelf: ${story.title}`,
           tone: 'success',

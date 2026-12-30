@@ -92,9 +92,9 @@ export function ShelfClient({
     const nativeIds = new Set(animeBookmarkSignals(window.localStorage).map(item => item.id));
     const missing = readContinueSignals(window.localStorage).filter(signal => {
       if (entries.some(entry => entry.storyId === signal.id)) return false;
+      if (animeRecoveryDismissed(signal.id)) return false;
       if (signal.kind === 'read') return true;
-      return (nativeIds.has(signal.id) || /(?:^|-)anime(?:-|$)/.test(signal.id)) &&
-        !animeRecoveryDismissed(signal.id);
+      return nativeIds.has(signal.id) || /(?:^|-)anime(?:-|$)/.test(signal.id);
     });
     const controller = new AbortController();
     void Promise.all(missing.map(async signal => {
@@ -111,7 +111,7 @@ export function ShelfClient({
     })).then(stories => {
       if (controller.signal.aborted) return;
       for (const story of stories) {
-        if (story && (story.mediaType !== 'anime' || !animeRecoveryDismissed(story.id))) {
+        if (story && !animeRecoveryDismissed(story.id)) {
           upsertFromStory(story, 'in_progress', { silent: true });
         }
       }

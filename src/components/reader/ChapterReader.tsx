@@ -66,9 +66,10 @@ type Chapter = {
   attributionUrl?: string;
   chapterNumber?: string | null;
   chapterTitle?: string | null;
+  initialPage?: number;
   hasMoreChapters?: boolean;
   resetToTop?: boolean;
-  refreshPages?: () => Promise<{
+  refreshPages?: (force?: boolean) => Promise<{
     pages: string[];
     dataSaverPages?: string[];
     expiresAt?: number;
@@ -81,6 +82,51 @@ type Chapter = {
   alternateEdition?: ChapterNavAction | null;
   switchProvider?: ChapterNavAction | null;
 };
+
+function unwrapProxyPageUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  if (rawUrl.startsWith('/api/chapters/page?')) {
+    try {
+      const parsed = new URL(rawUrl, 'https://pokayori.local');
+      return parsed.searchParams.get('url');
+    } catch {
+      return null;
+    }
+  }
+  return rawUrl;
+}
+
+function buildProxyPageUrl(
+  rawUrl: string | null | undefined,
+  sourceId?: string,
+  retryNonce?: number
+): string | null {
+  const unwrapped = unwrapProxyPageUrl(rawUrl);
+  if (!unwrapped || !/^https:\/\//i.test(unwrapped)) return null;
+  const qs = new URLSearchParams({ url: unwrapped });
+  if (sourceId) qs.set('provider', sourceId);
+  if (retryNonce) qs.set('retry', String(retryNonce));
+  return `/api/chapters/page?${qs.toString()}`;
+}
+
+function withSameOriginRetryNonce(rawUrl: string, retryNonce: number): string {
+  if (!rawUrl.startsWith('/api/chapters/')) return rawUrl;
+  try {
+    const parsed = new URL(rawUrl, 'https://pokayori.local');
+    parsed.searchParams.set('retry', String(retryNonce));
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return rawUrl;
+  }
+}
+
+function isProxiedPageUrl(url: string | null | undefined): boolean {
+  return Boolean(url && url.startsWith('/api/chapters/page?'));
+}
+
+function providerRequiresRefererProxy(sourceId?: string): boolean {
+  return sourceId === 'mangakatana' || sourceId === 'atsumaru';
+}
 
 function getColumnWidthClass(width: ReaderWidth, mediaType?: 'manga' | 'manhwa'): string {
   if (width === 'compact') return 'max-w-[580px]';
@@ -146,8 +192,14 @@ function ReadingCanvas({
 
   const getUrlsForPage = useCallback(
     (idx: number, source: Chapter = chapterRef.current) => {
-      const original = source.urls[idx] ?? null;
-      const saver = source.dataSaverUrls?.[idx] ?? null;
+      const rawOriginal = source.urls[idx] ?? null;
+      const rawSaver = source.dataSaverUrls?.[idx] ?? null;
+      const wrap = (u: string | null) =>
+        u && providerRequiresRefererProxy(source.sourceId)
+          ? (buildProxyPageUrl(u, source.sourceId) ?? u)
+          : u;
+      const original = wrap(rawOriginal);
+      const saver = wrap(rawSaver);
       if (prefs.quality === 'data-saver' && saver) {
         return { primary: saver, fallback: original !== saver ? original : null };
       }
@@ -196,17 +248,20 @@ function ReadingCanvas({
     }
   }, [chapter.bookmark, chapter.resetToTop, immersive]);
 
-  // Restore saved reading position ONLY when reopening a saved session (not explicit chapter navigation)
+  // Restore saved reading position (or target page when switching providers from a failed page)
   useEffect(() => {
-    if (chapter.resetToTop) return;
+    if (chapter.resetToTop && !chapter.initialPage) return;
     try {
-      const saved = Number(localStorage.getItem(chapter.bookmark));
-      if (saved > 1 && saved <= count) {
-        setPage(saved);
-        requestedRef.current.add(saved - 1);
+      const requested =
+        chapter.initialPage && chapter.initialPage >= 1
+          ? Math.min(chapter.initialPage, count)
+          : Number(localStorage.getItem(chapter.bookmark));
+      if (requested > 1 && requested <= count) {
+        setPage(requested);
+        requestedRef.current.add(requested - 1);
         if (effectiveMode === 'vertical') {
           requestAnimationFrame(() => {
-            const target = pageRefs.current[saved - 1];
+            const target = pageRefs.current[requested - 1];
             if (!target) return;
             if (immersive && viewportRef.current) {
               const box = viewportRef.current;
@@ -221,7 +276,7 @@ function ReadingCanvas({
     } catch {
       /* Storage may be disabled */
     }
-  }, [chapter.bookmark, chapter.resetToTop, count, effectiveMode, immersive]);
+  }, [chapter.bookmark, chapter.initialPage, chapter.resetToTop, count, effectiveMode, immersive]);
 
   // Bounded-concurrency scheduler: promote idle/queued pages up to adaptive maxConcurrent
   useEffect(() => {
@@ -538,8 +593,13 @@ function ReadingCanvas({
   const handleImageLoad = useCallback((idx: number, imgEl: HTMLImageElement) => {
     clearTimeout(loadTimersRef.current[idx]);
     delete loadTimersRef.current[idx];
+    const hasDims = imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0;
+    if (!hasDims) {
+      // Treat 0x0 images (empty/corrupted payloads) as load errors so Retry recovery can run
+      return false;
+    }
     const cur = entriesRef.current[idx];
-    if (cur?.status === 'loaded' && cur.aspectRatio) return;
+    if (cur?.status === 'loaded' && cur.aspectRatio) return true;
     if (cur?.src) {
       const durationMs = Date.now() - cur.startedAt;
       if (idx === 0) {
@@ -552,9 +612,8 @@ function ReadingCanvas({
         durationMs,
       });
     }
-    const hasDims = imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0;
-    const isLandscape = hasDims && imgEl.naturalWidth > imgEl.naturalHeight * 1.15;
-    const aspectRatio = hasDims ? imgEl.naturalWidth / imgEl.naturalHeight : undefined;
+    const isLandscape = imgEl.naturalWidth > imgEl.naturalHeight * 1.15;
+    const aspectRatio = imgEl.naturalWidth / imgEl.naturalHeight;
 
     setEntries((prev) => {
       if (prev[idx]?.status === 'loaded' && prev[idx]?.aspectRatio === aspectRatio) {
@@ -573,6 +632,7 @@ function ReadingCanvas({
         },
       };
     });
+    return true;
   }, []);
 
   const handleImageError = useCallback(
@@ -591,27 +651,31 @@ function ReadingCanvas({
       }
 
       const { primary, fallback } = getUrlsForPage(idx);
+      const sourceId = chapterRef.current.sourceId;
+      const proxyPrimary = buildProxyPageUrl(primary, sourceId);
+      const proxyFallback = fallback ? buildProxyPageUrl(fallback, sourceId) : null;
 
-      // Retry the same page before changing quality or refreshing its manifest.
-      // Unmount the old image during backoff so a stalled request cannot win later.
+      // Stage 1: One fast retry for transient network hiccups (with retry nonce on same-origin proxy URLs)
       const retries = transientRetriesRef.current[idx] ?? 0;
-      if (retries < 2) {
+      if (attempt === 1 && retries < 1) {
         transientRetriesRef.current[idx] = retries + 1;
         const bookmark = chapterRef.current.bookmark;
-        const src = cur.src;
+        const retrySrc = withSameOriginRetryNonce(cur.src, Date.now());
         recordPerfMetric('retryCount', 1);
         setEntries(prev => ({ ...prev, [idx]: { ...prev[idx], status: 'retrying', src: null,
           errorReason: 'Retrying page…', startedAt: Date.now() } }));
         clearTimeout(retryTimersRef.current[idx]);
         retryTimersRef.current[idx] = setTimeout(() => {
           if (chapterRef.current.bookmark !== bookmark) return;
-          setEntries(prev => ({ ...prev, [idx]: { ...prev[idx], status: 'retrying', src,
+          setEntries(prev => ({ ...prev, [idx]: { ...prev[idx], status: 'retrying', src: retrySrc,
             errorReason: null, startedAt: Date.now() } }));
-        }, 600 * 2 ** retries);
+        }, 650);
         return;
       }
 
-      if (attempt === 1 && fallback && fallback !== cur?.src) {
+      // Stage 2: Try secondary mirror / alternate quality URL (aligned to exact page index)
+      if (attempt === 1 && fallback && unwrapProxyPageUrl(fallback) !== unwrapProxyPageUrl(cur.src)) {
+        const bookmark = chapterRef.current.bookmark;
         recordPerfMetric('retryCount', 1);
         setEntries((prev) => ({
           ...prev,
@@ -619,27 +683,30 @@ function ReadingCanvas({
             status: 'retrying',
             attempt: 2,
             src: null,
-            errorReason: reasonOverride || 'Switching image quality…',
+            errorReason: reasonOverride || 'Trying alternate mirror…',
             startedAt: Date.now(),
           },
         }));
         clearTimeout(retryTimersRef.current[idx]);
         retryTimersRef.current[idx] = setTimeout(() => {
+          if (chapterRef.current.bookmark !== bookmark) return;
           setEntries((prev) => ({
             ...prev,
             [idx]: {
               status: 'retrying',
               attempt: 2,
               src: fallback,
-              errorReason: 'Retrying page…',
+              errorReason: 'Loading from alternate mirror…',
               startedAt: Date.now(),
             },
           }));
-        }, 800);
+        }, 450);
         return;
       }
 
+      // Stage 3: Force-refresh chapter manifest (e.g. rotated MangaKatana tokens or expired MangaDex@Home nodes)
       if (attempt <= 2 && chapterRef.current.refreshPages) {
+        const bookmark = chapterRef.current.bookmark;
         recordPerfMetric('retryCount', 1);
         setEntries((prev) => ({
           ...prev,
@@ -653,42 +720,129 @@ function ReadingCanvas({
         }));
         clearTimeout(retryTimersRef.current[idx]);
         retryTimersRef.current[idx] = setTimeout(() => {
-          const bookmark = chapterRef.current.bookmark;
-          void chapterRef.current.refreshPages?.().catch(() => null).then((fresh) => {
+          void chapterRef.current.refreshPages?.(true).catch(() => null).then((fresh) => {
             if (chapterRef.current.bookmark !== bookmark) return;
+            let resolvedFreshRaw: string | null = null;
             if (fresh?.pages?.length && sameChapterPages(chapterRef.current.urls, fresh.pages)) {
               onUpdateUrls(fresh.pages, fresh.dataSaverPages, fresh.expiresAt);
-              const freshUrl =
+              resolvedFreshRaw =
                 prefs.quality === 'data-saver' && fresh.dataSaverPages?.[idx]
                   ? fresh.dataSaverPages[idx]
-                  : fresh.pages[idx];
-              if (freshUrl && freshUrl !== cur?.src) {
+                  : (fresh.pages[idx] ?? null);
+            }
+            if (resolvedFreshRaw) {
+              const wrappedFresh = providerRequiresRefererProxy(sourceId)
+                ? (buildProxyPageUrl(resolvedFreshRaw, sourceId, Date.now()) ?? resolvedFreshRaw)
+                : resolvedFreshRaw;
+              if (wrappedFresh !== cur.src) {
                 setEntries((prev) => ({
                   ...prev,
                   [idx]: {
                     status: 'retrying',
                     attempt: 3,
-                    src: freshUrl,
-                    errorReason: 'Loading from refreshed node…',
+                    src: wrappedFresh,
+                    errorReason: 'Loading from refreshed source…',
                     startedAt: Date.now(),
                   },
                 }));
                 return;
               }
             }
+            const nextProxy = buildProxyPageUrl(resolvedFreshRaw ?? primary, sourceId, Date.now());
+            if (nextProxy && !isProxiedPageUrl(cur.src)) {
+              setEntries((prev) => ({
+                ...prev,
+                [idx]: {
+                  status: 'retrying',
+                  attempt: 4,
+                  src: nextProxy,
+                  errorReason: 'Loading via proxy fallback…',
+                  startedAt: Date.now(),
+                },
+              }));
+              return;
+            }
             recordPerfMetric('failedCount', 1);
             setEntries((prev) => ({
               ...prev,
               [idx]: {
                 status: 'failed',
-                attempt: 3,
-                src: primary,
-                errorReason: reasonOverride || 'Image server did not respond',
+                attempt: 4,
+                src: resolvedFreshRaw
+                  ? (providerRequiresRefererProxy(sourceId)
+                      ? (buildProxyPageUrl(resolvedFreshRaw, sourceId) ?? resolvedFreshRaw)
+                      : resolvedFreshRaw)
+                  : primary,
+                errorReason: reasonOverride || 'Page image could not be retrieved from the source',
                 startedAt: Date.now(),
               },
             }));
           });
-        }, 1600);
+        }, 650);
+        return;
+      }
+
+      // Stage 4: Server proxy fallback for external images blocked by Referer/CORS/node issues
+      if (attempt <= 3 && proxyPrimary && !isProxiedPageUrl(cur.src)) {
+        const bookmark = chapterRef.current.bookmark;
+        const freshProxy = buildProxyPageUrl(primary, sourceId, Date.now()) ?? proxyPrimary;
+        recordPerfMetric('retryCount', 1);
+        setEntries((prev) => ({
+          ...prev,
+          [idx]: {
+            status: 'retrying',
+            attempt: 4,
+            src: null,
+            errorReason: 'Loading via proxy fallback…',
+            startedAt: Date.now(),
+          },
+        }));
+        clearTimeout(retryTimersRef.current[idx]);
+        retryTimersRef.current[idx] = setTimeout(() => {
+          if (chapterRef.current.bookmark !== bookmark) return;
+          setEntries((prev) => ({
+            ...prev,
+            [idx]: {
+              status: 'retrying',
+              attempt: 4,
+              src: freshProxy,
+              errorReason: 'Loading via proxy fallback…',
+              startedAt: Date.now(),
+            },
+          }));
+        }, 400);
+        return;
+      }
+
+      // Stage 5: If primary proxy failed and a distinct mirror exists, try mirror via proxy once
+      if (attempt === 4 && proxyFallback && unwrapProxyPageUrl(proxyFallback) !== unwrapProxyPageUrl(cur.src)) {
+        const bookmark = chapterRef.current.bookmark;
+        const freshMirrorProxy = buildProxyPageUrl(fallback, sourceId, Date.now()) ?? proxyFallback;
+        recordPerfMetric('retryCount', 1);
+        setEntries((prev) => ({
+          ...prev,
+          [idx]: {
+            status: 'retrying',
+            attempt: 5,
+            src: null,
+            errorReason: 'Trying alternate mirror via proxy…',
+            startedAt: Date.now(),
+          },
+        }));
+        clearTimeout(retryTimersRef.current[idx]);
+        retryTimersRef.current[idx] = setTimeout(() => {
+          if (chapterRef.current.bookmark !== bookmark) return;
+          setEntries((prev) => ({
+            ...prev,
+            [idx]: {
+              status: 'retrying',
+              attempt: 5,
+              src: freshMirrorProxy,
+              errorReason: 'Trying alternate mirror via proxy…',
+              startedAt: Date.now(),
+            },
+          }));
+        }, 400);
         return;
       }
 
@@ -699,7 +853,11 @@ function ReadingCanvas({
           status: 'failed',
           attempt,
           src: primary,
-          errorReason: reasonOverride || 'Image unavailable from source node',
+          errorReason:
+            reasonOverride ||
+            (isProxiedPageUrl(cur.src)
+              ? 'Page image could not be retrieved from the source'
+              : 'Image unavailable from source node'),
           startedAt: Date.now(),
         },
       }));
@@ -728,8 +886,16 @@ function ReadingCanvas({
   const retrySinglePage = useCallback(
     async (idx: number) => {
       const bookmark = chapterRef.current.bookmark;
+      const sourceId = chapterRef.current.sourceId;
+      const prevFailedUrl = entriesRef.current[idx]?.src ?? getUrlsForPage(idx).primary;
+      const nonce = Date.now();
       transientRetriesRef.current[idx] = 0;
       clearTimeout(retryTimersRef.current[idx]);
+      delete retryTimersRef.current[idx];
+      clearTimeout(loadTimersRef.current[idx]);
+      delete loadTimersRef.current[idx];
+      if (prevFailedUrl) sharedReaderImageCache.invalidateUrl(prevFailedUrl);
+
       setEntries((prev) => ({
         ...prev,
         [idx]: {
@@ -737,26 +903,33 @@ function ReadingCanvas({
           attempt: 1,
           src: null,
           errorReason: 'Refreshing image…',
-          startedAt: Date.now(),
+          startedAt: nonce,
         },
       }));
 
       if (chapterRef.current.refreshPages) {
-        const fresh = await chapterRef.current.refreshPages().catch(() => null);
+        const fresh = await chapterRef.current.refreshPages(true).catch(() => null);
         if (chapterRef.current.bookmark !== bookmark) return;
         if (fresh?.pages?.length && sameChapterPages(chapterRef.current.urls, fresh.pages)) {
           onUpdateUrls(fresh.pages, fresh.dataSaverPages, fresh.expiresAt);
-          const freshUrl =
+          const freshRaw =
             prefs.quality === 'data-saver' && fresh.dataSaverPages?.[idx]
               ? fresh.dataSaverPages[idx]
               : fresh.pages[idx];
-          if (freshUrl) {
+          if (freshRaw) {
+            sharedReaderImageCache.invalidateUrl(freshRaw);
+            const mustProxy =
+              providerRequiresRefererProxy(sourceId) ||
+              unwrapProxyPageUrl(freshRaw) === unwrapProxyPageUrl(prevFailedUrl);
+            const proxiedFresh = buildProxyPageUrl(freshRaw, sourceId, nonce);
+            const retrySrc =
+              mustProxy && proxiedFresh ? proxiedFresh : withSameOriginRetryNonce(freshRaw, nonce);
             setEntries((prev) => ({
               ...prev,
               [idx]: {
                 status: 'loading',
-                attempt: 1,
-                src: freshUrl,
+                attempt: mustProxy && !providerRequiresRefererProxy(sourceId) ? 4 : 1,
+                src: retrySrc,
                 errorReason: null,
                 startedAt: Date.now(),
               },
@@ -767,12 +940,21 @@ function ReadingCanvas({
       }
 
       const { primary } = getUrlsForPage(idx);
+      const proxied = buildProxyPageUrl(primary, sourceId, nonce);
+      const retrySrc =
+        proxied &&
+        (providerRequiresRefererProxy(sourceId) ||
+          unwrapProxyPageUrl(primary) === unwrapProxyPageUrl(prevFailedUrl))
+          ? proxied
+          : primary
+            ? withSameOriginRetryNonce(primary, nonce)
+            : null;
       setEntries((prev) => ({
         ...prev,
         [idx]: {
           status: 'loading',
-          attempt: 1,
-          src: primary,
+          attempt: retrySrc === proxied && !providerRequiresRefererProxy(sourceId) ? 4 : 1,
+          src: retrySrc,
           errorReason: null,
           startedAt: Date.now(),
         },
@@ -858,11 +1040,12 @@ function ReadingCanvas({
     const entry = entries[idx];
     const status = entry?.status ?? 'idle';
     const isFinal = idx === count - 1;
+    const slotKey = `${chapter.doneKey}::${prefs.quality}::${idx}`;
 
     if (status === 'failed') {
       return (
         <div
-          key={idx}
+          key={slotKey}
           ref={(el) => {
             pageRefs.current[idx] = el;
           }}
@@ -891,7 +1074,7 @@ function ReadingCanvas({
             {chapter.switchProvider && (
               <button
                 type="button"
-                onClick={() => chapter.switchProvider?.load()}
+                onClick={() => chapter.switchProvider?.load(idx + 1)}
                 className="inline-flex min-h-8 items-center rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
               >
                 {chapter.switchProvider.label}
@@ -912,7 +1095,6 @@ function ReadingCanvas({
 
     const activeSrc = entry?.src;
     const isHighPriority = idx === page - 1 || idx === page || idx === 0;
-    const slotKey = `${chapter.doneKey}::${prefs.quality}::${idx}`;
     const showSpinner =
       status === 'loading' || status === 'retrying' || Math.abs(idx - (page - 1)) <= 2;
 
@@ -948,7 +1130,10 @@ function ReadingCanvas({
               decoding="async"
               fetchPriority={isHighPriority ? 'high' : 'auto'}
               onLoad={(e) => {
-                if (entriesRef.current[idx]?.src === e.currentTarget.getAttribute('src')) handleImageLoad(idx, e.currentTarget);
+                if (entriesRef.current[idx]?.src === e.currentTarget.getAttribute('src')) {
+                  const ok = handleImageLoad(idx, e.currentTarget);
+                  if (!ok) handleImageError(idx, 'Image response was empty or invalid');
+                }
               }}
               onError={(e) => {
                 if (entriesRef.current[idx]?.src === e.currentTarget.getAttribute('src')) handleImageError(idx);
@@ -1397,6 +1582,7 @@ export function ChapterReader({
         attributionUrl: meta?.attributionUrl,
         chapterNumber: meta?.chapterNumber ?? null,
         chapterTitle: meta?.chapterTitle ?? null,
+        initialPage: meta?.initialPage,
         hasMoreChapters: meta?.hasMoreChapters,
         resetToTop: meta?.resetToTop ?? false,
         prevChapter: meta?.prevChapter ?? null,

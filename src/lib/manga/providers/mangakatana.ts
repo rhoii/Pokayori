@@ -25,8 +25,14 @@ function isEnabled(): boolean {
 }
 
 function toAbsoluteUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
+  const trimmed = raw
+    .trim()
+    .replace(/\\\//g, '/')
+    .replace(/&amp;/gi, '&');
+  if (!trimmed || /^data:/i.test(trimmed) || /^javascript:/i.test(trimmed)) return null;
+  if (/(?:^|\/)(?:loading|blank|placeholder|spacer)\.(?:gif|png|jpe?g|webp)(?:$|\?)/i.test(trimmed)) {
+    return null;
+  }
   if (trimmed.startsWith('//')) return `https:${trimmed}`;
   if (trimmed.startsWith('https://')) return trimmed;
   if (trimmed.startsWith('http://')) return trimmed.replace(/^http:\/\//, 'https://');
@@ -47,6 +53,44 @@ function extractChapterVolumeFromSlug(slug: string): string | null {
   return m?.[1] ?? null;
 }
 
+const MONTHS: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function parseMangaKatanaDate(raw: string): string | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const monDayYear = /^([A-Za-z]{3})-(\d{1,2})-(\d{4})$/.exec(text);
+  if (monDayYear) {
+    const month = MONTHS[monDayYear[1].toLowerCase()];
+    const day = Number(monDayYear[2]);
+    const year = Number(monDayYear[3]);
+    if (month !== undefined && day >= 1 && day <= 31 && year >= 1970) {
+      return new Date(Date.UTC(year, month, day, 12, 0, 0)).toISOString();
+    }
+  }
+  const lower = text.toLowerCase();
+  const now = Date.now();
+  if (lower === 'today' || lower === 'just now') return new Date(now).toISOString();
+  if (lower === 'yesterday') return new Date(now - 86_400_000).toISOString();
+  const rel = /^(\d+)\s+(min|minute|hour|day|week|month|year)s?\s+ago$/i.exec(lower);
+  if (rel) {
+    const amount = Number(rel[1]);
+    const unit = rel[2];
+    const mult =
+      unit.startsWith('min') ? 60_000
+      : unit === 'hour' ? 3_600_000
+      : unit === 'day' ? 86_400_000
+      : unit === 'week' ? 7 * 86_400_000
+      : unit === 'month' ? 30 * 86_400_000
+      : 365 * 86_400_000;
+    return new Date(now - amount * mult).toISOString();
+  }
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+}
+
 function extractChapterNumberFromText(slug: string, titleText: string): string | null {
   const fromSlug = slug.match(/^c(\d+(?:\.\d+)?)/i)?.[1];
   if (fromSlug) return fromSlug;
@@ -55,14 +99,19 @@ function extractChapterNumberFromText(slug: string, titleText: string): string |
 }
 
 /**
- * Extracts chapter image URLs in priority order (`thzq` -> `ytaw` -> `htnc`),
- * avoiding the left-to-right regex bug where an earlier `ytaw` stub (1 URL)
- * shadows the full `thzq` array.
+ * Extracts MangaKatana chapter image mirror arrays in priority order
+ * (`thzq` -> `ytaw` -> `htnc`), preserving a distinct secondary mirror
+ * when available for automatic per-page failover.
  */
-export function extractMangaKatanaPageUrls(html: string): string[] {
+export function extractMangaKatanaPageMirrors(html: string): {
+  primary: string[];
+  mirror: string[];
+} {
   const varNames = ['thzq', 'ytaw', 'htnc'] as const;
+  const extracted: string[][] = [];
+
   for (const name of varNames) {
-    const match = html.match(new RegExp(`var\\s+${name}\\s*=\\s*\\[([\\s\\S]*?)\\];`, 'm'));
+    const match = html.match(new RegExp(`(?:var|let|const)\\s+${name}\\s*=\\s*\\[([\\s\\S]*?)\\]\\s*;?`, 'm'));
     if (!match?.[1]) continue;
     const urls: string[] = [];
     const urlRegex = /['"]([^'"]+)['"]/g;
@@ -73,7 +122,20 @@ export function extractMangaKatanaPageUrls(html: string): string[] {
         urls.push(abs);
       }
     }
-    if (urls.length > 0) return urls;
+    if (urls.length > 0) extracted.push(urls);
+  }
+
+  if (extracted.length > 0) {
+    const primary = extracted[0];
+    const mirror =
+      extracted
+        .slice(1)
+        .find(
+          (candidate) =>
+            candidate.length === primary.length &&
+            candidate.some((u, idx) => u !== primary[idx])
+        ) ?? primary;
+    return { primary, mirror };
   }
 
   const $ = cheerio.load(html);
@@ -83,7 +145,11 @@ export function extractMangaKatanaPageUrls(html: string): string[] {
     const abs = toAbsoluteUrl(src);
     if (abs) imgs.push(abs);
   });
-  return imgs;
+  return { primary: imgs, mirror: imgs };
+}
+
+export function extractMangaKatanaPageUrls(html: string): string[] {
+  return extractMangaKatanaPageMirrors(html).primary;
 }
 
 export class MangaKatanaProvider implements MangaChapterProvider {
@@ -353,6 +419,8 @@ export class MangaKatanaProvider implements MangaChapterProvider {
       const chStr = extractChapterNumberFromText(slug, rawTitle);
       const volStr = extractChapterVolumeFromSlug(slug);
       const cleanTitle = rawTitle.replace(/^(?:chapter|ch\.?)\s*\d+(?:\.\d+)?\s*[:\-–—]?\s*/i, '').trim() || null;
+      const dateText = $a.closest('tr').find('.update_time').first().text().trim();
+      const publishAt = parseMangaKatanaDate(dateText);
 
       rawChapters.push({
         id: `${series.seriesId}:${slug}`,
@@ -366,7 +434,7 @@ export class MangaKatanaProvider implements MangaChapterProvider {
         scanlationGroup: 'MangaKatana',
         scanlationGroupUrl: null,
         pageCount: 0,
-        publishAt: null,
+        publishAt,
         externalUrl: null,
         label: '',
       });
@@ -402,7 +470,7 @@ export class MangaKatanaProvider implements MangaChapterProvider {
     }
 
     const html = await this.fetchHtml(`${BASE_URL}/manga/${seriesId}/${chapterSlug}`, signal);
-    const pages = extractMangaKatanaPageUrls(html);
+    const { primary: pages, mirror: mirrorPages } = extractMangaKatanaPageMirrors(html);
     if (!pages.length) {
       throw new MangaProviderError('NO_PAGES', 'No pages found for this MangaKatana chapter.', 404);
     }
@@ -411,7 +479,7 @@ export class MangaKatanaProvider implements MangaChapterProvider {
       provider: this.info,
       chapterId,
       pages,
-      dataSaverPages: pages,
+      dataSaverPages: mirrorPages,
       pageCount: pages.length,
       expiresAt: Date.now() + 30 * 60 * 1000,
     };

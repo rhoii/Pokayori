@@ -125,12 +125,26 @@ export function scoreSeriesCandidate(
   }
 
   // 2. Original language / format alignment (prevents manga vs manhwa cross-matches)
+  const normalizeLang = (raw: string | null | undefined): string | null => {
+    const lower = raw?.trim().toLowerCase();
+    if (!lower) return null;
+    if (lower === 'zh' || lower === 'zh-cn' || lower === 'zh-hk' || lower === 'cn') return 'zh';
+    if (lower === 'ja' || lower === 'jp') return 'ja';
+    if (lower === 'ko' || lower === 'kr') return 'ko';
+    return lower;
+  };
   const expectedLang =
-    query.originalLanguage?.toLowerCase() ??
-    (query.mediaType === 'manhwa' ? 'ko' : query.mediaType === 'manga' ? 'ja' : null);
+    normalizeLang(query.originalLanguage) ??
+    (query.mediaType === 'manhwa'
+      ? 'ko'
+      : query.mediaType === 'manhua'
+        ? 'zh'
+        : query.mediaType === 'manga'
+          ? 'ja'
+          : null);
 
-  if (expectedLang && candidate.originalLanguage) {
-    const candLang = candidate.originalLanguage.toLowerCase();
+  const candLang = normalizeLang(candidate.originalLanguage);
+  if (expectedLang && candLang) {
     if (candLang === expectedLang) {
       score += 35;
     } else if (

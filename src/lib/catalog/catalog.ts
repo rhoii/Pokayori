@@ -724,10 +724,58 @@ export async function queryCatalogPage(
 
     return result;
   }).catch((error: unknown) => {
-    if (error instanceof AniListCatalogError && error.transient && cached?.value.items.length &&
-      Date.now() - cached.expiresAt < 24 * 60 * 60_000) {
-      console.warn('[catalog] Serving stale page after transient AniList failure', { media, page: safePage, reason: error.message });
-      return { ...cached.value, stale: true };
+    if (error instanceof AniListCatalogError && error.transient) {
+      if (cached?.value.items.length && Date.now() - cached.expiresAt < 24 * 60 * 60_000) {
+        console.warn('[catalog] Serving stale page after transient AniList failure', { media, page: safePage, reason: error.message });
+        return { ...cached.value, stale: true };
+      }
+      // Fall back to already-cached local/SQLite catalog items when pageCache is cold during an AniList 429/outage
+      const dbItems: StoryItem[] = [];
+      if (!process.env.VITEST) {
+        try {
+          const dbType =
+            media === 'donghua' ? 'anime' : media === 'all' ? undefined : (media as MediaType);
+          dbItems.push(...getPokayoriDb().listItems(dbType));
+        } catch {
+          // Ignore DB unavailability
+        }
+      }
+      const rawLocalPool = dedupeStories([
+        ...dynamicStoryIndex.values(),
+        ...dbItems,
+        ...CURATED_STORIES,
+      ]);
+      const fallbackSearch = catalogSearch(trimmedQ.toLowerCase(), rawLocalPool);
+      const localPool = rawLocalPool.filter((item) => {
+        if (media !== 'all' && !matchesDisplayCategory(item, media)) return false;
+        if (tab === 'watch' && (item.mediaType === 'manga' || item.mediaType === 'manhwa')) return false;
+        if (tab === 'read' && item.mediaType !== 'manga' && item.mediaType !== 'manhwa') return false;
+        if (status !== 'all' && item.status !== status) return false;
+        if (status !== 'upcoming' && item.status === 'upcoming') return false;
+        if (!trimmedQ && !item.coverImage) return false;
+        if (year && item.year !== year) return false;
+        if (mood !== 'all' && !item.moods.includes(mood)) return false;
+        if (trimmedGenre && !item.genres.some((g) => g.toLowerCase() === trimmedGenre.toLowerCase())) return false;
+        if (trimmedQ && fallbackSearch.score(item) <= 0) return false;
+        return true;
+      });
+      if (localPool.length > 0) {
+        const sortedFallback = sortStories(localPool, sort);
+        const start = (safePage - 1) * safePerPage;
+        const pageItems = sortedFallback.slice(start, start + safePerPage);
+        if (pageItems.length > 0) {
+          console.warn('[catalog] Serving local cached catalog fallback after transient AniList failure', {
+            media, page: safePage, count: pageItems.length, reason: error.message,
+          });
+          return {
+            items: pageItems,
+            total: sortedFallback.length,
+            hasMore: start + safePerPage < sortedFallback.length,
+            page: safePage,
+            stale: true,
+          };
+        }
+      }
     }
     throw error;
   });

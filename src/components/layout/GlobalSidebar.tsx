@@ -78,7 +78,7 @@ function SidebarThemeSelector() {
           const rect = trigger.current!.getBoundingClientRect();
           setPosition({ left: rect.right + 12, top: Math.max(8, Math.min(rect.top, window.innerHeight - 160)) });
         }}>
-        <Palette size={19} strokeWidth={1.75} aria-hidden="true" />
+        <Palette size={22} strokeWidth={1.9} aria-hidden="true" />
       </button>
       {position && createPortal(
         <div ref={menu} role="menu" aria-label="Choose theme" className="global-rail-theme-menu"
@@ -104,7 +104,7 @@ function Sidebar({ pathname, onSettings, settingsOpen, onSearch, media }: Sideba
       </Link>
       <button type="button" className="global-rail-item global-rail-search" data-label="Search"
         aria-label="Search Pokayori" onClick={onSearch}>
-        <Search size={19} strokeWidth={1.75} aria-hidden="true" />
+        <Search size={22} strokeWidth={1.9} aria-hidden="true" />
       </button>
       <nav aria-label="Main navigation" className="global-rail-nav">
         <div className="global-rail-group">
@@ -113,7 +113,7 @@ function Sidebar({ pathname, onSettings, settingsOpen, onSearch, media }: Sideba
             return (
               <Link key={href} href={href} className="global-rail-item" data-label={label}
                 aria-label={label} aria-current={active ? 'page' : undefined}>
-                <Icon size={19} strokeWidth={1.75} aria-hidden="true" />
+                <Icon size={22} strokeWidth={1.9} aria-hidden="true" />
               </Link>
             );
           })}
@@ -122,7 +122,7 @@ function Sidebar({ pathname, onSettings, settingsOpen, onSearch, media }: Sideba
           {formats.map(({ id, label, icon: Icon }) => (
             <Link key={id} href={formatPagePath(id)} className="global-rail-item" data-label={label}
               aria-label={label} aria-current={pathname === formatPagePath(id) || (pathname === '/explore' && media === id) ? 'page' : undefined}>
-              <Icon size={19} strokeWidth={1.75} aria-hidden="true" />
+              <Icon size={22} strokeWidth={1.9} aria-hidden="true" />
             </Link>
           ))}
         </div>
@@ -131,7 +131,7 @@ function Sidebar({ pathname, onSettings, settingsOpen, onSearch, media }: Sideba
         <SidebarThemeSelector />
         <button type="button" className="global-rail-item" data-label="Settings"
           aria-label="Settings" aria-expanded={settingsOpen} onClick={onSettings}>
-          <Settings size={19} strokeWidth={1.75} aria-hidden="true" />
+          <Settings size={22} strokeWidth={1.9} aria-hidden="true" />
         </button>
       </div>
     </aside>

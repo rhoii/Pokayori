@@ -78,20 +78,21 @@ class MangaProviderRegistry {
   async resolveChapterPages(
     chapterId: string,
     providerId: MangaProviderId = 'mangakatana',
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: { bypassCache?: boolean }
   ): Promise<NormalizedChapterPages> {
     const provider = this.getProvider(providerId);
-    return provider.getChapterPages(chapterId, signal);
+    return provider.getChapterPages(chapterId, signal, options);
   }
 }
 
 const globalForManga = globalThis as typeof globalThis & {
-  __pokayoriMangaRegistryV9?: MangaProviderRegistry;
+  __pokayoriMangaRegistryV10?: MangaProviderRegistry;
 };
 
 export function getMangaRegistry(): MangaProviderRegistry {
-  if (!globalForManga.__pokayoriMangaRegistryV9) {
-    globalForManga.__pokayoriMangaRegistryV9 = new MangaProviderRegistry();
+  if (!globalForManga.__pokayoriMangaRegistryV10) {
+    globalForManga.__pokayoriMangaRegistryV10 = new MangaProviderRegistry();
   }
-  return globalForManga.__pokayoriMangaRegistryV9;
+  return globalForManga.__pokayoriMangaRegistryV10;
 }

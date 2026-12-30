@@ -49,9 +49,29 @@ const STATUS_DISPLAY: Record<string, string> = {
   cancelled: 'Cancelled',
 };
 
+const ORIGIN_NAMES: Record<string, string> = {
+  jp: 'Japanese',
+  ja: 'Japanese',
+  kr: 'Korean',
+  ko: 'Korean',
+  cn: 'Chinese',
+  zh: 'Chinese',
+  'zh-cn': 'Chinese',
+  'zh-hk': 'Chinese',
+  tw: 'Chinese',
+  en: 'English',
+  us: 'English',
+  gb: 'English',
+  fr: 'French',
+  es: 'Spanish',
+  de: 'German',
+};
+
 export function formatLanguageName(code: string): string {
   const clean = code.trim();
   if (!clean) return '';
+  const mapped = ORIGIN_NAMES[clean.toLowerCase()];
+  if (mapped) return mapped;
   try {
     if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
       const display = new Intl.DisplayNames(['en'], { type: 'language' }).of(clean.toLowerCase());
@@ -63,6 +83,10 @@ export function formatLanguageName(code: string): string {
     // Fall back to uppercase code
   }
   return clean.toUpperCase();
+}
+
+function cleanOfficialLinkLabel(label: string): string {
+  return label.replace(/^(?:View|Watch|Read)\s+on\s+/i, '').trim() || label;
 }
 
 const StoryPlayer = dynamic(() => import('../player/StoryPlayer').then(m => m.StoryPlayer), {
@@ -259,6 +283,12 @@ export function StoryHubClient({
     });
   }
   const visibleDetailFields = detailFields.slice(0, 9);
+  const genreKeys = new Set(story.genres.map((g) => g.toLowerCase()));
+  const uniqueMoods = story.moods.filter(
+    (m) => !genreKeys.has(MOOD_META[m].shortLabel.toLowerCase())
+  );
+  const hasTaxonomyOrLinks =
+    story.genres.length > 0 || uniqueMoods.length > 0 || safeLinks.length > 0;
 
   if (mediaOpen && isWatchable) {
     return (
@@ -480,108 +510,114 @@ export function StoryHubClient({
       </div>
 
       {(story.mediaType === 'manga' || story.mediaType === 'manhwa') && <ChapterBrowser key={story.id} story={story} />}
-      <section aria-labelledby="story-details-heading" className="space-y-6 border-t border-border pt-6">
-        <div
-          className={
-            safeLinks.length > 0
-              ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start'
-              : 'space-y-4'
-          }
-        >
-          <div className="min-w-0 space-y-5">
-            <h2 id="story-details-heading" className="font-display text-xl font-semibold tracking-tight text-ink">
-              Story details
-            </h2>
+      <section aria-labelledby="story-details-heading" className="space-y-6 border-t border-border-subtle pt-8">
+        <div className="space-y-4">
+          <h2 id="story-details-heading" className="font-display text-2xl font-semibold tracking-tight text-ink">
+            Story details
+          </h2>
 
-            {visibleDetailFields.length > 0 && (
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
-                {visibleDetailFields.map((field) => (
-                  <div key={field.label} className="min-w-0">
-                    <dt className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                      {field.label}
-                    </dt>
-                    <dd
-                      className={`mt-1 break-words font-medium ${
-                        field.accent ? 'text-accent' : 'text-ink'
+          {(visibleDetailFields.length > 0 || hasTaxonomyOrLinks) && (
+            <div
+              className={
+                visibleDetailFields.length > 0 && hasTaxonomyOrLinks
+                  ? 'grid overflow-hidden rounded-xl border border-border-subtle bg-surface/45 divide-y divide-border-subtle/70 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:divide-x lg:divide-y-0'
+                  : 'overflow-hidden rounded-xl border border-border-subtle bg-surface/45'
+              }
+            >
+              {visibleDetailFields.length > 0 && (
+                <dl
+                  className={
+                    hasTaxonomyOrLinks
+                      ? 'divide-y divide-border-subtle/60 px-5 py-1.5 sm:px-6'
+                      : 'grid divide-y divide-border-subtle/60 px-5 py-1.5 sm:grid-cols-2 sm:gap-x-10 sm:divide-y-0 sm:px-6'
+                  }
+                >
+                  {visibleDetailFields.map((field) => (
+                    <div
+                      key={field.label}
+                      className={`flex items-baseline justify-between gap-6 py-3.5 text-sm ${
+                        hasTaxonomyOrLinks ? '' : 'sm:border-b sm:border-border-subtle/60'
                       }`}
                     >
-                      {field.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-
-            {(story.genres.length > 0 || story.moods.length > 0) && (
-              <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-8">
-                {story.genres.length > 0 && (
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-xs">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                      Genres
-                    </span>
-                    {story.genres.map((genre) => (
-                      <Link
-                        key={genre}
-                        href={`/explore?q=${encodeURIComponent(genre)}`}
-                        className="text-ink/90 transition-colors duration-150 hover:text-accent hover:underline"
+                      <dt className="shrink-0 text-[13px] text-muted">
+                        {field.label}
+                      </dt>
+                      <dd
+                        className={`min-w-0 break-words text-right text-[14px] font-medium leading-snug tabular-nums ${
+                          field.accent ? 'text-accent' : 'text-ink'
+                        }`}
                       >
-                        {genre}
-                      </Link>
-                    ))}
-                  </div>
-                )}
+                        {field.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
 
-                {story.moods.length > 0 && (
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5 text-xs">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                      Collections
-                    </span>
-                    {story.moods.map((mood) => (
-                      <Link
-                        key={mood}
-                        href={`/explore?mood=${mood}`}
-                        className="font-medium text-accent transition-colors duration-150 hover:underline"
-                      >
-                        {MOOD_META[mood].shortLabel}
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+              {hasTaxonomyOrLinks && (
+                <div className="flex min-w-0 flex-col divide-y divide-border-subtle/60 px-5 py-1.5 sm:px-6">
+                  {story.genres.length > 0 && (
+                    <div className="py-4">
+                      <h3 className="text-xs font-medium text-muted">Genres</h3>
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {story.genres.map((genre) => (
+                          <Link
+                            key={genre}
+                            href={`/explore?genre=${encodeURIComponent(genre)}`}
+                            className="inline-flex items-center rounded-md border border-border-subtle bg-bg/50 px-2.5 py-1 text-[13px] font-medium text-ink/90 transition-colors duration-150 hover:border-accent/45 hover:bg-elevated/70 hover:text-accent"
+                          >
+                            {genre}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-          {safeLinks.length > 0 && (
-            <aside aria-labelledby="links-heading" className="min-w-0 space-y-2.5 lg:border-l lg:border-border lg:pl-6">
-              <h3 id="links-heading" className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                Official links
-              </h3>
-              <div className="divide-y divide-border rounded-xl border border-border bg-surface/60">
-                {safeLinks.map((link) => {
-                  const linkVerb =
-                    link.kind === 'read'
-                      ? 'Read officially'
-                      : link.kind === 'watch'
-                        ? 'Watch officially'
-                        : 'Open';
-                  return (
-                    <a
-                      key={`${link.label}-${link.url}`}
-                      href={link.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex min-h-11 items-center justify-between gap-3 px-3.5 py-2 text-xs transition-colors duration-150 hover:bg-elevated hover:text-accent"
-                    >
-                      <span className="font-medium text-ink">{link.label}</span>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-accent">
-                        <span>{linkVerb}</span>
-                        <ExternalLinkIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                    </a>
-                  );
-                })}
-              </div>
-            </aside>
+                  {uniqueMoods.length > 0 && (
+                    <div className="py-4">
+                      <h3 className="text-xs font-medium text-muted">Collections</h3>
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {uniqueMoods.map((mood) => (
+                          <Link
+                            key={mood}
+                            href={`/explore?mood=${mood}`}
+                            className="inline-flex items-center rounded-md border border-accent/25 bg-accent/[0.08] px-2.5 py-1 text-[13px] font-medium text-accent transition-colors duration-150 hover:border-accent/50 hover:bg-accent/[0.15]"
+                          >
+                            {MOOD_META[mood].shortLabel}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {safeLinks.length > 0 && (
+                    <div className="py-4">
+                      <h3 id="links-heading" className="text-xs font-medium text-muted">
+                        Official links
+                      </h3>
+                      <ul className="mt-2.5 flex flex-wrap gap-2">
+                        {safeLinks.map((link) => (
+                          <li key={`${link.label}-${link.url}`}>
+                            <a
+                              href={link.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="group inline-flex items-center gap-2 rounded-md border border-border-subtle bg-bg/50 px-3 py-1.5 text-[13px] font-medium text-ink transition-colors duration-150 hover:border-accent/45 hover:bg-elevated/70 hover:text-accent"
+                            >
+                              <span>{cleanOfficialLinkLabel(link.label)}</span>
+                              <ExternalLinkIcon
+                                className="h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent"
+                                aria-hidden="true"
+                              />
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
 

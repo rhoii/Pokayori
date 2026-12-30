@@ -583,33 +583,33 @@ export function HomeClient({
   };
 
   return (
-    <div className="home-page-layout space-y-10 sm:space-y-14">
+    <div className="home-page-layout space-y-[var(--section-gap)]">
       {/* 1. STORY GALLERY */}
       <StoryGallery stories={galleryStories} />
 
       {/* 2. CONTINUE */}
       {activeShelf.length > 0 && (
-        <section aria-label="Continue" className="space-y-4">
-          <div className="flex items-baseline justify-between gap-4">
+        <section aria-label="Continue" className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <h2 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
               Continue
             </h2>
-            <div className="flex items-center gap-3">
-              {(continueEdges.left || continueEdges.right) && <div className="flex gap-1">
+            <div className="flex items-center gap-4 sm:gap-5">
+              {(continueEdges.left || continueEdges.right) && <div className="hidden items-center gap-2 sm:flex">
                 {([-1, 1] as const).map(direction => <button key={direction} type="button"
                   aria-label={direction < 0 ? 'Previous Continue cards' : 'Next Continue cards'}
                   disabled={direction < 0 ? !continueEdges.left : !continueEdges.right}
                   onClick={() => scrollContinue(direction)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent motion-reduce:transition-none">
-                  {direction < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                  className="pk-touch-target inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-surface/85 text-ink transition-colors hover:border-accent/50 hover:bg-elevated hover:text-accent focus-visible:outline focus-visible:outline-accent disabled:opacity-35 disabled:hover:border-border-subtle disabled:hover:bg-surface/85 disabled:hover:text-ink motion-reduce:transition-none">
+                  {direction < 0 ? <ChevronLeft size={17} /> : <ChevronRight size={17} />}
                 </button>)}
               </div>}
             <Link
               href="/shelf"
-              className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-accent"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-accent"
             >
               <span>My Shelf</span>
-              <ArrowRight size={13} aria-hidden="true" />
+              <ArrowRight size={14} aria-hidden="true" />
             </Link>
             </div>
           </div>
@@ -620,7 +620,7 @@ export function HomeClient({
               event.preventDefault();
               scrollContinue(event.key === 'ArrowLeft' ? -1 : 1);
             }}
-            className="home-continue-rail no-scrollbar flex cursor-grab select-none items-start gap-4 overflow-x-auto pb-1 focus-visible:outline focus-visible:outline-accent data-[dragging=true]:cursor-grabbing data-[interacted=true]:snap-x data-[interacted=true]:snap-mandatory motion-safe:data-[interacted=true]:scroll-smooth">
+            className="home-continue-rail no-scrollbar flex cursor-grab select-none items-start gap-5 overflow-x-auto pb-2 focus-visible:outline focus-visible:outline-accent data-[dragging=true]:cursor-grabbing data-[interacted=true]:snap-x data-[interacted=true]:snap-mandatory motion-safe:data-[interacted=true]:scroll-smooth md:gap-6">
             {activeShelf.map((entry) => {
               const catalogStory = storyById.get(entry.storyId);
               const watchable = isWatchable(entry.mediaType);
@@ -646,7 +646,7 @@ export function HomeClient({
                     try { prepareContinueResume(window.localStorage, signal); } catch {}
                   }}
                   draggable={false}
-                  className="group flex w-64 shrink-0 snap-start flex-col overflow-hidden rounded-lg bg-surface/70 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy motion-reduce:transition-none sm:w-72"
+                  className="group flex w-[min(82vw,19.5rem)] shrink-0 snap-start flex-col overflow-hidden rounded-xl bg-surface/75 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy motion-reduce:transition-none sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)] 2xl:w-[calc((100%-4.5rem)/4)]"
                 >
                   <div
                     className="relative aspect-video w-full overflow-hidden bg-surface"
@@ -661,11 +661,11 @@ export function HomeClient({
                       <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
                     </div>
                   </div>
-                  <div className="flex flex-col gap-1 p-3">
-                    <p className="line-clamp-1 font-display text-sm font-semibold text-ink transition-colors group-hover:text-accent">
+                  <div className="flex flex-col gap-1.5 p-3.5 sm:p-4">
+                    <p className="line-clamp-1 font-display text-base font-semibold text-ink transition-colors group-hover:text-accent">
                       {entry.title}
                     </p>
-                    <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                    <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
                       <span className="truncate">{label}</span>
                       <span className="shrink-0 font-medium text-accent">{signal?.kind === 'read' ? 'Resume reading' : 'Resume'}</span>
                     </div>
@@ -738,14 +738,14 @@ export function HomeClient({
           <div
             ref={discoverDrag.rail}
             {...discoverDrag.dragProps}
-            className={`home-poster-rail no-scrollbar flex gap-4 overflow-x-auto pb-2 pr-8 ${
+            className={`home-poster-rail no-scrollbar flex gap-4 overflow-x-auto pb-2 pr-8 md:gap-5 ${
               discoverDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
             {browseStories.map((story) => (
               <div
                 key={story.id}
-                  className="home-poster-item w-[43%] max-w-[12rem] shrink-0 sm:w-[27%] md:w-[21%] lg:w-[16.5%]"
+                  className="home-poster-item w-[43%] max-w-[12.5rem] shrink-0 sm:w-[27%] md:w-[22%] lg:w-[18%] xl:w-[16%]"
               >
                 <StoryCard story={story} />
               </div>
@@ -929,7 +929,7 @@ export function HomeClient({
           {updatesLoading ? (
             <div
               aria-label="Loading updates"
-              className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-7"
+              className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-8 xl:gap-y-5"
             >
               {Array.from({ length: 9 }).map((_, i) => (
                 <div key={`upd-skel-${i}`} className="flex items-center gap-4 p-1">
@@ -979,7 +979,7 @@ export function HomeClient({
               {updateGroups.map((group, gIdx) => (
                 <div
                   key={`update-group-${gIdx}`}
-                  className="home-update-group grid w-full shrink-0 snap-start content-start items-start grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-7"
+                  className="home-update-group grid w-full shrink-0 snap-start content-start items-start grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-8 xl:gap-y-5"
                 >
                   {group.map((story, itemIndex) => {
                     const watchable = isWatchable(story.mediaType);
@@ -1153,8 +1153,8 @@ export function HomeClient({
             You Might Like
           </h2>
 
-          <div className="home-recommendations grid grid-cols-1 items-start gap-7 lg:grid-cols-12 lg:gap-8">
-            <div className="home-recommendation-spotlight relative flex flex-col gap-5 sm:flex-row lg:col-span-5">
+          <div className="home-recommendations grid grid-cols-1 items-start gap-8 xl:grid-cols-12 xl:gap-10">
+            <div className="home-recommendation-spotlight relative flex flex-col gap-5 sm:flex-row xl:col-span-5">
               <Link
                 href={storyPath(spotlight)}
                 className="aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-lg bg-surface shadow-[var(--shadow-md)] transition-transform duration-300 hover:-translate-y-1 sm:w-44"
@@ -1221,7 +1221,7 @@ export function HomeClient({
             </div>
 
             {supportingPicks.length > 0 && (
-              <div className="home-recommendation-grid grid grid-cols-2 gap-4 sm:grid-cols-4 lg:col-span-7">
+              <div className="home-recommendation-grid grid grid-cols-2 gap-4 sm:grid-cols-4 md:gap-5 xl:col-span-7">
                 {supportingPicks.map((item) => (
                   <StoryCard key={item.id} story={item} />
                 ))}

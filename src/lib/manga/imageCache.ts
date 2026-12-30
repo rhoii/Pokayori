@@ -252,6 +252,7 @@ export class ReaderImageCache {
 
     const promise = new Promise<CachedImageResult>((resolve) => {
       const img = new Image();
+      img.referrerPolicy = 'no-referrer';
       if ('fetchPriority' in img) {
         (img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = priority;
       }
@@ -301,7 +302,7 @@ export class ReaderImageCache {
       signal?.addEventListener('abort', onAbort, { once: true });
 
       img.onload = () => {
-        if (signal?.aborted) {
+        if (signal?.aborted || img.naturalWidth === 0 || img.naturalHeight === 0) {
           finish(false);
           return;
         }
@@ -340,6 +341,14 @@ export class ReaderImageCache {
     for (const [k, v] of this.entries.entries()) {
       if (v.status === 'loading') continue;
       if (!keepPrefixes.some((prefix) => k.startsWith(prefix))) {
+        this.entries.delete(k);
+      }
+    }
+  }
+
+  invalidateUrl(url: string): void {
+    for (const [k, v] of this.entries.entries()) {
+      if (v.url === url) {
         this.entries.delete(k);
       }
     }

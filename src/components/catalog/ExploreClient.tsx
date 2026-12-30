@@ -445,7 +445,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
   );
 
   const searchControl = (
-    <div className="relative flex min-w-0 items-center">
+    <div className="relative flex min-w-[200px] flex-1 items-center sm:max-w-sm">
               <Search
                 className="pointer-events-none ml-1 h-3.5 w-3.5 shrink-0 text-muted"
                 aria-hidden="true"
@@ -472,7 +472,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
   );
 
   return (
-    <div className={fixedMedia ? 'space-y-5' : 'space-y-3'}>
+    <div className="space-y-6 md:space-y-7">
       <header>
         {fixedMedia ? (
           <h1 className="font-display text-xl font-semibold text-ink sm:text-2xl">{FORMAT_PAGES[fixedMedia].title}</h1>
@@ -494,7 +494,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
       )}
 
       {/* 2. Recessed Catalogue Search & Filter Bar */}
-      <div id="catalog-panel" className={fixedMedia ? 'space-y-3' : 'space-y-5'}>
+      <div id="catalog-panel" className="space-y-5 md:space-y-6">
         {staleResults && !loading && <p role="status" className="text-sm text-muted">
           Showing cached results while the catalog is temporarily unavailable.{' '}
           <button type="button" className="text-accent underline" onClick={() => setRetryCount(n => n + 1)}>Retry</button>
@@ -505,14 +505,14 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
             <button type="button" className="text-accent underline" onClick={() => setRetryCount((n) => n + 1)}>Retry</button>
           </p>
         )}
-        <div className="space-y-3">
-          <div className={`flex flex-wrap items-center gap-2 lg:gap-3 ${fixedMedia ? 'rounded-xl border border-border-subtle bg-surface px-3 py-1.5' : ''}`}>
+        <div className="space-y-3.5">
+          <div className={`flex flex-wrap items-center gap-x-3 gap-y-2.5 ${fixedMedia ? 'rounded-xl border border-border-subtle bg-surface px-3.5 py-2' : ''}`}>
             {fixedMedia && searchControl}
 
             <div
               ref={filterStripRef}
               {...filterDragProps}
-              className={`no-scrollbar flex items-center gap-1 ${!fixedMedia ? 'flex-wrap' : 'overflow-x-auto lg:flex-wrap lg:gap-2 lg:overflow-visible'} ${
+              className={`no-scrollbar flex items-center gap-1.5 sm:gap-2 ${!fixedMedia ? 'flex-wrap' : 'overflow-x-auto md:flex-wrap md:overflow-visible'} ${
                 filterDragging ? 'cursor-grabbing' : ''
               }`}
             >
@@ -651,7 +651,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
             {!fixedMedia && <h2 className="font-display text-2xl font-semibold text-ink">
               {hasActiveFilters || query.trim() ? 'Results' : 'Browse the collection'}
             </h2>}
-            <div className="animate-pk-fade grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 lg:gap-x-5 lg:gap-y-7">
+            <div className="animate-pk-fade grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 md:gap-y-7 lg:grid-cols-5 xl:grid-cols-6 xl:gap-x-6 xl:gap-y-8">
               {results.map((story) => (
                 <StoryCard key={story.id} story={story} enablePreview />
               ))}

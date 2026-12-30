@@ -74,9 +74,10 @@ export function shelfProgress(entry: ShelfEntry, readStorage = false): { label: 
       const key = 'pokayori:chapter:' + entry.storyId;
       const saved = readReadingProgress(localStorage, entry.storyId);
       const chapter = saved?.chapterNumber || localStorage.getItem(key + ':resume-number');
-      if (saved) return { label: 'Chapter ' + (chapter || 'in progress') + ' · Page ' + saved.page + '/' + saved.pageCount,
+      const chapterLabel = chapter === '0' ? 'Oneshot' : chapter ? 'Chapter ' + chapter : 'Chapter in progress';
+      if (saved) return { label: chapterLabel + ' · Page ' + saved.page + '/' + saved.pageCount,
         percent: Math.min(100, Math.round(saved.page / saved.pageCount * 100)) };
-      if (chapter) return { label: 'Chapter ' + chapter, percent: entry.totalUnits && entry.progress > 0
+      if (chapter) return { label: chapterLabel, percent: entry.totalUnits && entry.progress > 0
         ? Math.min(100, Math.round(entry.progress / entry.totalUnits * 100)) : null };
       if (localStorage.getItem(key)) return { label: 'Chapter in progress', percent: null };
     } catch {}
