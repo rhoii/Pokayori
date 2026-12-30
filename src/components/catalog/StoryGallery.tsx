@@ -91,6 +91,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
     .slice(0, 5);
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const mobileTrackRef = useRef<HTMLDivElement | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
   const [detailsStory, setDetailsStory] = useState<StoryItem | null>(null);
   const detailsTrigger = useRef<HTMLElement | null>(null);
@@ -290,8 +291,9 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
         })}
       </div>
 
-      {/* Mobile Scroll-Snap Gallery (88-92% width with adjacent story peek) */}
+      {/* Mobile Scroll-Snap Gallery (strictly md:hidden — desktop untouched) */}
       <div
+        ref={mobileTrackRef}
         className="home-featured-mobile no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 md:hidden"
         onScroll={e => {
           const track = e.currentTarget;
@@ -380,6 +382,36 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
           );
         })}
       </div>
+
+      {items.length > 1 && (
+        <div
+          aria-label="Featured stories"
+          className="mt-3 flex items-center justify-center gap-1.5 md:hidden"
+        >
+          {items.map((story, idx) => {
+            const active = idx === activeIndex;
+            return (
+              <button
+                key={story.id}
+                type="button"
+                aria-label={`Show ${story.title}`}
+                aria-current={active ? 'true' : undefined}
+                onClick={() => {
+                  const track = mobileTrackRef.current;
+                  const target = track?.children[idx] as HTMLElement | undefined;
+                  if (track && target) {
+                    track.scrollTo({ left: target.offsetLeft - track.offsetLeft, behavior: 'smooth' });
+                  }
+                  setActiveIndex(idx);
+                }}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  active ? 'w-6 bg-accent' : 'w-1.5 bg-border hover:bg-muted'
+                }`}
+              />
+            );
+          })}
+        </div>
+      )}
       <QuickDetailsModal story={detailsStory} onClose={closeDetails} />
     </section>
   );

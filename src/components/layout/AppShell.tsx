@@ -3,14 +3,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowUp, Bookmark, Compass, Home, Search, Settings } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Bookmark, BookOpen, Compass, Home, Moon, Search, Settings, Sun } from 'lucide-react';
 import { PokayoriLogo } from './PokayoriLogo';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { QuickSearchModal } from './QuickSearchModal';
 import { GlobalSidebar } from './GlobalSidebar';
+import { COZY_THEMES, useTheme, type CozyTheme } from './ThemeProvider';
+
+const MOBILE_THEME_ICONS: Record<CozyTheme, typeof Moon> = {
+  'midnight-lamp': Moon,
+  'warm-sepia': BookOpen,
+  'sunlit-paper': Sun,
+};
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { theme, setTheme } = useTheme();
   const [headerHidden, setHeaderHidden] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [footerVisible, setFooterVisible] = useState(false);
@@ -115,42 +123,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <GlobalSidebar pathname={pathname} onSettings={() => setSettingsOpen(true)} settingsOpen={settingsOpen}
         onSearch={() => setQuickSearchOpen(true)} />
 
-      {/* Global search and appearance controls */}
+      {/* Mobile-only header (md:hidden — desktop uses GlobalSidebar) */}
       <header
         data-global-navigation
-        className={`mobile-site-header sticky top-0 z-40 bg-bg/92 backdrop-blur-md transition-transform duration-300 ease-out md:hidden ${
+        className={`mobile-site-header sticky top-0 z-40 transition-transform duration-300 ease-out md:hidden ${
           headerHidden ? '-translate-y-full' : 'translate-y-0'
         }`}
       >
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8 md:justify-end lg:px-10">
-          <div className="flex items-center gap-7 md:hidden">
-            <Link
-              href="/"
-              aria-label="Pokayori Home"
-              className="shrink-0 rounded-lg transition-opacity hover:opacity-85"
-            >
-              <PokayoriLogo className="max-[380px]:gap-1.5 max-[380px]:[&>span]:text-base" />
-            </Link>
-
-          </div>
+        <div className="mx-auto flex h-[54px] max-w-7xl items-center justify-between gap-3 px-5">
+          <Link
+            href="/"
+            aria-label="Pokayori Home"
+            className="shrink-0 rounded-lg transition-opacity hover:opacity-85"
+          >
+            <PokayoriLogo className="gap-2.5 [&>span]:text-[1.15rem] [&>span]:tracking-[-0.015em]" />
+          </Link>
 
           <div className="flex items-center gap-2">
-            {/* Unified Search Trigger -> QuickSearchModal */}
+            {(() => {
+              const currentIdx = COZY_THEMES.findIndex((t) => t.id === theme);
+              const nextTheme = COZY_THEMES[(currentIdx + 1) % COZY_THEMES.length];
+              const currentLabel = COZY_THEMES[currentIdx]?.label ?? 'Midnight Lamp';
+              const ThemeIcon = MOBILE_THEME_ICONS[theme] ?? Moon;
+              return (
+                <button
+                  type="button"
+                  onClick={() => setTheme(nextTheme.id)}
+                  aria-label={`Switch theme from ${currentLabel} to ${nextTheme.label}`}
+                  title={`Theme: ${currentLabel}`}
+                  className="mobile-header-btn"
+                >
+                  <ThemeIcon size={17} strokeWidth={1.9} aria-hidden="true" />
+                </button>
+              );
+            })()}
+
             <button
               type="button"
               onClick={() => setQuickSearchOpen(true)}
               aria-label="Search Pokayori"
-              className="pk-touch-target inline-flex h-10 items-center gap-2 rounded-full border border-border-subtle bg-surface/90 px-4 text-sm font-medium text-muted transition-colors hover:bg-surface hover:text-ink sm:w-52 lg:w-60"
+              className="mobile-header-btn"
             >
-              <Search size={16} strokeWidth={1.85} className="shrink-0 text-muted" aria-hidden="true" />
-              <span className="sm:hidden">Search</span>
-              <span className="hidden flex-1 truncate text-left sm:inline">Find a story...</span>
-              <kbd className="hidden rounded bg-bg/80 px-1.5 py-0.5 text-xs text-muted sm:inline">
-                /
-              </kbd>
+              <Search size={17} strokeWidth={1.9} aria-hidden="true" />
             </button>
-
-
           </div>
         </div>
       </header>
@@ -162,33 +177,58 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {children}
       </main>
 
-      <footer ref={footerRef} className="mobile-site-footer mt-12 bg-surface/35">
-        <div className="mx-auto flex max-w-[var(--container-max)] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-[var(--page-gutter)] py-8 text-xs text-muted">
+      <footer
+        ref={footerRef}
+        className="mobile-site-footer mt-12 border-t border-border-subtle bg-surface/25"
+      >
+        <div className="mx-auto flex max-w-[var(--container-max)] flex-col gap-5 px-[var(--page-gutter)] py-7 text-xs text-muted md:flex-row md:items-center md:justify-between md:gap-6 md:py-7">
           <div className="flex items-center gap-3">
             <PokayoriLogo showWordmark={false} />
-            <span>
-              <strong className="font-display text-sm font-semibold text-ink">Pokayori</strong> —
-              Movies, Anime, Manga &amp; Manhwa under one warm roof.
-            </span>
+            <div className="min-w-0">
+              <p className="font-display text-[15px] font-semibold leading-tight tracking-tight text-ink">
+                Pokayori
+              </p>
+              <p className="mt-0.5 text-xs leading-snug text-muted">
+                Movies, TV, Anime, Manga &amp; Manhwa
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-5">
-            <Link href="/explore?media=movie" className="transition-colors duration-150 hover:text-ink">
-              Movies
-            </Link>
-            <Link href="/explore?media=anime" className="transition-colors duration-150 hover:text-ink">
-              Anime
-            </Link>
-            <Link href="/explore?media=manga" className="transition-colors duration-150 hover:text-ink">
-              Manga
-            </Link>
-            <Link href="/explore?media=manhwa" className="transition-colors duration-150 hover:text-ink">
-              Manhwa
-            </Link>
-            <Link href="/settings" className="transition-colors duration-150 hover:text-ink">
-              Settings
-            </Link>
-            <a href="https://github.com/rhoii/Pokayori" target="_blank" rel="noopener noreferrer"
-              className="transition-colors duration-150 hover:text-ink">GitHub</a>
+
+          <div className="flex flex-col gap-3.5 md:flex-row md:items-center md:gap-6">
+            <nav aria-label="Browse formats" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-ink/80 md:gap-x-5 md:text-xs">
+              <Link href="/explore?media=movie" className="transition-colors duration-150 hover:text-accent">
+                Movies
+              </Link>
+              <Link href="/explore?media=tv" className="transition-colors duration-150 hover:text-accent">
+                TV
+              </Link>
+              <Link href="/explore?media=anime" className="transition-colors duration-150 hover:text-accent">
+                Anime
+              </Link>
+              <Link href="/explore?media=manga" className="transition-colors duration-150 hover:text-accent">
+                Manga
+              </Link>
+              <Link href="/explore?media=manhwa" className="transition-colors duration-150 hover:text-accent">
+                Manhwa
+              </Link>
+            </nav>
+
+            <span aria-hidden="true" className="hidden h-3.5 w-px bg-border-subtle md:block" />
+
+            <div className="flex items-center justify-between gap-5 border-t border-border-subtle/60 pt-3 text-xs text-muted md:justify-start md:border-t-0 md:pt-0">
+              <Link href="/settings" className="transition-colors duration-150 hover:text-ink">
+                Settings
+              </Link>
+              <a
+                href="https://github.com/rhoii/Pokayori"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 transition-colors duration-150 hover:text-ink"
+              >
+                <span>GitHub</span>
+                <ArrowUpRight size={13} aria-hidden="true" className="text-muted/80" />
+              </a>
+            </div>
           </div>
         </div>
       </footer>

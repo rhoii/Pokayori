@@ -260,21 +260,21 @@ export function QuickSearchModal({
       onClose={onClose}
       ariaLabel="Search Pokayori"
       maxWidthClass="max-w-xl"
-      panelClassName="bg-elevated rounded-xl"
+      panelClassName="bg-elevated rounded-2xl border-border-subtle"
     >
       <div className="flex flex-col overflow-hidden">
         {/* Search Input Header */}
-        <div className="flex items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
-          <Search size={16} strokeWidth={1.85} className="shrink-0 text-accent" aria-hidden="true" />
+        <div className="flex items-center gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-5">
+          <Search size={17} strokeWidth={1.85} className="shrink-0 text-muted" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
-            placeholder="Search movies, TV, anime, manga, or your shelf..."
+            placeholder="Search stories..."
             aria-label="Search query"
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-muted focus:outline-none sm:text-sm"
           />
           {query && (
             <button
@@ -284,57 +284,58 @@ export function QuickSearchModal({
                 inputRef.current?.focus();
               }}
               aria-label="Clear search"
-              className="pk-touch-target inline-flex items-center justify-center rounded-lg p-1.5 text-muted transition-colors hover:text-ink"
+              className="pk-touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-ink"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={15} aria-hidden="true" />
             </button>
           )}
           <button
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="rounded-md border border-border bg-surface px-2 py-1 text-xs text-muted transition-colors hover:text-ink"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-ink sm:h-auto sm:w-auto sm:rounded-md sm:border sm:border-border-subtle sm:bg-surface/80 sm:px-2 sm:py-1 sm:text-xs"
           >
-            Esc
+            <X size={16} aria-hidden="true" className="sm:hidden" />
+            <span className="hidden sm:inline">Esc</span>
           </button>
         </div>
 
         {/* Results Body */}
-        <div className="max-h-[60vh] overflow-y-auto p-3">
+        <div className="max-h-[62vh] overflow-y-auto px-3 py-3 sm:px-4">
           {/* Recent Searches */}
           {!trimmed && recent.length > 0 && (
-            <div className="mb-3 px-2">
+            <div className="mb-4 px-1.5">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium tracking-wide text-muted">
-                  Recent searches
+                <span className="text-[11px] font-medium text-muted">
+                  Recent
                 </span>
                 <button
                   type="button"
                   onClick={() => setRecent(writeRecent([]))}
-                  className="text-xs text-muted transition-colors hover:text-ink"
+                  className="text-[11px] text-muted transition-colors hover:text-ink"
                 >
-                  Clear all
+                  Clear
                 </button>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {recent.map((term) => (
                   <div
                     key={term}
-                    className="inline-flex items-center rounded-lg border border-border bg-surface text-xs text-ink"
+                    className="inline-flex items-center rounded-full bg-surface/80 text-xs text-ink/90"
                   >
                     <button
                       type="button"
                       onClick={() => setQuery(term)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 transition-colors hover:text-accent"
+                      className="inline-flex items-center gap-1.5 py-1.5 pl-3 pr-1.5 transition-colors hover:text-accent"
                     >
-                      <Clock size={12} className="text-muted" aria-hidden="true" />
+                      <Clock size={11} className="text-muted" aria-hidden="true" />
                       <span>{term}</span>
                     </button>
                     <button
                       type="button"
                       aria-label={`Remove ${term} from recent searches`}
                       onClick={() => setRecent(writeRecent(recent.filter((t) => t !== term)))}
-                      className="border-l border-border px-1.5 py-1.5 text-muted transition-colors hover:text-ink"
+                      className="rounded-r-full py-1.5 pl-0.5 pr-2.5 text-muted/80 transition-colors hover:text-ink"
                     >
                       <X size={11} aria-hidden="true" />
                     </button>
@@ -353,7 +354,7 @@ export function QuickSearchModal({
                 <button
                   type="button"
                   onClick={() => setRetryTick((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent"
                 >
                   <RotateCcw size={13} aria-hidden="true" />
                   Try again
@@ -361,95 +362,103 @@ export function QuickSearchModal({
               }
             />
           ) : combinedRows.length > 0 ? (
-            <div role="listbox" aria-label="Search results" className="space-y-1">
-              {combinedRows.map((row, idx) => {
-                const selected = idx === activeIndex;
-                return (
-                  <button
-                    key={row.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => navigateTo(row.href, trimmed || row.title)}
-                    className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
-                      selected ? 'bg-surface text-ink' : 'text-ink hover:bg-surface/60'
-                    }`}
-                  >
-                    {selected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-y-2 left-0 w-0.5 rounded-r-full bg-accent"
-                      />
-                    )}
-                    <div className="h-12 w-8 shrink-0 overflow-hidden rounded-md border border-border bg-bg">
-                      <SafeCoverImage
-                        src={row.coverImage}
-                        alt=""
-                        mediaType={row.mediaType}
-                        className="h-full w-full"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-display text-sm font-semibold text-ink">
-                        {row.title}
-                      </p>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                        <span>{TYPE_LABEL[row.mediaType] ?? row.mediaType}</span>
-                        {row.year && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{row.year}</span>
-                          </>
-                        )}
-                        {row.rating !== undefined && row.rating !== null && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-0.5 text-accent">
-                              <Star size={11} className="fill-accent" aria-hidden="true" />
-                              {row.rating.toFixed(1)}
-                            </span>
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    {row.progressLabel && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-bg px-2 py-0.5 text-xs font-medium text-accent">
-                        <Bookmark size={11} aria-hidden="true" />
-                        {row.progressLabel}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            <div>
+              {!trimmed && shelfMatches.length > 0 && (
+                <p className="mb-1.5 px-2 text-[11px] font-medium text-muted">
+                  On your shelf
+                </p>
+              )}
+              <div role="listbox" aria-label="Search results" className="space-y-0.5">
+                {combinedRows.map((row, idx) => {
+                  const selected = idx === activeIndex;
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onClick={() => navigateTo(row.href, trimmed || row.title)}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors ${
+                        selected ? 'sm:bg-surface/85' : ''
+                      } hover:bg-surface/70`}
+                    >
+                      <div className="h-12 w-8 shrink-0 overflow-hidden rounded-md bg-bg">
+                        <SafeCoverImage
+                          src={row.coverImage}
+                          alt=""
+                          mediaType={row.mediaType}
+                          className="h-full w-full"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-display text-[15px] font-medium leading-snug text-ink transition-colors group-hover:text-accent">
+                          {row.title}
+                        </p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                          <span>{TYPE_LABEL[row.mediaType] ?? row.mediaType}</span>
+                          {row.year && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{row.year}</span>
+                            </>
+                          )}
+                          {row.rating !== undefined && row.rating !== null && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-0.5 text-accent">
+                                <Star size={11} className="fill-accent" aria-hidden="true" />
+                                {row.rating.toFixed(1)}
+                              </span>
+                            </>
+                          )}
+                          {row.progressLabel && (trimmed || row.progressLabel !== 'Saved') && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 text-accent">
+                                <Bookmark size={10} aria-hidden="true" />
+                                {row.progressLabel}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : trimmed.length >= 2 ? (
             loading ? (
               <div className="py-10 text-center text-xs text-muted">
-                Searching your library &amp; catalog…
+                Searching…
               </div>
             ) : (
               <EmptyState
                 title={`No matches for “${trimmed}”`}
-                description="Try a shorter title or browse the full catalog in Explore."
+                description="Try a shorter title or browse in Explore."
               />
             )
           ) : (
             <div className="py-8 text-center text-xs text-muted">
-              Type a title—or include a year like <span className="text-ink">dune 2021</span>.
+              Type a title or year, like <span className="text-ink">Frieren</span> or <span className="text-ink">Dune 2021</span>.
             </div>
           )}
         </div>
 
-        {/* Keyboard Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-border bg-surface px-4 py-2.5 text-xs text-muted sm:px-5">
-          <div className="flex items-center gap-3">
+        {/* Footer: keyboard hints on desktop only; Explore action when searching */}
+        <div
+          className={`${
+            trimmed ? 'flex' : 'hidden sm:flex'
+          } items-center justify-between gap-3 border-t border-border-subtle bg-surface/60 px-4 py-2.5 text-xs text-muted sm:px-5`}
+        >
+          <div className="hidden items-center gap-3 sm:flex">
             <span>
-              <kbd className="rounded border border-border bg-bg px-1.5 py-0.5 text-xs text-ink">↑</kbd>{' '}
-              <kbd className="rounded border border-border bg-bg px-1.5 py-0.5 text-xs text-ink">↓</kbd> navigate
+              <kbd className="rounded border border-border-subtle bg-bg px-1.5 py-0.5 text-xs text-ink">↑</kbd>{' '}
+              <kbd className="rounded border border-border-subtle bg-bg px-1.5 py-0.5 text-xs text-ink">↓</kbd> navigate
             </span>
             <span>
-              <kbd className="rounded border border-border bg-bg px-1.5 py-0.5 text-xs text-ink">Enter</kbd> open
+              <kbd className="rounded border border-border-subtle bg-bg px-1.5 py-0.5 text-xs text-ink">Enter</kbd> open
             </span>
           </div>
           {trimmed && (
@@ -458,7 +467,7 @@ export function QuickSearchModal({
               onClick={() => navigateTo(`/explore?q=${encodeURIComponent(trimmed)}`, trimmed)}
               className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
             >
-              All results in Explore
+              See all in Explore
               <ArrowRight size={13} aria-hidden="true" />
             </button>
           )}

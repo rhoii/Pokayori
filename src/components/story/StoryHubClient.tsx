@@ -422,56 +422,61 @@ export function StoryHubClient({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-1 sm:gap-3">
+              <div className="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 {story.status !== 'upcoming' && (
                   <Link
                     href={detailsUrl + '?open=1'}
-                    className={buttonClasses({ className: 'min-h-11 px-5 max-sm:flex-1' })}
+                    className={buttonClasses({
+                      className: 'min-h-11 w-full justify-center whitespace-nowrap px-5 sm:w-auto',
+                    })}
                   >
-                    <ActionIcon size={16} aria-hidden="true" />
+                    <ActionIcon size={16} className="shrink-0" aria-hidden="true" />
                     <span>{primaryActionLabel}</span>
                   </Link>
                 )}
-                {entry ? (
+                <div className="flex items-center gap-2.5 sm:contents">
+                  {entry ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        removeEntry(story.id);
+                      }}
+                      aria-label="Remove from My Shelf"
+                      aria-pressed="true"
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-accent/40 bg-surface px-4 text-sm font-medium text-accent transition-colors duration-150 hover:border-rose hover:text-rose sm:flex-none"
+                    >
+                      <Check size={15} className="shrink-0" aria-hidden="true" />
+                      <span>On Your Shelf</span>
+                    </button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      aria-label="Add to My Shelf"
+                      className="min-h-11 flex-1 justify-center whitespace-nowrap sm:flex-none"
+                      onClick={() => {
+                        upsertFromStory(story, 'plan_to');
+                      }}
+                    >
+                      <Bookmark size={16} className="shrink-0" aria-hidden="true" />
+                      <span>Add to My Shelf</span>
+                    </Button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => {
-                      removeEntry(story.id);
-                    }}
-                    aria-label="Remove from My Shelf"
-                    aria-pressed="true"
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-accent/40 bg-surface px-4 text-sm font-medium text-accent transition-colors duration-150 hover:border-rose hover:text-rose"
+                    aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                    aria-pressed={isFavorite}
+                    onClick={() => setIsFavorite(toggleFavoriteStory(story.id).isFavorite)}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-border bg-surface text-muted transition-colors duration-150 hover:bg-elevated hover:text-rose aria-pressed:text-rose"
                   >
-                    <Check size={15} aria-hidden="true" />
-                    <span>On Your Shelf</span>
+                    <Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
                   </button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    aria-label="Add to My Shelf"
-                    className="min-h-11 max-sm:flex-1"
-                    onClick={() => {
-                      upsertFromStory(story, 'plan_to');
-                    }}
-                  >
-                    <Bookmark size={16} aria-hidden="true" />
-                    <span>Add to My Shelf</span>
-                  </Button>
-                )}
-                <button
-                  type="button"
-                  aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                  aria-pressed={isFavorite}
-                  onClick={() => setIsFavorite(toggleFavoriteStory(story.id).isFavorite)}
-                  className="flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:bg-elevated hover:text-rose aria-pressed:text-rose"
-                >
-                  <Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
-                </button>
+                </div>
               </div>
             {entry && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <Select
                   aria-label="Shelf status"
+                  className="min-w-0 flex-1 sm:flex-none"
                   value={entry.status}
                   onValueChange={(v) => updateStatus(story.id, v as ShelfStatus)}
                   options={(Object.keys(getStatusLabels(isWatchable)) as ShelfStatus[]).map((st) => ({
@@ -480,16 +485,16 @@ export function StoryHubClient({
                   }))}
                 />
 
-                <div className="inline-flex items-center">
+                <div className="inline-flex h-10 shrink-0 items-center rounded-[10px] border border-border-subtle bg-surface/80 sm:h-11">
                   <button
                     type="button"
                     onClick={() => decrementProgress(story.id)}
                     aria-label="Decrease progress"
-                    className="h-11 w-11 flex items-center justify-center rounded-lg text-muted transition-all duration-150 hover:bg-elevated hover:text-ink active:scale-90"
+                    className="flex h-full w-9 items-center justify-center rounded-l-[10px] text-muted transition-all duration-150 hover:bg-elevated hover:text-ink active:scale-90 sm:w-10"
                   >
                     <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
-                  <span className="min-w-[4.5rem] text-center text-xs font-semibold tabular-nums text-ink">
+                  <span className="min-w-[3.75rem] px-1.5 text-center text-xs font-semibold tabular-nums text-ink sm:min-w-[4.5rem]">
                     {entry.progress}
                     {entry.totalUnits ? ` / ${entry.totalUnits}` : ''} {entry.unitLabel}
                   </span>
@@ -497,7 +502,7 @@ export function StoryHubClient({
                     type="button"
                     onClick={() => incrementProgress(story.id)}
                     aria-label="Increase progress"
-                    className="h-11 w-11 flex items-center justify-center rounded-lg text-accent transition-all duration-150 hover:bg-elevated active:scale-90"
+                    className="flex h-full w-9 items-center justify-center rounded-r-[10px] text-accent transition-all duration-150 hover:bg-elevated active:scale-90 sm:w-10"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>

@@ -483,14 +483,22 @@ export function ArtHlsPlayer({
 
     return () => {
       cancelled = true;
-      episodeElement?.remove();
+      setMenuHost(null);
+      setEpisodeHost(null);
+      try {
+        episodeElement?.remove();
+      } catch {}
       removeSeekKeys?.();
       if (hlsRef.current) {
-        hlsRef.current.destroy();
+        try {
+          hlsRef.current.destroy();
+        } catch {}
         hlsRef.current = null;
       }
       if (artRef.current) {
-        artRef.current.destroy(false);
+        try {
+          artRef.current.destroy(false);
+        } catch {}
         artRef.current = null;
       }
     };
