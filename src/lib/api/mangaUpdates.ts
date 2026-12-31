@@ -7,6 +7,12 @@ interface MangaUpdatesSearchRecord {
   title?: string;
   year?: string;
   type?: string;
+  bayesian_rating?: number | null;
+}
+
+interface MangaUpdatesSearchResult {
+  record?: MangaUpdatesSearchRecord;
+  hit_title?: string;
 }
 
 interface MangaUpdatesSeriesDetail {
@@ -21,6 +27,13 @@ interface MangaUpdatesSeriesDetail {
 const MU_CACHE_TTL_MS = 24 * 60 * 60_000;
 const muCache = new Map<string, { entries: LiveAnimeCheckpoint[]; expiresAt: number }>();
 const muInFlight = new Map<string, Promise<LiveAnimeCheckpoint[]>>();
+
+const SPINOFF_PATTERNS =
+  /\b(?:gaiden|betsutan|gashuu|tanpenshuu|gakuen|anthology|art\s+of|another\s+story|side\s+story|fanbook|databook|guidebook|official\s+guide|4-koma|yonkoma|spinoff|spin-off|dj|doujinshi)\b/i;
+
+function stripNovelSuffix(value: string): string {
+  return value.replace(/\s*\((?:light\s+)?novel\)\s*$/i, '').trim();
+}
 
 function normalizeTitle(value: string): string {
   return value
@@ -84,6 +97,11 @@ function parseLabelMeta(rawLabel: string | null): {
     const s = Number(ordinal[1]);
     return { seasonNumber: s, partNumber: null, isMovie: false, seasonLabel: `Season ${s}` };
   }
+  const partOnly = /\b(?:part|cour)\s*(\d+)\b/i.exec(clean);
+  if (partOnly) {
+    const p = Number(partOnly[1]);
+    return { seasonNumber: 1, partNumber: p, isMovie: false, seasonLabel: `Season 1 Part ${p}` };
+  }
   return { seasonNumber: null, partNumber: null, isMovie: false, seasonLabel: clean };
 }
 
@@ -111,15 +129,12 @@ export function parseMangaUpdatesAnimeEnd(endText?: string | null): LiveAnimeChe
     const seg = rawSeg.replace(/\b(?:skips?|skipped|omits?|omitted|mostly|plus|includes?)\b[\s\S]*$/i, '').trim();
     if (!seg) continue;
 
-    // Require an explicit chapter reference ("Chap 333", "Ch. 333", "Chapter 333")
-    const chapMatch = /\b(?:chap(?:ter)?\.?|ch\.?)\s*(\d+(?:\.\d+)?)\b/i.exec(seg);
-    if (!chapMatch) continue;
+    // Accept explicit chapter reference ("Chap 333", "Chaps 62-63") OR Light Novel volume-only ("Vol 8 (S2)")
+    const chapMatch = /\b(?:chaps?(?:ters?)?\.?|ch\.?)\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\b/i.exec(seg);
+    const volMatch = /\bvols?(?:umes?)?\.?\s*(\d+)(?:\s*-\s*(\d+))?\b/i.exec(seg);
+    if (!chapMatch && !volMatch) continue;
 
-    const chapNum = Number(chapMatch[1]);
-    if (!Number.isFinite(chapNum) || chapNum <= 0) continue;
-
-    const volMatch = /\bvol(?:ume)?\.?\s*(\d+)\b/i.exec(seg);
-    const volume = volMatch ? Number(volMatch[1]) : null;
+    const volume = volMatch ? Number(volMatch[2] ?? volMatch[1]) : null;
     const hasPartialPage = /\bpage\s*\d+/i.test(seg);
 
     // Pick parenthetical label like "(S2)", "(S1P2)", "(Reze Movie)"
@@ -132,19 +147,40 @@ export function parseMangaUpdatesAnimeEnd(endText?: string | null): LiveAnimeChe
       null;
 
     const meta = parseLabelMeta(labelMatch);
-    const endsAtChapter = Math.floor(chapNum);
-    const continueChapter = hasPartialPage ? endsAtChapter : endsAtChapter + 1;
 
-    results.push({
-      seasonNumber: meta.seasonNumber,
-      partNumber: meta.partNumber,
-      isMovie: meta.isMovie,
-      rawLabel: labelMatch,
-      seasonLabel: meta.seasonLabel,
-      volume,
-      endsAtChapter,
-      continueChapter,
-    });
+    if (chapMatch) {
+      const chapNum = Number(chapMatch[2] ?? chapMatch[1]);
+      if (!Number.isFinite(chapNum) || chapNum <= 0) continue;
+      const endsAtChapter = Math.floor(chapNum);
+      const continueChapter = hasPartialPage ? endsAtChapter : endsAtChapter + 1;
+
+      results.push({
+        seasonNumber: meta.seasonNumber,
+        partNumber: meta.partNumber,
+        isMovie: meta.isMovie,
+        rawLabel: labelMatch,
+        seasonLabel: meta.seasonLabel,
+        volume,
+        endsAtChapter,
+        continueChapter,
+        unit: 'chapter',
+      });
+    } else if (volume != null && Number.isFinite(volume) && volume > 0) {
+      const endsAtVolume = Math.floor(volume);
+      results.push({
+        seasonNumber: meta.seasonNumber,
+        partNumber: meta.partNumber,
+        isMovie: meta.isMovie,
+        rawLabel: labelMatch,
+        seasonLabel: meta.seasonLabel,
+        volume: endsAtVolume,
+        endsAtChapter: 0,
+        continueChapter: 0,
+        unit: 'volume',
+        endsAtVolume,
+        continueVolume: endsAtVolume + 1,
+      });
+    }
   }
 
   return results;
@@ -195,14 +231,12 @@ export function inferAnimeSeasonAndPart(
       seasonNumber = 3;
     } else if (/\bII\b/.test(story.title)) {
       seasonNumber = 2;
-    } else if (partNumber != null) {
-      seasonNumber = 1;
     } else {
-      // Check if this is the first main TV season in animeSeasons
       const tvSeasons = animeSeasons.filter((s) => s.group === 'season');
-      if (tvSeasons.length > 0 && tvSeasons[0].id === story.id) {
-        seasonNumber = 1;
-      } else if (tvSeasons.length === 0) {
+      const idx = tvSeasons.findIndex((s) => s.id === story.id);
+      if (idx >= 0) {
+        seasonNumber = idx + 1;
+      } else if (partNumber != null || tvSeasons.length === 0) {
         seasonNumber = 1;
       }
     }
@@ -231,7 +265,6 @@ export function matchLiveCheckpointForAnime(
     const movieEntries = entries.filter((e) => e.isMovie);
     if (!movieEntries.length) return null;
     const normTitle = normalizeTitle(story.title);
-    // Match by distinctive keywords in the movie's MangaUpdates label (e.g. "Reze", "Mugen", "Dumpster")
     for (const entry of movieEntries) {
       const tokens = normalizeTitle(entry.rawLabel ?? '')
         .split(' ')
@@ -240,7 +273,6 @@ export function matchLiveCheckpointForAnime(
         return entry;
       }
     }
-    // Only use an unlabeled sole movie entry if the franchise has just 1 movie entry
     if (movieEntries.length === 1 && !movieEntries[0].rawLabel?.replace(/\b(?:movie|film)\b/gi, '').trim()) {
       return movieEntries[0];
     }
@@ -255,26 +287,122 @@ export function matchLiveCheckpointForAnime(
   if (target.partNumber != null) {
     const exactPart = sameSeason.find((e) => e.partNumber === target.partNumber);
     if (exactPart) return exactPart;
-    // If only an unsplit whole-season entry exists, use it only for Part 2+ (final cour of the season)
     const wholeSeason = sameSeason.find((e) => e.partNumber === null);
-    if (wholeSeason && target.partNumber >= 2) return wholeSeason;
+    if (wholeSeason) {
+      if (target.partNumber >= 2) return wholeSeason;
+      // When MangaUpdates only lists an unsplit season entry (e.g. "(S3)") and no Part 2 exists yet,
+      // that unsplit entry describes the currently aired Part 1 (e.g. JJK Season 3: The Culling Game Part 1).
+      const hasLaterPart = animeSeasons.some(
+        (s) => s.id !== story.id && s.season === target.seasonNumber && (s.part ?? 0) >= 2
+      );
+      if (!hasLaterPart) return wholeSeason;
+    }
     return null;
   }
 
-  // No specific part requested: prefer whole-season entry, or the highest part of that season
   const whole = sameSeason.find((e) => e.partNumber === null);
   if (whole) return whole;
   return [...sameSeason].sort((a, b) => (b.partNumber ?? 0) - (a.partNumber ?? 0))[0] ?? null;
 }
 
+export function rankMangaUpdatesCandidates(
+  results: MangaUpdatesSearchResult[],
+  referenceTitles: string[],
+  year?: number | null
+): { record: MangaUpdatesSearchRecord; score: number }[] {
+  const queryHasSpinoff = referenceTitles.some((ref) => SPINOFF_PATTERNS.test(ref));
+  const ranked: { record: MangaUpdatesSearchRecord; score: number }[] = [];
+
+  for (const item of results) {
+    const rec = item.record;
+    if (!rec?.series_id || !rec.title) continue;
+
+    const candidateNames = [rec.title, item.hit_title]
+      .filter((v): v is string => Boolean(v))
+      .map(stripNovelSuffix);
+    let score = 0;
+    for (const ref of referenceTitles) {
+      const cleanRef = stripNovelSuffix(ref);
+      for (const name of candidateNames) {
+        score = Math.max(score, diceSimilarity(name, cleanRef));
+      }
+    }
+
+    // Penalize spinoffs/artbooks/anthologies when the query is for the main series
+    if (!queryHasSpinoff && candidateNames.some((n) => SPINOFF_PATTERNS.test(n))) {
+      score -= 0.28;
+    }
+
+    if (year && rec.year && Math.abs(Number(rec.year) - year) <= 1) {
+      score += 0.1;
+    }
+    if (typeof rec.bayesian_rating === 'number' && rec.bayesian_rating >= 7.0) {
+      score += 0.03;
+    }
+
+    ranked.push({ record: rec, score });
+  }
+
+  ranked.sort((a, b) => b.score - a.score);
+  return ranked;
+}
+
+async function searchMangaUpdatesQuery(
+  searchQuery: string,
+  referenceTitles: string[],
+  year: number | null | undefined,
+  types: string[],
+  signal: AbortSignal
+): Promise<LiveAnimeCheckpoint[] | null> {
+  const searchRes = await fetch('https://api.mangaupdates.com/v1/series/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      search: searchQuery,
+      perpage: 10,
+      type: types,
+    }),
+    signal,
+  });
+  if (!searchRes.ok) return null;
+
+  const searchJson = (await searchRes.json()) as {
+    results?: MangaUpdatesSearchResult[];
+  };
+  const ranked = rankMangaUpdatesCandidates(searchJson.results ?? [], referenceTitles, year);
+  const topCandidates = ranked.filter((c) => c.score >= 0.72).slice(0, 2);
+  if (!topCandidates.length) return [];
+
+  for (const candidate of topCandidates) {
+    const detailRes = await fetch(
+      `https://api.mangaupdates.com/v1/series/${candidate.record.series_id}`,
+      {
+        headers: { Accept: 'application/json' },
+        signal,
+      }
+    );
+    if (!detailRes.ok) continue;
+    const detail = (await detailRes.json()) as MangaUpdatesSeriesDetail;
+    const entries = parseMangaUpdatesAnimeEnd(detail.anime?.end);
+    if (entries.length > 0) return entries;
+  }
+
+  return [];
+}
+
 export async function fetchMangaUpdatesAnimeCheckpoints(
   mangaTitle: string,
-  options?: { alternativeTitles?: string[]; year?: number | null }
+  options?: { alternativeTitles?: string[]; year?: number | null; preferNovel?: boolean }
 ): Promise<LiveAnimeCheckpoint[]> {
   const cleanTitle = mangaTitle.trim();
   if (!cleanTitle) return [];
 
-  const cacheKey = normalizeTitle(cleanTitle);
+  const altTitles = (options?.alternativeTitles ?? [])
+    .map((t) => t.trim())
+    .filter((t) => t && normalizeTitle(t) !== normalizeTitle(cleanTitle));
+  const referenceTitles = [cleanTitle, ...altTitles];
+
+  const cacheKey = `${normalizeTitle(cleanTitle)}:${options?.preferNovel ? 'novel' : 'manga'}`;
   const cached = muCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.entries;
 
@@ -283,63 +411,31 @@ export async function fetchMangaUpdatesAnimeCheckpoints(
 
   const task: Promise<LiveAnimeCheckpoint[]> = (async () => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
+    const timer = setTimeout(() => controller.abort(), 7500);
     try {
-      const searchRes = await fetch('https://api.mangaupdates.com/v1/series/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          search: cleanTitle,
-          perpage: 5,
-          type: ['Manga', 'Manhwa', 'Manhua'],
-        }),
-        signal: controller.signal,
-      });
-      if (!searchRes.ok) return cached?.entries ?? [];
+      const queries = [cleanTitle, ...altTitles.slice(0, 1)];
+      const typePasses = options?.preferNovel
+        ? [['Novel'], ['Manga', 'Manhwa', 'Manhua']]
+        : [['Manga', 'Manhwa', 'Manhua'], ['Novel']];
+      let sawSuccess = false;
 
-      const searchJson = (await searchRes.json()) as {
-        results?: { record?: MangaUpdatesSearchRecord }[];
-      };
-      const candidates = (searchJson.results ?? [])
-        .map((r) => r.record)
-        .filter((r): r is MangaUpdatesSearchRecord => Boolean(r?.series_id && r?.title));
+      for (const types of typePasses) {
+        for (const q of queries) {
+          const result = await searchMangaUpdatesQuery(q, referenceTitles, options?.year, types, controller.signal);
+          if (result === null) continue;
+          sawSuccess = true;
+          if (result.length > 0) {
+            muCache.set(cacheKey, { entries: result, expiresAt: Date.now() + MU_CACHE_TTL_MS });
+            return result;
+          }
+        }
+      }
 
-      if (!candidates.length) {
+      if (sawSuccess) {
         muCache.set(cacheKey, { entries: [], expiresAt: Date.now() + MU_CACHE_TTL_MS });
         return [];
       }
-
-      const referenceTitles = [cleanTitle, ...(options?.alternativeTitles ?? [])].filter(Boolean);
-      let best: { record: MangaUpdatesSearchRecord; score: number } | null = null;
-      for (const rec of candidates) {
-        let score = 0;
-        for (const ref of referenceTitles) {
-          score = Math.max(score, diceSimilarity(rec.title!, ref));
-        }
-        if (options?.year && rec.year && Math.abs(Number(rec.year) - options.year) <= 1) {
-          score += 0.08;
-        }
-        if (!best || score > best.score) best = { record: rec, score };
-      }
-
-      if (!best || best.score < 0.72 || !best.record.series_id) {
-        muCache.set(cacheKey, { entries: [], expiresAt: Date.now() + MU_CACHE_TTL_MS });
-        return [];
-      }
-
-      const detailRes = await fetch(
-        `https://api.mangaupdates.com/v1/series/${best.record.series_id}`,
-        {
-          headers: { Accept: 'application/json' },
-          signal: controller.signal,
-        }
-      );
-      if (!detailRes.ok) return cached?.entries ?? [];
-
-      const detail = (await detailRes.json()) as MangaUpdatesSeriesDetail;
-      const entries = parseMangaUpdatesAnimeEnd(detail.anime?.end);
-      muCache.set(cacheKey, { entries, expiresAt: Date.now() + MU_CACHE_TTL_MS });
-      return entries;
+      return cached?.entries ?? [];
     } catch {
       return cached?.entries ?? [];
     } finally {

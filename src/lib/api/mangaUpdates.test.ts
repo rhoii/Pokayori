@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   matchLiveCheckpointForAnime,
   parseMangaUpdatesAnimeEnd,
+  rankMangaUpdatesCandidates,
 } from './mangaUpdates';
 
 describe('MangaUpdates anime checkpoint parsing & matching', () => {
@@ -64,5 +65,97 @@ describe('MangaUpdates anime checkpoint parsing & matching', () => {
       mediaType: 'anime',
     });
     expect(s3).toBeNull();
+  });
+
+  it('matches Part 1 to an unsplit season entry when no Part 2 exists yet (e.g. JJK S3 Part 1)', () => {
+    const jjk = parseMangaUpdatesAnimeEnd(
+      'Vol 8, Chap 63 (S1) / Vol 16, Chap 137 (S2) / Vol 21, Chap 181 Page 14 (S3)'
+    );
+    const s3Part1 = matchLiveCheckpointForAnime(
+      jjk,
+      {
+        id: 'anilist-anime-172463',
+        title: 'JUJUTSU KAISEN Season 3: The Culling Game Part 1',
+        mediaType: 'anime',
+      },
+      [
+        { id: 'anilist-anime-113415', title: 'JUJUTSU KAISEN', coverImage: null, format: 'TV', season: 1, part: null, group: 'season' },
+        { id: 'anilist-anime-145064', title: 'JUJUTSU KAISEN Season 2', coverImage: null, format: 'TV', season: 2, part: null, group: 'season' },
+        { id: 'anilist-anime-172463', title: 'JUJUTSU KAISEN Season 3: The Culling Game Part 1', coverImage: null, format: 'TV', season: 3, part: 1, group: 'season' },
+      ]
+    );
+    expect(s3Part1).toMatchObject({ seasonNumber: 3, endsAtChapter: 181, continueChapter: 181 });
+
+    // If Part 2 already exists in animeSeasons, Part 1 should NOT claim the whole-season end
+    const blockedWhenPart2Exists = matchLiveCheckpointForAnime(
+      jjk,
+      {
+        id: 'anilist-anime-172463',
+        title: 'JUJUTSU KAISEN Season 3: The Culling Game Part 1',
+        mediaType: 'anime',
+      },
+      [
+        { id: 'anilist-anime-172463', title: 'JUJUTSU KAISEN Season 3: The Culling Game Part 1', coverImage: null, format: 'TV', season: 3, part: 1, group: 'season' },
+        { id: 'anilist-anime-999999', title: 'JUJUTSU KAISEN Season 3: The Culling Game Part 2', coverImage: null, format: 'TV', season: 3, part: 2, group: 'season' },
+      ]
+    );
+    expect(blockedWhenPart2Exists).toBeNull();
+  });
+
+  it('uses hit_title and penalizes spinoffs/artbooks when ranking MangaUpdates candidates', () => {
+    const blueBox = rankMangaUpdatesCandidates(
+      [
+        { record: { series_id: 8517620677, title: 'Ao no Hako', year: '2021', bayesian_rating: 7.74 }, hit_title: 'Blue Box' },
+        { record: { series_id: 68451837228, title: 'Souchou Shihatsu', year: '2022', bayesian_rating: 0 }, hit_title: 'Blue Box Briefing' },
+      ],
+      ['Blue Box'],
+      2021
+    );
+    expect(blueBox[0].record.series_id).toBe(8517620677);
+    expect(blueBox[0].score).toBeGreaterThanOrEqual(1);
+
+    const frieren = rankMangaUpdatesCandidates(
+      [
+        { record: { series_id: 3636063853, title: 'Sousou no Frieren: Betsutan', year: '2026', bayesian_rating: 6.24 }, hit_title: "Frieren: Beyond Journey's End - Another Story" },
+        { record: { series_id: 66296374554, title: 'Sousou no Frieren', year: '2020', bayesian_rating: 8.6 }, hit_title: "Frieren: Beyond Journey's End" },
+      ],
+      ["Frieren: Beyond Journey's End", 'Sousou no Frieren'],
+      2020
+    );
+    expect(frieren[0].record.series_id).toBe(66296374554);
+  });
+
+  it('parses plural chapter ranges like Chaps 62-63', () => {
+    const parsed = parseMangaUpdatesAnimeEnd('Vol 8, Chaps 62-63 (S1)');
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]).toMatchObject({ seasonNumber: 1, endsAtChapter: 63, continueChapter: 64 });
+  });
+
+  it('parses Light Novel volume-only endpoints like Sword Art Online and Re:Zero', () => {
+    const sao = parseMangaUpdatesAnimeEnd('Vol 4 (S1) / Vol 8 (S2) / Vol 18 (S3P3)');
+    expect(sao).toHaveLength(3);
+    expect(sao[1]).toMatchObject({
+      seasonNumber: 2,
+      unit: 'volume',
+      endsAtVolume: 8,
+      continueVolume: 9,
+    });
+    const saoS2 = matchLiveCheckpointForAnime(sao, {
+      id: 'anilist-anime-20594',
+      title: 'Sword Art Online II',
+      mediaType: 'anime',
+    });
+    expect(saoS2).toMatchObject({ seasonLabel: 'Season 2', endsAtVolume: 8, continueVolume: 9 });
+
+    const ranked = rankMangaUpdatesCandidates(
+      [
+        { record: { series_id: 37280732469, title: 'Sword Art Online (Novel)', year: '2009', bayesian_rating: 7.4 }, hit_title: 'Sword Art Online (Novel)' },
+        { record: { series_id: 56672934022, title: 'Sword Art Online Comic Anthology', year: '2012', bayesian_rating: 6.1 } },
+      ],
+      ['Sword Art Online'],
+      2009
+    );
+    expect(ranked[0].record.series_id).toBe(37280732469);
+    expect(ranked[0].score).toBeGreaterThanOrEqual(1);
   });
 });

@@ -251,8 +251,17 @@ async function ResolvedStoryHubPage({
     );
     const mangaTarget = mangaRelation ?? mangaBridge ?? mangaSibling;
     if (mangaTarget) {
+      const fullMangaItem =
+        aniData.relatedItems.find((item) => item.id === mangaTarget.id) ??
+        sourceData.items.find((item) => item.id === mangaTarget.id) ??
+        getStoryById(mangaTarget.id);
+      const isNovelSource =
+        fullMangaItem?.sourceFormat === 'NOVEL' ||
+        ('sourceFormat' in mangaTarget && mangaTarget.sourceFormat === 'NOVEL');
       liveCheckpoints = await fetchMangaUpdatesAnimeCheckpoints(mangaTarget.title, {
-        year: mangaTarget.year,
+        alternativeTitles: fullMangaItem?.alternativeTitles,
+        year: fullMangaItem?.year ?? mangaTarget.year,
+        preferNovel: isNovelSource,
       });
     }
   } else if (
@@ -262,6 +271,7 @@ async function ResolvedStoryHubPage({
     liveCheckpoints = await fetchMangaUpdatesAnimeCheckpoints(resolvedStory.title, {
       alternativeTitles: resolvedStory.alternativeTitles,
       year: resolvedStory.year,
+      preferNovel: resolvedStory.sourceFormat === 'NOVEL',
     });
   }
 

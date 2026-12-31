@@ -97,6 +97,7 @@ export interface StoryItem {
   artist?: string | null;
   latestChapter?: string | null;
   originalLanguage?: string | null;
+  sourceFormat?: string | null;
   // Attribution & scraper metadata
   sourceUrl?: string | null;
   sourceName?: string | null;
@@ -116,6 +117,7 @@ export interface StoryRelation {
   animeFormat?: string | null;
   animeSeasonNumber?: number | null;
   animeSeasonConflict?: boolean;
+  sourceFormat?: string | null;
   id: string;
   title: string;
   relationType: 'PREQUEL' | 'SEQUEL' | 'SIDE_STORY' | 'PARENT' | 'SPIN_OFF' | 'ADAPTATION' | 'SOURCE' | 'OTHER';
@@ -136,6 +138,9 @@ export interface LiveAnimeCheckpoint {
   volume: number | null;
   endsAtChapter: number;
   continueChapter: number;
+  unit?: 'chapter' | 'volume';
+  endsAtVolume?: number | null;
+  continueVolume?: number | null;
 }
 
 export interface StoryDetailPayload {

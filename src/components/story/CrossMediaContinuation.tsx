@@ -82,7 +82,23 @@ function resolveAnimeCheckpoint(
     episodes: typeof target.totalUnits === 'number' && target.totalUnits > 0 ? target.totalUnits : undefined,
     endsAtChapter: liveCp.endsAtChapter,
     continueChapter: liveCp.continueChapter,
+    endsAtVolume: liveCp.endsAtVolume ?? null,
+    continueVolume: liveCp.continueVolume ?? null,
   };
+}
+
+function formatCheckpointSummary(cp: AnimeMangaCheckpoint, targetMediaType: MediaType, isNovel = false) {
+  const isVolumeOnly = cp.endsAtChapter <= 0 && Boolean(cp.endsAtVolume && cp.endsAtVolume > 0);
+  const endText = isVolumeOnly ? `Ends at Vol. ${cp.endsAtVolume}` : `Ends at Ch. ${cp.endsAtChapter}`;
+  const fromCheckpoint = cp.isMovie
+    ? `${cp.seasonLabel} · ${endText}`
+    : `Anime ${cp.seasonLabel}${cp.episodes ? ` (Ep ${cp.episodes})` : ''} · ${endText}`;
+  const targetLabel = isNovel ? 'Light Novel' : MEDIA_DISPLAY[targetMediaType];
+  const toCheckpoint = isVolumeOnly
+    ? `Continue at ${targetLabel} Volume ${cp.continueVolume ?? (cp.endsAtVolume! + 1)}`
+    : `Continue at ${targetLabel} Chapter ${cp.continueChapter}`;
+  const verifiedChapter = isVolumeOnly ? null : cp.continueChapter;
+  return { fromCheckpoint, toCheckpoint, verifiedChapter };
 }
 
 export function buildCrossMediaEntries(params: {
@@ -137,6 +153,27 @@ export function buildCrossMediaEntries(params: {
     if (isWatchableMedia(sib.mediaType) === sourceWatchable) continue;
     if (isDuplicate(sib.id, sib.title, sib.mediaType, sib.malId)) continue;
     registerSeen(sib.id, sib.title, sib.mediaType, sib.malId);
+
+    if (story.mediaType === 'anime' && (sib.mediaType === 'manga' || sib.mediaType === 'manhwa')) {
+      const checkpoint = resolveAnimeCheckpoint(story, animeSeasons, liveCheckpoints);
+      if (checkpoint) {
+        const formatted = formatCheckpointSummary(checkpoint, sib.mediaType);
+        out.push({
+          id: `sib-${sib.id}-${checkpoint.seasonLabel}`,
+          targetId: sib.id,
+          targetTitle: sib.title,
+          targetMediaType: sib.mediaType,
+          targetCover: sib.coverImage,
+          targetStatus: sib.status,
+          seasonLabel: checkpoint.seasonLabel,
+          fromCheckpoint: formatted.fromCheckpoint,
+          toCheckpoint: formatted.toCheckpoint,
+          verifiedChapter: formatted.verifiedChapter,
+        });
+        continue;
+      }
+    }
+
     out.push({
       id: `sib-${sib.id}`,
       targetId: sib.id,
@@ -149,19 +186,20 @@ export function buildCrossMediaEntries(params: {
     });
   }
 
+  let appliedPrimaryAnimeCheckpoint = false;
+
   for (const rel of relations) {
     if (isWatchableMedia(rel.mediaType) === sourceWatchable) continue;
     if (isDuplicate(rel.id, rel.title, rel.mediaType)) continue;
     registerSeen(rel.id, rel.title, rel.mediaType);
 
-    if (story.mediaType === 'anime' && (rel.mediaType === 'manga' || rel.mediaType === 'manhwa')) {
-      const formatFrom = (cp: AnimeMangaCheckpoint) =>
-        cp.isMovie
-          ? `${cp.seasonLabel} · Ends at Ch. ${cp.endsAtChapter}`
-          : `Anime ${cp.seasonLabel}${cp.episodes ? ` (Ep ${cp.episodes})` : ''} · Ends at Ch. ${cp.endsAtChapter}`;
+    if (story.mediaType === 'anime' && (rel.mediaType === 'manga' || rel.mediaType === 'manhwa') && !appliedPrimaryAnimeCheckpoint) {
       const checkpoint = resolveAnimeCheckpoint(story, animeSeasons, liveCheckpoints);
       if (checkpoint) {
+        appliedPrimaryAnimeCheckpoint = true;
+        const isNovel = rel.sourceFormat === 'NOVEL';
         const emittedSeasons = new Set<string>([checkpoint.seasonLabel]);
+        const primaryFormatted = formatCheckpointSummary(checkpoint, rel.mediaType, isNovel);
         out.push({
           id: `rel-${rel.id}-${checkpoint.seasonLabel}`,
           targetId: rel.id,
@@ -169,9 +207,9 @@ export function buildCrossMediaEntries(params: {
           targetMediaType: rel.mediaType,
           targetCover: rel.coverImage,
           seasonLabel: checkpoint.seasonLabel,
-          fromCheckpoint: formatFrom(checkpoint),
-          toCheckpoint: `Continue at ${MEDIA_DISPLAY[rel.mediaType]} Chapter ${checkpoint.continueChapter}`,
-          verifiedChapter: checkpoint.continueChapter,
+          fromCheckpoint: primaryFormatted.fromCheckpoint,
+          toCheckpoint: primaryFormatted.toCheckpoint,
+          verifiedChapter: primaryFormatted.verifiedChapter,
         });
         for (const seasonItem of animeSeasons) {
           if (seasonItem.id === story.id) continue;
@@ -189,6 +227,7 @@ export function buildCrossMediaEntries(params: {
           );
           if (!seasonCp || emittedSeasons.has(seasonCp.seasonLabel)) continue;
           emittedSeasons.add(seasonCp.seasonLabel);
+          const seasonFormatted = formatCheckpointSummary(seasonCp, rel.mediaType, isNovel);
           out.push({
             id: `rel-${rel.id}-${seasonCp.seasonLabel}`,
             targetId: rel.id,
@@ -196,9 +235,9 @@ export function buildCrossMediaEntries(params: {
             targetMediaType: rel.mediaType,
             targetCover: rel.coverImage,
             seasonLabel: seasonCp.seasonLabel,
-            fromCheckpoint: formatFrom(seasonCp),
-            toCheckpoint: `Continue at ${MEDIA_DISPLAY[rel.mediaType]} Chapter ${seasonCp.continueChapter}`,
-            verifiedChapter: seasonCp.continueChapter,
+            fromCheckpoint: seasonFormatted.fromCheckpoint,
+            toCheckpoint: seasonFormatted.toCheckpoint,
+            verifiedChapter: seasonFormatted.verifiedChapter,
           });
         }
         continue;
@@ -217,6 +256,7 @@ export function buildCrossMediaEntries(params: {
         liveCheckpoints
       );
       if (checkpoint) {
+        const isVolOnly = checkpoint.endsAtChapter <= 0 && Boolean(checkpoint.endsAtVolume && checkpoint.endsAtVolume > 0);
         out.push({
           id: `rel-${rel.id}`,
           targetId: rel.id,
@@ -224,7 +264,9 @@ export function buildCrossMediaEntries(params: {
           targetMediaType: rel.mediaType,
           targetCover: rel.coverImage,
           seasonLabel: checkpoint.seasonLabel,
-          fromCheckpoint: `Adapts through Chapter ${checkpoint.endsAtChapter}`,
+          fromCheckpoint: isVolOnly
+            ? `Adapts through Volume ${checkpoint.endsAtVolume}`
+            : `Adapts through Chapter ${checkpoint.endsAtChapter}`,
           toCheckpoint: checkpoint.isMovie
             ? checkpoint.seasonLabel
             : `Anime ${checkpoint.seasonLabel}${checkpoint.episodes ? ` (${checkpoint.episodes} eps)` : ''}`,

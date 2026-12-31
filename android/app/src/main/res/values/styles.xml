@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Pokayori</string>
-    <color name="pokayori_background">#21130e</color>
-    <style name="PokayoriTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <color name="pokayori_background">#110f0d</color>
+    <style name="PokayoriTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/pokayori_background</item>
         <item name="android:statusBarColor">@color/pokayori_background</item>
         <item name="android:navigationBarColor">@color/pokayori_background</item>

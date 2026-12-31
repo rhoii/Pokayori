@@ -614,7 +614,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
               <div
                 ref={filterStripRef}
                 {...filterDragProps}
-                className={`no-scrollbar flex items-center gap-2 ${!fixedMedia ? 'flex-wrap' : 'overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0'} ${
+                className={`no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0 ${
                   filterDragging ? 'cursor-grabbing' : ''
                 }`}
               >

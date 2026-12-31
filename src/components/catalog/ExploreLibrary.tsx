@@ -60,7 +60,9 @@ export function ExploreFeature({ stories }: { stories: StoryItem[] }) {
   if (!story) return null;
   const saved = mounted && Boolean(getEntry(story.id));
   const category = classifyDisplayCategory(story);
+  const reading = category === 'manga' || category === 'manhwa';
   const format = category === 'tv' ? 'TV' : category.charAt(0).toUpperCase() + category.slice(1);
+  const cleanSynopsis = story.synopsis?.replace(/\s*\(Source:[^)]*\)\s*$/i, '').trim() ?? '';
   const toggleSaved = () => {
     const ok = saved
       ? removeEntry(story.id, { inlineFeedback: true })
@@ -75,22 +77,24 @@ export function ExploreFeature({ stories }: { stories: StoryItem[] }) {
   return (
     <section className={styles.feature} aria-label="Featured stories">
       <div className={styles.editorial} key={story.id}>
-        <span className={styles.eyebrow}>Featured story</span>
         <h2><Link href={storyPath(story)}>{story.title}</Link></h2>
         <div className={styles.metadata}>
+          {story.rating != null && <><span className={styles.rating} aria-label={`Rating ${story.rating.toFixed(1)}`}><Star size={12.5} fill="currentColor" aria-hidden="true" />{story.rating.toFixed(1)}</span><span aria-hidden="true" className="opacity-45">·</span></>}
+          {story.year != null && <><span className="tabular-nums">{story.year}</span><span aria-hidden="true" className="opacity-45">·</span></>}
           <span>{format}</span>
-          {story.year != null && <><span aria-hidden="true">·</span><span>{story.year}</span></>}
-          {story.rating != null && <><span aria-hidden="true">·</span><span className={styles.rating} aria-label={`Rating ${story.rating.toFixed(1)}`}><Star size={13} fill="currentColor" aria-hidden="true" />{story.rating.toFixed(1)}</span></>}
         </div>
-        {story.synopsis && <p>{story.synopsis}</p>}
+        {cleanSynopsis && <p>{cleanSynopsis}</p>}
         <div className={styles.featureActions}>
-          <Link href={storyPath(story)} className={styles.view}>View story</Link>
+          <Link href={`${storyPath(story)}?open=1`} className={styles.primaryAction}>
+            {reading ? <BookOpen size={14} aria-hidden="true" /> : <Play size={13} fill="currentColor" aria-hidden="true" />}
+            {reading ? 'Read' : 'Watch'}
+          </Link>
+          <Link href={storyPath(story)} className={styles.view}>Details</Link>
           <button type="button" className={styles.save} aria-label={saved ? `Remove ${story.title} from My Shelf` : `Save ${story.title} to My Shelf`}
+            title={saved ? 'Saved to My Shelf' : 'Save to My Shelf'}
             aria-pressed={saved} onClick={toggleSaved}>
             <Bookmark key={saved ? 'saved' : 'unsaved'} className={styles.bookmarkIcon} size={15} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
-            {saved ? 'Saved' : 'Save'}
           </button>
-
         </div>
         <div role="status" aria-live="polite" className={feedback?.storyId === story.id && feedback.failed ? styles.inlineError : 'sr-only'}>
           {feedback?.storyId === story.id && <>{feedback.message} {feedback.failed &&

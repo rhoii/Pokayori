@@ -8,6 +8,8 @@ export interface AnimeMangaCheckpoint {
   episodes?: number;
   endsAtChapter: number;
   continueChapter: number;
+  endsAtVolume?: number | null;
+  continueVolume?: number | null;
 }
 
 const ANIME_MANGA_CHECKPOINTS: AnimeMangaCheckpoint[] = [
@@ -34,7 +36,7 @@ const ANIME_MANGA_CHECKPOINTS: AnimeMangaCheckpoint[] = [
   { titles: ['chainsaw man – the movie: reze arc', 'chainsaw man - the movie: reze arc', 'chainsaw man the movie: reze arc', 'gekijouban chainsaw man: reze-hen'], seasonLabel: 'Reze Arc Movie', isMovie: true, endsAtChapter: 52, continueChapter: 53 },
   { aniListId: 113415, titles: ['jujutsu kaisen'], seasonLabel: 'Season 1', episodes: 24, endsAtChapter: 63, continueChapter: 64 },
   { aniListId: 145064, titles: ['jujutsu kaisen season 2', 'jujutsu kaisen 2nd season'], seasonLabel: 'Season 2', episodes: 23, endsAtChapter: 137, continueChapter: 138 },
-  { titles: ['jujutsu kaisen season 3', 'jujutsu kaisen 3rd season', 'jujutsu kaisen: the culling game', 'jujutsu kaisen: the culling game part 1', 'jujutsu kaisen: shimetsu kaiyuu'], seasonLabel: 'Season 3', endsAtChapter: 181, continueChapter: 181 },
+  { titles: ['jujutsu kaisen season 3', 'jujutsu kaisen 3rd season', 'jujutsu kaisen: the culling game', 'jujutsu kaisen: the culling game part 1', 'jujutsu kaisen season 3: the culling game part 1', 'jujutsu kaisen season 3: the culling game', 'jujutsu kaisen: shimetsu kaiyuu'], seasonLabel: 'Season 3', endsAtChapter: 181, continueChapter: 181 },
 
   // Demon Slayer
   { aniListId: 101922, titles: ['demon slayer: kimetsu no yaiba', 'kimetsu no yaiba'], seasonLabel: 'Season 1', episodes: 26, endsAtChapter: 53, continueChapter: 54 },
@@ -136,6 +138,7 @@ function normalizeKey(value: string): string {
     .toLowerCase()
     .replace(/[×✕]/g, 'x')
     .replace(/[’'`]/g, "'")
+    .replace(/[–—]/g, '-')
     .replace(/\s+/g, ' ')
     .trim();
 }
