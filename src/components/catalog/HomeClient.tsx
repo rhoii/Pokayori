@@ -817,27 +817,33 @@ export function HomeClient({
         </div>
 
         <div className="relative">
-          <div
-            ref={discoverDrag.rail}
-            {...discoverDrag.dragProps}
-            className={`home-poster-rail no-scrollbar flex items-start gap-4 overflow-x-auto pb-2 pt-1 md:gap-5 md:snap-x md:snap-mandatory ${
-              discoverDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
-            }`}
-          >
-            {browseStories.map((story) => (
-              <div
-                key={story.id}
-                className="home-poster-item w-[43%] shrink-0 snap-start sm:w-[calc((100%-2rem)/3)] md:w-[calc((100%-3.75rem)/4)] lg:w-[calc((100%-5rem)/5)] xl:w-[calc((100%-6.25rem)/6)]"
-              >
-                <StoryCard story={story} />
-              </div>
-            ))}
-          </div>
+          {browseStories.length > 0 ? (
+            <div
+              ref={discoverDrag.rail}
+              {...discoverDrag.dragProps}
+              className={`home-poster-rail no-scrollbar flex items-start gap-4 overflow-x-auto pb-2 pt-1 md:gap-5 md:snap-x md:snap-mandatory ${
+                discoverDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+            >
+              {browseStories.map((story) => (
+                <div
+                  key={story.id}
+                  className="home-poster-item w-[43%] shrink-0 snap-start sm:w-[calc((100%-2rem)/3)] md:w-[calc((100%-3.75rem)/4)] lg:w-[calc((100%-5rem)/5)] xl:w-[calc((100%-6.25rem)/6)]"
+                >
+                  <StoryCard story={story} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-6 text-sm text-muted">
+              No titles available in this category right now.
+            </p>
+          )}
         </div>
       </section>
 
       {/* 4. TRENDING (Independent category nav + dedicated lower-left bronze numerals) */}
-      {trendingStories.length > 0 && (
+      {(trendingStories.length > 0 || trendingFilter !== 'all') && (
         <section aria-label="Trending" className="space-y-4">
           <div className="flex flex-wrap items-baseline gap-x-7 gap-y-2">
             <h2 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl">
@@ -880,35 +886,41 @@ export function HomeClient({
             </nav>
           </div>
 
-          <div
-            ref={trendingDrag.rail}
-            {...trendingDrag.dragProps}
-            className={`home-poster-rail home-trending-rail no-scrollbar flex gap-6 overflow-x-auto pb-2 pl-3 pr-8 sm:gap-8 ${
-              trendingDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
-            }`}
-          >
-            {trendingStories.map((story, idx) => {
-              const rank = idx + 1;
-              return (
-                <div
-                  key={story.id}
-                  className={`relative w-[54%] max-w-[15rem] shrink-0 sm:w-[35%] md:w-[26%] lg:w-[20.5%] ${
-                    rank >= 10 ? 'pl-11 sm:pl-14' : 'pl-8 sm:pl-10'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-14 left-0 z-0 select-none font-display text-[3.4rem] font-semibold leading-none tracking-tighter text-accent/40 sm:text-[4.1rem]"
+          {trendingStories.length > 0 ? (
+            <div
+              ref={trendingDrag.rail}
+              {...trendingDrag.dragProps}
+              className={`home-poster-rail home-trending-rail no-scrollbar flex gap-6 overflow-x-auto pb-2 pl-3 pr-8 sm:gap-8 ${
+                trendingDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+            >
+              {trendingStories.map((story, idx) => {
+                const rank = idx + 1;
+                return (
+                  <div
+                    key={story.id}
+                    className={`relative w-[54%] max-w-[15rem] shrink-0 sm:w-[35%] md:w-[26%] lg:w-[20.5%] ${
+                      rank >= 10 ? 'pl-11 sm:pl-14' : 'pl-8 sm:pl-10'
+                    }`}
                   >
-                    {rank}
-                  </span>
-                  <div className="relative z-10">
-                    <StoryCard story={story} />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-14 left-0 z-0 select-none font-display text-[3.4rem] font-semibold leading-none tracking-tighter text-accent/40 sm:text-[4.1rem]"
+                    >
+                      {rank}
+                    </span>
+                    <div className="relative z-10">
+                      <StoryCard story={story} />
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="py-6 text-sm text-muted">
+              No trending titles in this category right now.
+            </p>
+          )}
         </section>
       )}
 

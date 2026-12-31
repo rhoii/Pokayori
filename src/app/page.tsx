@@ -114,9 +114,10 @@ export default function HomePage() {
 }
 
 async function ResolvedHomePage() {
-  const [rawStories, animeTrend, mangaTrend, manhwaTrend, movieTrend, tvTrend, latestAll] = await Promise.all([
+  const [rawStories, animeTrend, donghuaTrend, mangaTrend, manhwaTrend, movieTrend, tvTrend, latestAll] = await Promise.all([
     queryCatalog({ includeLive: true }),
     fetchAniListTrending('day', 'anime').catch(() => [] as StoryItem[]),
+    fetchAniListTrending('day', 'donghua').catch(() => [] as StoryItem[]),
     fetchAniListTrending('day', 'manga').catch(() => [] as StoryItem[]),
     fetchAniListTrending('day', 'manhwa').catch(() => [] as StoryItem[]),
     fetchTmdbTrending('movie', 'day').catch(() => [] as StoryItem[]),
@@ -128,6 +129,7 @@ async function ResolvedHomePage() {
   const stories = dedupeCrossProviderStories([
     ...rawStories,
     ...animeTrend,
+    ...donghuaTrend,
     ...movieTrend,
     ...tvTrend,
     ...mangaTrend,
@@ -136,7 +138,7 @@ async function ResolvedHomePage() {
   const featuredStories = selectDynamicFeatured(stories);
 
   // Interleave normalized trending rankings across providers so no single provider dominates "All"
-  const trendBuckets = [animeTrend, movieTrend, tvTrend, mangaTrend, manhwaTrend].map((list) =>
+  const trendBuckets = [animeTrend, movieTrend, tvTrend, mangaTrend, manhwaTrend, donghuaTrend].map((list) =>
     dedupeCrossProviderStories(list).filter(isDiscoveryEligible)
   );
   const trendingIds: string[] = [];

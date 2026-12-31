@@ -208,18 +208,20 @@ query ($type: MediaType, $country: CountryCode, $formatIn: [MediaFormat], $perPa
 
 export async function fetchAniListTrending(
   window: 'day' | 'week' | 'month',
-  mediaFilter?: MediaType
+  mediaFilter?: MediaType | 'donghua'
 ): Promise<StoryItem[]> {
   if (mediaFilter === 'movie' || mediaFilter === 'tv') return [];
 
-  const type = mediaFilter === 'anime' ? 'ANIME' : mediaFilter ? 'MANGA' : undefined;
+  const type = mediaFilter === 'anime' || mediaFilter === 'donghua' ? 'ANIME' : mediaFilter ? 'MANGA' : undefined;
   const country =
-    mediaFilter === 'manhwa'
-      ? 'KR'
-      : mediaFilter === 'manga' || mediaFilter === 'anime'
-        ? 'JP'
-        : undefined;
-  const formatIn = mediaFilter === 'anime' ? JAPANESE_ANIME_FORMATS : undefined;
+    mediaFilter === 'donghua'
+      ? 'CN'
+      : mediaFilter === 'manhwa'
+        ? 'KR'
+        : mediaFilter === 'manga' || mediaFilter === 'anime'
+          ? 'JP'
+          : undefined;
+  const formatIn = mediaFilter === 'anime' || mediaFilter === 'donghua' ? JAPANESE_ANIME_FORMATS : undefined;
 
   const now = new Date();
   const ninetyDaysAgo = new Date(now.getTime() - 90 * 86_400_000);
