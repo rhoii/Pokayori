@@ -11,7 +11,7 @@ export interface AnimeEpisodeMetaItem {
   airDate: string | null;
 }
 
-const TMDB_STILL_BASE = 'https://image.tmdb.org/t/p/w300';
+const TMDB_STILL_BASE = 'https://image.tmdb.org/t/p/w780';
 
 async function fetchTmdbSeasonEpisodes(
   tmdbId: number,

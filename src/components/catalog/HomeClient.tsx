@@ -314,7 +314,7 @@ export function HomeClient({
     },
     [entries, shelfMounted, continueSignals, storyById, continueStories]
   );
-  const artworkRequests = JSON.stringify(activeShelf.flatMap(entry => {
+  const artworkRequests = JSON.stringify(activeShelf.slice(0, 12).flatMap(entry => {
     const signal = continueSignals.find(item => item.id === entry.storyId && item.kind === 'watch');
     if (entry.mediaType !== 'anime' || !signal?.episode) return [];
     const story = storyById.get(entry.storyId) ?? continueStories.get(entry.storyId);
@@ -636,7 +636,7 @@ export function HomeClient({
               event.preventDefault();
               scrollContinue(event.key === 'ArrowLeft' ? -1 : 1);
             }}
-            className="home-continue-rail no-scrollbar flex cursor-grab select-none items-start gap-5 overflow-x-auto pb-2 focus-visible:outline focus-visible:outline-accent data-[dragging=true]:cursor-grabbing data-[interacted=true]:snap-x data-[interacted=true]:snap-mandatory motion-safe:data-[interacted=true]:scroll-smooth md:gap-6">
+            className="home-continue-rail no-scrollbar flex cursor-grab select-none items-start gap-4 overflow-x-auto pb-2 focus-visible:outline focus-visible:outline-accent data-[dragging=true]:cursor-grabbing data-[interacted=true]:snap-x data-[interacted=true]:snap-mandatory motion-safe:data-[interacted=true]:scroll-smooth md:gap-5">
             {activeShelf.map((entry) => {
               const catalogStory = storyById.get(entry.storyId);
               const watchable = isWatchable(entry.mediaType);
@@ -675,10 +675,14 @@ export function HomeClient({
                     try { prepareContinueResume(window.localStorage, signal); } catch {}
                   }}
                   draggable={false}
-                  className="group flex w-[min(82vw,19.5rem)] shrink-0 snap-start flex-col gap-2.5 motion-reduce:transition-none sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)] 2xl:w-[calc((100%-4.5rem)/4)]"
+                  className={`group flex shrink-0 snap-start flex-col gap-2 motion-reduce:transition-none ${
+                    watchable
+                      ? 'w-[288px] sm:w-[302px] lg:w-[312px]'
+                      : 'w-[108px] sm:w-[114px] lg:w-[118px]'
+                  }`}
                 >
-                  <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-surface">
-                    {watchable ? (
+                  {watchable ? (
+                    <div className="relative h-[162px] w-full overflow-hidden rounded-lg bg-surface sm:h-[170px] lg:h-[176px]">
                       <SafeCoverImage
                         src={thumb}
                         alt={entry.title}
@@ -686,45 +690,59 @@ export function HomeClient({
                         variant="backdrop"
                         className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.03] [&_img]:object-cover [&_img]:object-[center_20%]"
                       />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-surface">
-                        <div className="aspect-[2/3] h-[86%] overflow-hidden rounded-[4px] bg-elevated shadow-[0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
-                          <SafeCoverImage
-                            src={thumb}
-                            alt={entry.title}
-                            mediaType={entry.mediaType}
-                            className="h-full w-full"
+
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-bg/80 text-ink opacity-0 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100"
+                      >
+                        <Play size={13} fill="currentColor" className="translate-x-[0.5px]" />
+                      </span>
+
+                      <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/35">
+                        {pct > 0 && (
+                          <div
+                            className="h-full bg-accent transition-[width] duration-300"
+                            style={{ width: `${Math.max(4, pct)}%` }}
                           />
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="continue-book relative h-[162px] w-full rounded-[3px_6px_6px_3px] transition-transform duration-300 ease-out group-hover:-translate-y-1 sm:h-[170px] lg:h-[176px]">
+                      <div className="relative h-full w-full overflow-hidden rounded-[inherit] bg-elevated">
+                        <SafeCoverImage
+                          src={thumb}
+                          alt={entry.title}
+                          mediaType={entry.mediaType}
+                          variant="poster"
+                          className="h-full w-full"
+                        />
+                        <span aria-hidden="true" className="continue-book-spine pointer-events-none absolute inset-y-0 left-0 w-[6px]" />
+
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute bottom-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-bg/80 text-ink opacity-0 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100"
+                        >
+                          <BookOpen size={13} />
+                        </span>
+
+                        <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/40">
+                          {pct > 0 && (
+                            <div
+                              className="h-full bg-accent transition-[width] duration-300"
+                              style={{ width: `${Math.max(4, pct)}%` }}
+                            />
+                          )}
                         </div>
                       </div>
-                    )}
-
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-bg/80 text-ink opacity-0 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100"
-                    >
-                      {watchable ? (
-                        <Play size={13} fill="currentColor" className="translate-x-[0.5px]" />
-                      ) : (
-                        <BookOpen size={14} />
-                      )}
-                    </span>
-
-                    <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/35">
-                      {pct > 0 && (
-                        <div
-                          className="h-full bg-accent transition-[width] duration-300"
-                          style={{ width: `${Math.max(4, pct)}%` }}
-                        />
-                      )}
                     </div>
-                  </div>
+                  )}
 
                   <div className="min-w-0 space-y-0.5 px-0.5">
-                    <p className="line-clamp-1 font-display text-[17px] font-semibold leading-snug tracking-[-0.01em] text-ink transition-colors group-hover:text-accent">
+                    <p className="line-clamp-1 font-display text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink transition-colors group-hover:text-accent">
                       {entry.title}
                     </p>
-                    <p className="truncate text-[13px] text-muted tabular-nums">
+                    <p className="truncate text-xs text-muted tabular-nums">
                       {label}
                     </p>
                   </div>

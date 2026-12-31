@@ -3,11 +3,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowUp, Bookmark, BookOpen, Compass, Home, Moon, Search, Settings, Sun } from 'lucide-react';
+import { ArrowUp, Bookmark, BookOpen, ChevronLeft, ChevronRight, Compass, Home, Moon, Search, Settings, Sun } from 'lucide-react';
 import { PokayoriLogo } from './PokayoriLogo';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { QuickSearchModal } from './QuickSearchModal';
 import { GlobalSidebar } from './GlobalSidebar';
+import { SiteAmbientBackdrop } from './SiteAmbientBackdrop';
 import { COZY_THEMES, useTheme, type CozyTheme } from './ThemeProvider';
 
 const MOBILE_THEME_ICONS: Record<CozyTheme, typeof Moon> = {
@@ -24,9 +25,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [footerVisible, setFooterVisible] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const isHome = pathname === '/';
 
   const footerRef = useRef<HTMLElement>(null);
   const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    try {
+      setSidebarCollapsed(localStorage.getItem('pokayori:sidebar-collapsed') === 'true');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('pokayori:sidebar-collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     setQuickSearchOpen(false);
@@ -110,7 +133,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="app-shell flex min-h-screen flex-col overflow-x-clip bg-bg text-ink">
+    <div
+      className="app-shell relative isolate flex min-h-screen flex-col overflow-x-clip text-ink"
+      data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
+    >
+      <SiteAmbientBackdrop />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[160] focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-ink"
@@ -118,8 +145,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
 
+      {/* Reading room keeps its original left-edge hover trigger untouched */}
       <button type="button" className="reader-rail-edge" aria-label="Show navigation"
         onMouseDown={event => event.preventDefault()} />
+      {/* Normal desktop pages use an explicit click button to minimize / show the sidebar */}
+      <button
+        type="button"
+        className="global-rail-toggle"
+        aria-label={sidebarCollapsed ? 'Show navigation sidebar' : 'Minimize navigation sidebar'}
+        aria-expanded={!sidebarCollapsed}
+        title={sidebarCollapsed ? 'Show sidebar' : 'Minimize sidebar'}
+        onClick={toggleSidebar}
+      >
+        {sidebarCollapsed ? (
+          <ChevronRight size={14} strokeWidth={2.2} aria-hidden="true" />
+        ) : (
+          <ChevronLeft size={14} strokeWidth={2.2} aria-hidden="true" />
+        )}
+      </button>
       <GlobalSidebar pathname={pathname} onSettings={() => setSettingsOpen(true)} settingsOpen={settingsOpen}
         onSearch={() => setQuickSearchOpen(true)} />
 
@@ -157,22 +200,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               );
             })()}
-
-            <button
-              type="button"
-              onClick={() => setQuickSearchOpen(true)}
-              aria-label="Search Pokayori"
-              className="mobile-header-btn"
-            >
-              <Search size={17} strokeWidth={1.9} aria-hidden="true" />
-            </button>
           </div>
         </div>
       </header>
 
       <main
         id="main-content"
-        className={`mx-auto w-full max-w-[var(--container-max)] flex-1 px-[var(--page-gutter)] pb-6 md:pb-12 ${pathname === '/explore' || pathname?.startsWith('/explore/') || pathname === '/shelf' ? 'pt-4 sm:pt-5 md:pt-7' : 'pt-8 md:pt-7'}`}
+        className={`mx-auto w-full max-w-[var(--container-max)] flex-1 px-[var(--page-gutter)] pb-6 md:pb-12 ${
+          isHome
+            ? 'pt-0'
+            : pathname === '/explore' || pathname?.startsWith('/explore/') || pathname === '/shelf'
+              ? 'pt-4 sm:pt-5 md:pt-7'
+              : 'pt-8 md:pt-7'
+        }`}
       >
         {children}
       </main>
@@ -209,22 +249,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-label="Browse formats"
             className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-border-subtle/55 pt-3.5 text-[13px] text-muted md:border-t-0 md:pt-0 md:gap-x-5 md:text-xs"
           >
-            <Link href="/explore?media=movie" className="transition-colors duration-150 hover:text-accent">
+            <Link href="/explore/movie" className="transition-colors duration-150 hover:text-accent">
               Movies
             </Link>
-            <Link href="/explore?media=tv" className="transition-colors duration-150 hover:text-accent">
+            <Link href="/explore/tv" className="transition-colors duration-150 hover:text-accent">
               TV
             </Link>
-            <Link href="/explore?media=anime" className="transition-colors duration-150 hover:text-accent">
+            <Link href="/explore/anime" className="transition-colors duration-150 hover:text-accent">
               Anime
             </Link>
-            <Link href="/explore?media=donghua" className="transition-colors duration-150 hover:text-accent">
+            <Link href="/explore/donghua" className="transition-colors duration-150 hover:text-accent">
               Donghua
             </Link>
-            <Link href="/explore?media=manga" className="transition-colors duration-150 hover:text-accent">
+            <Link href="/explore/manga" className="transition-colors duration-150 hover:text-accent">
               Manga
             </Link>
-            <Link href="/explore?media=manhwa" className="transition-colors duration-150 hover:text-accent">
+            <Link href="/explore/manhwa" className="transition-colors duration-150 hover:text-accent">
               Manhwa
             </Link>
           </nav>

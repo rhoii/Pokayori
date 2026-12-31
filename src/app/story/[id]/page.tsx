@@ -6,6 +6,7 @@ import { playbackTitle } from '@/lib/media/playbackTitle';
 import { getStoryById, getStoryDetail, registerDynamicStories } from '@/lib/catalog/catalog';
 import { extractAniListNumericId, fetchAniListMediaWithRelations } from '@/lib/api/anilist';
 import { fetchMangaUpdatesAnimeCheckpoints } from '@/lib/api/mangaUpdates';
+import { resolveHdTmdbBackdrop } from '@/lib/catalog/hdBackdrop';
 import { extractTmdbId, fetchTmdbMovieCollectionRelations, fetchTmdbStoryById, fetchTmdbStoryWithRecommendations } from '@/lib/api/tmdb';
 import { getEnrichedCuratedStories } from '@/lib/catalog/coverEnricher';
 import { StoryHubClient } from '@/components/story/StoryHubClient';
@@ -169,7 +170,7 @@ async function ResolvedStoryHubPage({
     aniData.media?.id === detail.story.id
       ? aniData.media
       : byId.get(detail.story.id) ?? detail.story;
-  const [sourceData, animeSeasons] = await Promise.all([
+  const [sourceData, animeSeasons, hdBackdrop] = await Promise.all([
     aniId && detail.story.mediaType === 'anime'
       ? findAnimeSources(aniId, aniData, fetchAniListMediaWithRelations)
       : Promise.resolve({ relations: [], items: [] }),
@@ -181,7 +182,14 @@ async function ResolvedStoryHubPage({
       registerDynamicStories([...(data.media ? [data.media] : []), ...data.relatedItems]);
       return data;
     }) : Promise.resolve([]),
+    !mediaOpen &&
+    (resolvedStory.mediaType === 'anime' || resolvedStory.mediaType === 'movie' || resolvedStory.mediaType === 'tv')
+      ? resolveHdTmdbBackdrop(resolvedStory)
+      : Promise.resolve(null),
   ]);
+  const storyWithBackdrop = hdBackdrop
+    ? { ...resolvedStory, bannerImage: hdBackdrop }
+    : resolvedStory;
   registerDynamicStories(sourceData.items);
   const canonicalAnimeIds = new Map<string, string>(CURATED_STORIES.flatMap((item) => {
     const numericId = anilistId(item);
@@ -258,7 +266,7 @@ async function ResolvedStoryHubPage({
   }
 
   const hydratedDetail = {
-    story: resolvedStory,
+    story: storyWithBackdrop,
     readingAdaptations,
     animeSeasons,
     liveCheckpoints,

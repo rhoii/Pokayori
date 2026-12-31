@@ -83,10 +83,10 @@ export function normalizeTmdbDetail(detail: TmdbDetail, mediaType: 'movie' | 'tv
         ? Number(detail.vote_average.toFixed(1))
         : null,
     coverImage: detail.poster_path
-      ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w500${detail.poster_path}`)
+      ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w780${detail.poster_path}`)
       : null,
     bannerImage: detail.backdrop_path
-      ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w1280${detail.backdrop_path}`)
+      ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/original${detail.backdrop_path}`)
       : null,
     synopsis: sanitizeSynopsis(detail.overview),
     genres,

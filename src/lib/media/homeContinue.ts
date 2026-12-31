@@ -144,5 +144,5 @@ export function homeContinueEntries(
       rating: null, note: '', customListIds: [], updatedAt: new Date(signal.updatedAt).toISOString(),
     });
   }
-  return sortByContinueActivity([...result.values()], signals).slice(0, 6);
+  return sortByContinueActivity([...result.values()], signals);
 }

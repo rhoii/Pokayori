@@ -14,8 +14,6 @@ import {
   ChevronRight,
   ExternalLink as ExternalLinkIcon,
   Heart,
-  Minus,
-  Plus,
   Play,
   Star,
 } from 'lucide-react';
@@ -34,9 +32,11 @@ import {
 } from '@/components/story/CrossMediaContinuation';
 import { getContextualRecommendationHeading } from '@/lib/catalog/recommendations';
 import { seasonEntryLabel, seasonSelectOptions } from '@/lib/catalog/animeSeasons';
-import { MOOD_META, type ShelfStatus, type StoryDetailPayload } from '@/types/story';
+import { MOOD_META, type StoryDetailPayload } from '@/types/story';
 import { formatUnitText, sanitizeExternalUrl } from '@/lib/utils/sanitize';
+import { resolveArtworkUrl } from '@/lib/utils/artwork';
 import { useShelf } from '@/lib/store/shelfStore';
+import { setAmbientBackdrop } from '@/lib/store/ambientBackdrop';
 import { getFavoriteIds, recordStoryView, toggleFavoriteStory } from '@/lib/store/personalization';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useScrollEdges } from '@/lib/hooks/useScrollEdges';
@@ -94,16 +94,6 @@ const StoryPlayer = dynamic(() => import('../player/StoryPlayer').then(m => m.St
   loading: () => <StoryMediaLoading mode="watch" />,
 });
 
-function getStatusLabels(isWatchable: boolean): Record<ShelfStatus, string> {
-  return {
-    in_progress: isWatchable ? 'Watching' : 'Reading',
-    plan_to: 'Saved for later',
-    completed: 'Completed',
-    paused: 'On hold',
-    dropped: 'Archived',
-  };
-}
-
 export function StoryHubClient({
   detail,
   onlineEnabled = false,
@@ -125,9 +115,6 @@ export function StoryHubClient({
     getEntry,
     upsertFromStory,
     removeEntry,
-    updateStatus,
-    incrementProgress,
-    decrementProgress,
     mounted,
     syncTotals,
   } = useShelf();
@@ -180,6 +167,11 @@ export function StoryHubClient({
   useEffect(() => {
     recordStoryView(story);
     setIsFavorite(getFavoriteIds().has(story.id));
+    const isReadingStory = story.mediaType === 'manga' || story.mediaType === 'manhwa';
+    const src = isReadingStory
+      ? story.coverImage || story.bannerImage
+      : story.bannerImage || story.coverImage;
+    setAmbientBackdrop(src || null);
   }, [story]);
   const entry = mounted ? getEntry(story.id) : undefined;
   React.useEffect(() => {
@@ -347,39 +339,40 @@ export function StoryHubClient({
 
   return (
     <div className="space-y-8 sm:space-y-10">
-      <div className="space-y-4 sm:space-y-5">
-        <Link href="/explore" className="inline-flex min-h-9 items-center gap-2 text-sm text-muted transition-colors duration-150 hover:text-accent">
-          <ArrowLeft size={16} aria-hidden="true" /> Explore
-        </Link>
-
+      <div>
         <section
           aria-labelledby="story-title"
-          className="story-hero relative isolate overflow-hidden"
+          className="story-hero relative left-1/2 -mt-8 w-screen -translate-x-1/2 isolate overflow-hidden md:-mt-7"
         >
-          {story.bannerImage && (
-            <div
-              aria-hidden="true"
-              className="story-hero-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden"
-            >
+          {isWatchable && story.bannerImage && (
+            <div aria-hidden="true" className="story-hero-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={story.bannerImage}
+                src={resolveArtworkUrl(story.bannerImage, 'backdrop') ?? story.bannerImage}
                 alt=""
                 onError={(event) => { event.currentTarget.style.display = 'none'; }}
-                className="h-full w-full object-cover object-right"
+                className="h-full w-full object-cover object-[center_22%]"
               />
             </div>
           )}
 
-          <div className="story-hero-layout">
+          <div className="story-hero-inner mx-auto max-w-[var(--container-max)] px-[var(--page-gutter)]">
+            <Link
+              href="/explore"
+              className="mb-5 inline-flex min-h-9 self-start items-center gap-2 text-sm font-medium text-muted transition-colors duration-150 hover:text-accent md:mb-0"
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> Explore
+            </Link>
+
+            <div className="story-hero-layout">
             <div className="story-hero-cover">
               <div className="story-hero-cover-art aspect-[2/3] overflow-hidden">
                 <SafeCoverImage src={story.coverImage} alt="" mediaType={story.mediaType} priority className="h-full w-full" />
               </div>
             </div>
 
-            <div className="story-hero-copy min-w-0 space-y-4">
-              <div className="min-w-0 space-y-2">
+            <div className="story-hero-copy min-w-0 space-y-5">
+              <div className="min-w-0 space-y-3">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:text-sm">
                   <MediaTypeBadge mediaType={story.mediaType} />
                   {story.year && <span className="tabular-nums">{story.year}</span>}
@@ -394,7 +387,7 @@ export function StoryHubClient({
 
                 <h1
                   id="story-title"
-                  className="max-w-3xl break-words font-display text-[clamp(2rem,4vw,3.5rem)] font-medium leading-[1.08] tracking-tight text-ink"
+                  className="max-w-3xl break-words pb-0.5 font-display text-[clamp(2rem,4vw,3.5rem)] font-medium leading-[1.15] tracking-tight text-ink"
                 >
                   {story.title}
                 </h1>
@@ -475,44 +468,8 @@ export function StoryHubClient({
                   </button>
                 </div>
               </div>
-            {entry && (
-              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                <Select
-                  aria-label="Shelf status"
-                  className="min-w-0 flex-1 sm:flex-none"
-                  value={entry.status}
-                  onValueChange={(v) => updateStatus(story.id, v as ShelfStatus)}
-                  options={(Object.keys(getStatusLabels(isWatchable)) as ShelfStatus[]).map((st) => ({
-                    value: st,
-                    label: getStatusLabels(isWatchable)[st],
-                  }))}
-                />
-
-                <div className="inline-flex h-10 shrink-0 items-center rounded-[10px] border border-border-subtle bg-surface/80 sm:h-11">
-                  <button
-                    type="button"
-                    onClick={() => decrementProgress(story.id)}
-                    aria-label="Decrease progress"
-                    className="flex h-full w-9 items-center justify-center rounded-l-[10px] text-muted transition-all duration-150 hover:bg-elevated hover:text-ink active:scale-90 sm:w-10"
-                  >
-                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                  <span className="min-w-[3.75rem] px-1.5 text-center text-xs font-semibold tabular-nums text-ink sm:min-w-[4.5rem]">
-                    {entry.progress}
-                    {entry.totalUnits ? ` / ${entry.totalUnits}` : ''} {entry.unitLabel}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => incrementProgress(story.id)}
-                    aria-label="Increase progress"
-                    className="flex h-full w-9 items-center justify-center rounded-r-[10px] text-accent transition-all duration-150 hover:bg-elevated active:scale-90 sm:w-10"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            )}
             </div>
+          </div>
           </div>
         </section>
       </div>

@@ -2,6 +2,7 @@
 import { storyPath } from '@/lib/catalog/storyUrl';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowUp, Search, Shuffle, X } from 'lucide-react';
 import { isDiscoveryEligible } from '@/lib/catalog/availability';
@@ -19,12 +20,22 @@ import filterStyles from './ExploreFilters.module.css';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Select';
-import { FeaturedBooksLoading, PosterGridLoading } from '@/components/ui/LayoutLoading';
+import { CategoryHeroLoading, FeaturedBooksLoading, PosterGridLoading } from '@/components/ui/LayoutLoading';
 import { type MoodTag, type StoryItem, type StoryReleaseStatus } from '@/types/story';
 import type { CatalogSort } from '@/lib/catalog/catalog';
 import { FORMAT_PAGES, formatPagePath, type FormatPage } from '@/lib/catalog/formatPages';
 
 import { MEDIA_OPTIONS, matchesTab, getTab, type CatalogTab } from './formats';
+
+const MOBILE_FORMAT_LINKS: { id: FormatPage | 'all'; label: string; href: string }[] = [
+  { id: 'all', label: 'All', href: '/explore' },
+  { id: 'movie', label: 'Movies', href: formatPagePath('movie') },
+  { id: 'tv', label: 'TV', href: formatPagePath('tv') },
+  { id: 'anime', label: 'Anime', href: formatPagePath('anime') },
+  { id: 'donghua', label: 'Donghua', href: formatPagePath('donghua') },
+  { id: 'manga', label: 'Manga', href: formatPagePath('manga') },
+  { id: 'manhwa', label: 'Manhwa', href: formatPagePath('manhwa') },
+];
 
 const SORT_OPTIONS: { value: CatalogSort; label: string }[] = [
   { value: 'recommended', label: 'Recommended' },
@@ -401,7 +412,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
   };
 
   const sortActions = (
-    <div className={`flex shrink-0 items-center gap-3 ${!fixedMedia ? 'ml-auto' : ''}`}>
+    <div className={`flex shrink-0 items-center gap-2 md:gap-3 ${!fixedMedia ? 'ml-auto' : ''}`}>
               <Select
                 aria-label="Sort by"
                 compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
@@ -411,7 +422,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
                 active={sort !== 'recommended'}
                 onValueChange={(v) => setSort(v as CatalogSort)}
                 options={SORT_OPTIONS}
-                className={!fixedMedia ? filterStyles.trigger : "shrink-0"}
+                className={!fixedMedia ? filterStyles.trigger : "shrink-0 !px-1.5 !text-xs md:!px-2.5 md:!text-sm"}
               />
               <button
                 type="button"
@@ -430,7 +441,7 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
                   window.setTimeout(() => setShuffling(false), 320);
                   router.push(storyPath(picked));
                 }}
-                className="group inline-flex min-h-8 items-center gap-1.5 text-xs font-medium text-accent transition-opacity duration-150 hover:opacity-80 disabled:opacity-40"
+                className="group inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-accent transition-opacity duration-150 hover:opacity-80 disabled:opacity-40"
               >
                 <Shuffle
                   size={13}
@@ -444,45 +455,137 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
             </div>
   );
 
-  const searchControl = (
-    <div className="relative flex min-w-[200px] flex-1 items-center sm:max-w-sm">
-              <Search
-                className="pointer-events-none ml-1 h-3.5 w-3.5 shrink-0 text-muted"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search stories..."
-                aria-label="Search Pokayori catalog"
-                className="h-9 w-full appearance-none border-0 bg-transparent pl-2.5 pr-8 text-sm text-ink placeholder:text-muted focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted transition-colors hover:bg-elevated hover:text-ink"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              )}
-            </div>
+  const isReadingFormat = fixedMedia === 'manga' || fixedMedia === 'manhwa' || fixedMedia === 'manhua';
+  const searchPlaceholder = fixedMedia
+    ? `Search ${FORMAT_PAGES[fixedMedia].title.toLowerCase()}...`
+    : 'Search stories...';
+
+  const renderSearchControl = (mode: 'surface' | 'dark-hero' | 'reading-hero' = 'surface') => (
+    <div className="relative flex min-w-0 flex-1 items-center">
+      <Search
+        className={`pointer-events-none ml-0.5 h-3 w-3 shrink-0 md:ml-1 md:h-3.5 md:w-3.5 ${
+          mode === 'dark-hero'
+            ? 'text-[#f3e4d0]/75'
+            : mode === 'reading-hero'
+              ? 'text-[#f3e4d0]/75 md:text-muted'
+              : 'text-muted'
+        }`}
+        aria-hidden="true"
+      />
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && fixedMedia) {
+            document.getElementById('catalog-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }}
+        placeholder={searchPlaceholder}
+        aria-label="Search Pokayori catalog"
+        className={`h-7 w-full appearance-none border-0 bg-transparent pl-1.5 pr-6 text-xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 md:h-9 md:pl-2.5 md:pr-8 md:text-sm ${
+          mode === 'dark-hero'
+            ? 'text-[#fff6e9] placeholder:text-[#f3e4d0]/70'
+            : mode === 'reading-hero'
+              ? 'text-[#fff6e9] placeholder:text-[#f3e4d0]/70 md:text-ink md:placeholder:text-muted'
+              : 'text-ink placeholder:text-muted'
+        }`}
+      />
+      {query && (
+        <button
+          type="button"
+          onClick={() => setQuery('')}
+          aria-label="Clear search"
+          className={`absolute right-0.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full transition-colors md:right-1 md:h-6 md:w-6 ${
+            mode === 'dark-hero'
+              ? 'text-[#f3e4d0]/80 hover:bg-white/15 hover:text-[#fff6e9]'
+              : mode === 'reading-hero'
+                ? 'text-[#f3e4d0]/80 hover:bg-white/15 hover:text-[#fff6e9] md:text-muted md:hover:bg-elevated md:hover:text-ink'
+                : 'text-muted hover:bg-elevated hover:text-ink'
+          }`}
+        >
+          <X className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+
+  const heroSearchPill = (
+    <div
+      className={`rounded-full border px-2.5 backdrop-blur-md transition-colors focus-within:border-accent/60 md:px-3.5 ${
+        isReadingFormat
+          ? 'border-white/20 bg-black/35 md:border-border/80 md:bg-surface/75'
+          : 'border-white/20 bg-black/35'
+      }`}
+    >
+      {renderSearchControl(isReadingFormat ? 'reading-hero' : 'dark-hero')}
+    </div>
+  );
+
+  const showCategoryHero = Boolean(fixedMedia && results.length > 0);
+  const showCategoryHeroLoading = Boolean(fixedMedia && !showCategoryHero && loading && !hasRetainedResults);
+
+  const mobileFormatStrip = (
+    <nav
+      aria-label="Explore formats"
+      className="no-scrollbar -mx-[var(--page-gutter)] -mt-1 flex items-center gap-1.5 overflow-x-auto px-[var(--page-gutter)] pb-2.5 md:hidden"
+    >
+      {MOBILE_FORMAT_LINKS.map((item) => {
+        const active = fixedMedia ? fixedMedia === item.id : item.id === 'all';
+        return (
+          <Link
+            key={item.id}
+            href={item.href}
+            aria-current={active ? 'page' : undefined}
+            className={`inline-flex h-8 shrink-0 items-center rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-colors ${
+              active
+                ? 'border-accent/65 bg-accent/15 text-accent'
+                : 'border-border-subtle bg-surface/70 text-muted hover:text-ink'
+            }`}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 
   return (
     <div className="space-y-6 md:space-y-7">
-      <header>
+      <div>
+        {mobileFormatStrip}
+        {!showCategoryHero && !showCategoryHeroLoading && <header>
         {fixedMedia ? (
-          <h1 className="font-display text-xl font-semibold text-ink sm:text-2xl">{FORMAT_PAGES[fixedMedia].title}</h1>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="shrink-0 font-display text-xl font-semibold text-ink sm:text-2xl">{FORMAT_PAGES[fixedMedia].title}</h1>
+            <div className="min-w-0 flex-1 max-w-[175px] rounded-full border border-border-subtle bg-surface/80 px-2.5 sm:max-w-none sm:flex-none sm:w-72 md:w-80 md:px-3.5">
+              {renderSearchControl('surface')}
+            </div>
+          </div>
         ) : <div className="flex flex-wrap items-center justify-end gap-3">
           <h1 className="sr-only">Explore</h1>
-          <div className="w-full rounded-xl bg-surface px-3 sm:w-80">{searchControl}</div>
+          <div className="w-full rounded-full border border-border-subtle bg-surface/80 px-3.5 sm:w-80">
+            {renderSearchControl('surface')}
+          </div>
         </div>}
-      </header>
+      </header>}
 
-      {fixedMedia && results.length > 0 && <CategoryFeaturedStory stories={results} category={fixedMedia} />}
+      {showCategoryHeroLoading && fixedMedia && (
+        <CategoryHeroLoading
+          heading={FORMAT_PAGES[fixedMedia].title}
+          headerAction={heroSearchPill}
+        />
+      )}
+
+      {showCategoryHero && fixedMedia && (
+        <CategoryFeaturedStory
+          stories={results}
+          category={fixedMedia}
+          heading={FORMAT_PAGES[fixedMedia].title}
+          headerAction={heroSearchPill}
+        />
+      )}
+      </div>
 
       {!fixedMedia && !hasActiveFilters && !query.trim() && !loading && !fetchError && (
         <ExploreFeature stories={results} />
@@ -505,123 +608,130 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
             <button type="button" className="text-accent underline" onClick={() => setRetryCount((n) => n + 1)}>Retry</button>
           </p>
         )}
-        <div className="space-y-3.5">
-          <div className={`flex flex-wrap items-center gap-x-3 gap-y-2.5 ${fixedMedia ? 'rounded-xl border border-border-subtle bg-surface px-3.5 py-2' : ''}`}>
-            {fixedMedia && searchControl}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 md:gap-x-4">
+            <div className="flex w-full min-w-0 items-center gap-x-2 gap-y-2 md:w-auto md:flex-wrap">
+              <div
+                ref={filterStripRef}
+                {...filterDragProps}
+                className={`no-scrollbar flex items-center gap-2 ${!fixedMedia ? 'flex-wrap' : 'overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0'} ${
+                  filterDragging ? 'cursor-grabbing' : ''
+                }`}
+              >
+                {!fixedMedia && <Select
+                  aria-label="Format"
+                  size="sm"
+                  variant="ghost"
+                  value={media}
+                  active={media !== 'all'}
+                  triggerLabel={media === 'all' ? 'Format' : MEDIA_OPTIONS.find((option) => option.value === media)?.label}
+                  onValueChange={(value) => {
+                    const selected = MEDIA_OPTIONS.find((option) => option.value === value);
+                    if (selected) {
+                      setTab('all');
+                      setMedia(selected.value);
+                    }
+                  }}
+                  options={MEDIA_OPTIONS}
+                  className={filterStyles.trigger}
+                  compact menuClassName={filterStyles.menu}
+                />}
+                <Select
+                  aria-label="Genre"
+                  size="sm"
+                  variant="ghost"
+                  searchable
+                  value={!fixedMedia && mood !== 'all' ? '__cozy' : genre}
+                  active={genre !== 'all' || (!fixedMedia && mood !== 'all')}
+                  triggerLabel={!fixedMedia && mood !== 'all' ? 'Cozy' : genre === 'all' ? 'Genre' : genre}
+                  onValueChange={(value) => {
+                    if (!fixedMedia && value === '__cozy') { setGenre('all'); setMood('rainy-comfort'); }
+                    else { setGenre(value); if (!fixedMedia) setMood('all'); }
+                  }}
+                  options={fixedMedia ? GENRE_OPTIONS : [...GENRE_OPTIONS, { value: '__cozy', label: 'Cozy' }]}
+                  className={filterStyles.trigger}
+                  compact menuClassName={filterStyles.menu}
+                />
+                <Select
+                  aria-label="Release year"
+                  size="sm"
+                  variant="ghost"
+                  searchable
+                  value={year}
+                  active={year !== 'all'}
+                  triggerLabel={year === 'all' ? 'Year' : year}
+                  onValueChange={setYear}
+                  options={YEAR_OPTIONS}
+                  className={filterStyles.trigger}
+                  compact menuClassName={filterStyles.menu}
+                />
 
-            <div
-              ref={filterStripRef}
-              {...filterDragProps}
-              className={`no-scrollbar flex items-center gap-1.5 sm:gap-2 ${!fixedMedia ? 'flex-wrap' : 'overflow-x-auto md:flex-wrap md:overflow-visible'} ${
-                filterDragging ? 'cursor-grabbing' : ''
-              }`}
-            >
-              {!fixedMedia && <Select
-                aria-label="Format"
-                size="sm"
-                variant="ghost"
-                value={media}
-                active={media !== 'all'}
-                triggerLabel={media === 'all' ? 'Format' : MEDIA_OPTIONS.find((option) => option.value === media)?.label}
-                onValueChange={(value) => {
-                  const selected = MEDIA_OPTIONS.find((option) => option.value === value);
-                  if (selected) {
-                    setTab('all');
-                    setMedia(selected.value);
+                <Select
+                  aria-label="Status"
+                  size="sm"
+                  variant="ghost"
+                  value={status}
+                  active={status !== 'all'}
+                  triggerLabel={
+                    status === 'all'
+                      ? fixedMedia === 'anime' || fixedMedia === 'donghua'
+                        ? 'Airing status'
+                        : fixedMedia === 'manga' || fixedMedia === 'manhwa' || fixedMedia === 'manhua'
+                          ? 'Publication status'
+                          : 'Status'
+                      : (statusOptions.find((o) => o.value === status)?.label ??
+                        status.charAt(0).toUpperCase() + status.slice(1))
                   }
-                }}
-                options={MEDIA_OPTIONS}
-                className={fixedMedia ? "shrink-0" : filterStyles.trigger}
-                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
-              />}
-              <Select
-                aria-label="Genre"
-                size="sm"
-                variant="ghost"
-                searchable
-                value={!fixedMedia && mood !== 'all' ? '__cozy' : genre}
-                active={genre !== 'all' || (!fixedMedia && mood !== 'all')}
-                triggerLabel={!fixedMedia && mood !== 'all' ? 'Cozy' : genre === 'all' ? 'Genre' : genre}
-                onValueChange={(value) => {
-                  if (!fixedMedia && value === '__cozy') { setGenre('all'); setMood('rainy-comfort'); }
-                  else { setGenre(value); if (!fixedMedia) setMood('all'); }
-                }}
-                options={fixedMedia ? GENRE_OPTIONS : [...GENRE_OPTIONS, { value: '__cozy', label: 'Cozy' }]}
-                className={fixedMedia ? "shrink-0" : filterStyles.trigger}
-                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
-              />
-              <Select
-                aria-label="Release year"
-                size="sm"
-                variant="ghost"
-                searchable
-                value={year}
-                active={year !== 'all'}
-                triggerLabel={year === 'all' ? 'Year' : year}
-                onValueChange={setYear}
-                options={YEAR_OPTIONS}
-                className={fixedMedia ? "shrink-0" : filterStyles.trigger}
-                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
-              />
+                  onValueChange={(v) => setStatus(v as StoryReleaseStatus | 'all')}
+                  options={statusOptions}
+                  className={filterStyles.trigger}
+                  compact menuClassName={filterStyles.menu}
+                />
+              </div>
 
-              <Select
-                aria-label="Status"
-                size="sm"
-                variant="ghost"
-                value={status}
-                active={status !== 'all'}
-                triggerLabel={
-                  status === 'all'
-                    ? fixedMedia === 'anime' || fixedMedia === 'donghua'
-                      ? 'Airing status'
-                      : fixedMedia === 'manga' || fixedMedia === 'manhwa' || fixedMedia === 'manhua'
-                        ? 'Publication status'
-                        : 'Status'
-                    : (statusOptions.find((o) => o.value === status)?.label ??
-                      status.charAt(0).toUpperCase() + status.slice(1))
-                }
-                onValueChange={(v) => setStatus(v as StoryReleaseStatus | 'all')}
-                options={statusOptions}
-                className={fixedMedia ? "shrink-0" : filterStyles.trigger}
-                compact={!fixedMedia} menuClassName={!fixedMedia ? filterStyles.menu : undefined}
-              />
-            </div>
-            {!fixedMedia && toolbarFiltersActive && (
-              <button type="button" onClick={clearToolbarFilters}
-                className="rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
-                Clear filters
-              </button>
-            )}
-            {!fixedMedia && sortActions}
-          </div>
-
-          {/* Catalog count and reset */}
-          {(fixedMedia || hasActiveFilters || loading || fetchError) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-0.5 text-xs text-muted">
-            <div className="flex items-center gap-3">
-              <span role="status" className="tabular-nums">
-                {loading
-                  ? 'Searching...'
-                  : fetchError
-                    ? 'Catalog unavailable'
-                    : totalCount !== null && totalCount > results.length
-                      ? `Showing ${results.length} of ${totalCount.toLocaleString()} titles`
-                      : `${results.length} ${results.length === 1 ? 'title' : 'titles'} loaded`}
-              </span>
               {fixedMedia && hasActiveFilters && (
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="font-medium text-accent transition-opacity duration-150 hover:opacity-80"
+                  className="rounded-md px-2 py-1 text-xs font-medium text-accent transition-colors hover:bg-surface/60"
                 >
-                  {fixedMedia ? 'Reset' : 'Clear filters'}
+                  Reset
+                </button>
+              )}
+              {!fixedMedia && toolbarFiltersActive && (
+                <button type="button" onClick={clearToolbarFilters}
+                  className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
+                  Clear filters
                 </button>
               )}
             </div>
 
-            {fixedMedia && sortActions}
+            <div className="flex w-full items-center justify-between gap-2 border-t border-border-subtle/40 pt-2.5 md:w-auto md:flex-1 md:border-t-0 md:pt-0">
+              {(fixedMedia || hasActiveFilters || loading || fetchError) && (
+                <span role="status" className="whitespace-nowrap text-xs text-muted tabular-nums md:mr-auto">
+                  {loading
+                    ? 'Searching...'
+                    : fetchError
+                      ? 'Catalog unavailable'
+                      : totalCount !== null && totalCount > results.length
+                        ? (
+                          <>
+                            <span className="md:hidden">{results.length} / {totalCount.toLocaleString()}</span>
+                            <span className="hidden md:inline">Showing {results.length} of {totalCount.toLocaleString()} titles</span>
+                          </>
+                        )
+                        : (
+                          <>
+                            {results.length} {results.length === 1 ? 'title' : 'titles'}
+                            <span className="hidden md:inline"> loaded</span>
+                          </>
+                        )}
+                </span>
+              )}
+
+              {sortActions}
+            </div>
           </div>
-          )}
         </div>
 
         {/* Results Grid */}

@@ -19,12 +19,12 @@ export interface TmdbMovieResult {
 export function normalizeTmdbMovie(movie: TmdbMovieResult): StoryItem {
   const year = movie.release_date ? Number.parseInt(movie.release_date.slice(0, 4), 10) : null;
   const coverImage = movie.poster_path
-    ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w500${movie.poster_path}`)
+    ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w780${movie.poster_path}`)
     : movie.backdrop_path
-      ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w780${movie.backdrop_path}`)
+      ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`)
       : null;
   const bannerImage = movie.backdrop_path
-    ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w1280${movie.backdrop_path}`)
+    ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/original${movie.backdrop_path}`)
     : null;
 
   return {
@@ -80,10 +80,10 @@ export interface TmdbTvResult {
 export function normalizeTmdbTv(tv: TmdbTvResult): StoryItem {
   const year = tv.first_air_date ? Number.parseInt(tv.first_air_date.slice(0, 4), 10) : null;
   const coverImage = tv.poster_path
-    ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w500${tv.poster_path}`)
+    ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w780${tv.poster_path}`)
     : null;
   const bannerImage = tv.backdrop_path
-    ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w1280${tv.backdrop_path}`)
+    ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/original${tv.backdrop_path}`)
     : null;
 
   return {
@@ -257,7 +257,7 @@ export async function fetchTmdbStoryWithRecommendations(
       const castMembers = rawCast.map((c) => ({
         name: c.name,
         character: c.character || null,
-        photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
+        photo: c.profile_path ? `https://image.tmdb.org/t/p/w342${c.profile_path}` : null,
       }));
       const genres = (m.genres ?? []).map((g) => g.name).filter(Boolean);
       const story: StoryItem = {
@@ -289,7 +289,7 @@ export async function fetchTmdbStoryWithRecommendations(
     const castMembers = rawCast.map((c) => ({
       name: c.name,
       character: c.character || null,
-      photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
+      photo: c.profile_path ? `https://image.tmdb.org/t/p/w342${c.profile_path}` : null,
     }));
     const genres = (tv.genres ?? []).map((g) => g.name).filter(Boolean);
     const story: StoryItem = {

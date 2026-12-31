@@ -540,7 +540,7 @@ export const CURATED_STORIES: StoryItem[] = [
     year: 2014,
     status: 'completed',
     rating: 8.6,
-    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/b86964-vTdn1Esqw3va.jpg',
+    coverImage: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/b86964-vTdn1Esqw3va.jpg',
     bannerImage: null,
     synopsis:
       'Quiet high schooler Jin Seon lives under the same roof as a polite, charismatic serial killer—his own father—until he decides to protect the next target.',

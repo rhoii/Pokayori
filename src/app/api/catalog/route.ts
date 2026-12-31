@@ -1,8 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { queryCatalog, queryCatalogPage, type CatalogSort } from '@/lib/catalog/catalog';
+import { resolveHdTmdbBackdrop } from '@/lib/catalog/hdBackdrop';
 import type { DisplayMediaCategory } from '@/lib/catalog/classification';
-import type { MoodTag, StoryReleaseStatus } from '@/types/story';
+import type { MoodTag, StoryItem, StoryReleaseStatus } from '@/types/story';
 import { AniListCatalogError } from '@/lib/api/aniListCatalogFetch';
+
+async function enrichTopHeroBackdrops(items: StoryItem[], count = 6): Promise<StoryItem[]> {
+  if (!items.length) return items;
+  const head = await Promise.all(
+    items.slice(0, count).map(async (item) => {
+      const hd = await resolveHdTmdbBackdrop(item);
+      return hd ? { ...item, bannerImage: hd } : item;
+    })
+  );
+  return [...head, ...items.slice(count)];
+}
 
 const VALID_MEDIA = new Set<string>(['all', 'movie', 'tv', 'anime', 'donghua', 'manga', 'manhwa']);
 const VALID_MOOD = new Set<string>([
@@ -57,6 +69,16 @@ export async function GET(request: NextRequest) {
       const result = await queryCatalogPage({
         q, tab, media, mood, genre, year, sort, status, page, perPage,
       });
+      if (
+        page === 1 &&
+        !q.trim() &&
+        media !== 'all' &&
+        media !== 'manga' &&
+        media !== 'manhwa' &&
+        result.items.length > 0
+      ) {
+        result.items = await enrichTopHeroBackdrops(result.items, 10);
+      }
       return NextResponse.json(result);
     } catch (error) {
       console.error('[catalog] Page request failed', {

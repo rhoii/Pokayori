@@ -7,15 +7,13 @@ function imageIdentity(src: string) {
   return match ? match[1] + match[2] : src;
 }
 
-/** Only request landscape sizes for a distinct, provider-supplied backdrop. */
+/** Always serve full original resolution for TMDB hero backdrops so laptops never downscale to w1280. */
 export function featuredArtworkSources(banner?: string | null, cover?: string | null) {
   if (!banner || (cover && imageIdentity(banner) === imageIdentity(cover))) return null;
   const match = banner.match(TMDB_IMAGE);
   return {
-    src: match ? match[1] + 'w1280' + match[2] : banner,
-    srcSet: match
-      ? match[1] + 'w780' + match[2] + ' 780w, ' + match[1] + 'w1280' + match[2] + ' 1280w'
-      : undefined,
+    src: match ? match[1] + 'original' + match[2] : banner,
+    srcSet: undefined,
   };
 }
 

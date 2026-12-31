@@ -4,15 +4,19 @@ import { storyPath } from '@/lib/catalog/storyUrl';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
-import { BookOpen, Bookmark, Play, Star, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Bookmark, Play, Star, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
-import { buttonClasses } from '@/components/ui/Button';
 import { useShelf } from '@/lib/store/shelfStore';
 import type { StoryItem } from '@/types/story';
 
 const FORMAT = { movie: 'Film', tv: 'Series', anime: 'Anime', manga: 'Manga', manhwa: 'Manhwa' };
 const STATUS = { ongoing: 'Ongoing', completed: 'Completed', upcoming: 'Upcoming', hiatus: 'Hiatus', cancelled: 'Cancelled', unknown: '' };
+
+function cleanModalSynopsis(text?: string | null): string {
+  if (!text) return '';
+  return text.replace(/\s*\(Source:[^)]*\)\s*$/i, '').trim();
+}
 
 export function QuickDetailsModal({ story, onClose }: { story: StoryItem | null; onClose: () => void }) {
   const { getEntry, mounted, upsertFromStory, removeEntry } = useShelf();
@@ -57,48 +61,75 @@ export function QuickDetailsModal({ story, onClose }: { story: StoryItem | null;
   };
 
   if (!story || typeof document === 'undefined') return null;
-  return createPortal(<Modal open={Boolean(story)} onClose={onClose} ariaLabel="Quick details" maxWidthClass="max-w-[680px]"
+  const cleanedSynopsis = cleanModalSynopsis(item?.synopsis);
+
+  return createPortal(<Modal open={Boolean(story)} onClose={onClose} ariaLabel="Quick details" maxWidthClass="max-w-[600px]"
     panelClassName="quick-details-panel">
     {item && <>
       <div className="quick-details-hero">
-        {item.bannerImage && <SafeCoverImage src={item.bannerImage} alt="" mediaType={item.mediaType}
+        {(item.bannerImage || item.coverImage) && <SafeCoverImage src={item.bannerImage || item.coverImage}
+          fallbackSrc={item.coverImage} alt="" mediaType={item.mediaType}
           variant="featured" className="quick-details-backdrop" />}
         <div className="quick-details-shade" />
-        <button type="button" className="quick-details-close" aria-label="Close quick details" onClick={onClose}><X size={19} /></button>
+        <button type="button" className="quick-details-close" aria-label="Close quick details" onClick={onClose}><X size={18} /></button>
         <div className="quick-details-heading">
           <div className="quick-details-poster"><SafeCoverImage src={item.coverImage} alt="" mediaType={item.mediaType}
-            className="h-full w-full object-cover" /></div>
-          <div className="min-w-0">
+            variant="poster" className="h-full w-full object-cover" /></div>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <h2 className="font-display text-2xl font-semibold leading-[1.14] tracking-[-0.02em] text-ink sm:text-[2rem]">{item.title}</h2>
+            {item.nativeTitle && item.nativeTitle !== item.title && (
+              <p className="truncate text-xs text-muted sm:text-[13px]">{item.nativeTitle}</p>
+            )}
             <div className="quick-details-meta">
+              {typeof item.rating === 'number' && (
+                <>
+                  <span className="inline-flex items-center gap-1 font-semibold text-accent tabular-nums">
+                    <Star size={12} fill="currentColor" aria-hidden="true" /> {item.rating.toFixed(1)}
+                  </span>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                </>
+              )}
+              {item.year && (
+                <>
+                  <span className="tabular-nums">{item.year}</span>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                </>
+              )}
               <span>{FORMAT[item.mediaType]}</span>
-              {item.year && <span>{item.year}</span>}
-              {typeof item.rating === 'number' && <span className="inline-flex items-center gap-1"><Star size={13} fill="currentColor" /> {item.rating.toFixed(1)}</span>}
-              {STATUS[item.status] && <span>{STATUS[item.status]}</span>}
+              {STATUS[item.status] && (
+                <>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span>{STATUS[item.status]}</span>
+                </>
+              )}
             </div>
-            <h2 className="font-display text-2xl font-semibold leading-tight sm:text-4xl">{item.title}</h2>
-            {item.nativeTitle && item.nativeTitle !== item.title && <p className="mt-1 text-sm text-[#e0cdb2]">{item.nativeTitle}</p>}
           </div>
         </div>
       </div>
       <div className="quick-details-content">
-        {loading && !item.synopsis && <div role="status" aria-label="Loading details" className="space-y-2">
+        {loading && !cleanedSynopsis && <div role="status" aria-label="Loading details" className="space-y-2">
           <div className="pk-shimmer h-4 w-full rounded bg-elevated" />
           <div className="pk-shimmer h-4 w-4/5 rounded bg-elevated" />
         </div>}
         {failed && <p role="status" className="text-sm text-muted">Additional details are unavailable right now.</p>}
-        {item.synopsis && <p className="quick-details-synopsis">{item.synopsis}</p>}
+        {cleanedSynopsis && <p className="quick-details-synopsis">{cleanedSynopsis}</p>}
         {item.genres.length > 0 && <ul className="quick-details-genres" aria-label="Genres">
-          {item.genres.slice(0, 6).map(genre => <li key={genre}>{genre}</li>)}
+          {item.genres.slice(0, 5).map(genre => <li key={genre}>{genre}</li>)}
         </ul>}
         <div className="quick-details-actions">
           <Link href={storyPath(item) + '?open=1'} onClick={onClose}
-            className={buttonClasses({ variant: 'primary', size: 'md' })}>
-            {watchable ? <Play size={15} /> : <BookOpen size={15} />} {watchable ? 'Watch' : 'Read'}
+            className="quick-details-primary inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-6 text-sm font-semibold transition-all duration-150 sm:flex-none">
+            {watchable ? <Play size={14} fill="currentColor" aria-hidden="true" /> : <BookOpen size={15} aria-hidden="true" />} {watchable ? 'Watch' : 'Read'}
           </Link>
-          <button type="button" className={buttonClasses({ variant: 'secondary', size: 'md' })}
-            aria-pressed={saved} onClick={toggle}><Bookmark size={15} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved' : 'Save'}</button>
+          <button type="button" className="quick-details-secondary inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium transition-all duration-150"
+            aria-pressed={saved} onClick={toggle}>
+            <Bookmark size={14} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" /> {saved ? 'Saved' : 'Save'}
+          </button>
           <Link href={storyPath(item)} onClick={onClose}
-            className="quick-details-story-link">View Story</Link>
+            className="quick-details-story-link">
+            <span>View Story</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </>}

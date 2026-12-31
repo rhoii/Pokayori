@@ -126,4 +126,18 @@ describe('Home continue progress', () => {
     expect(homeContinueEntries([dismissed], [{ id: 'frieren', kind: 'watch', episode: 2, updatedAt: 0 }],
       new Map([['frieren', story('frieren', 'anime')]]))).toEqual([]);
   });
+
+  it('returns all in-progress continue items without a 6-item cap', () => {
+    const entries = Array.from({ length: 10 }, (_, i) => ({
+      storyId: `manga-${i + 1}`,
+      title: `Manga ${i + 1}`,
+      mediaType: 'manga',
+      status: 'in_progress',
+      updatedAt: new Date(10_000 + i * 1000).toISOString(),
+    })) as ShelfEntry[];
+    const list = homeContinueEntries(entries, [], new Map());
+    expect(list).toHaveLength(10);
+    expect(list[0].storyId).toBe('manga-10');
+    expect(list[9].storyId).toBe('manga-1');
+  });
 });

@@ -7,6 +7,16 @@
   gap: .3rem;
   flex-shrink: 0;
 }
+@media (max-width: 767px) {
+  .trigger.trigger {
+    min-height: 2.05rem;
+    padding: .3rem .75rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--surface) 76%, transparent);
+    font-size: .78rem;
+  }
+}
 .trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .menu.menu {
   padding: .25rem;

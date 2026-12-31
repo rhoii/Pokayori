@@ -136,10 +136,10 @@ async function fetchTmdbArt(): Promise<Map<number, ArtPatch>> {
         };
         result.set(tmdbId, {
           coverImage: json.poster_path
-            ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w500${json.poster_path}`)
+            ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w780${json.poster_path}`)
             : null,
           bannerImage: json.backdrop_path
-            ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/w1280${json.backdrop_path}`)
+            ? sanitizeExternalUrl(`https://image.tmdb.org/t/p/original${json.backdrop_path}`)
             : null,
         });
       } catch {

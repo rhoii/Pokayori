@@ -4,12 +4,16 @@ import { storyPath } from '@/lib/catalog/storyUrl';
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, Info, Play, Star } from 'lucide-react';
-import { buttonClasses } from '@/components/ui/Button';
 import { QuickDetailsModal } from '@/components/catalog/QuickDetailsModal';
 import { ShelfBookmarkButton } from '@/components/ui/ShelfBookmarkButton';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
-import { featuredArtworkSources, featuredPosterSource, isLandscapeArtwork } from '@/lib/utils/featuredArtwork';
+import {
+  featuredArtworkSources,
+  featuredPosterSource,
+  isLandscapeArtwork,
+} from '@/lib/utils/featuredArtwork';
 import { useShelf } from '@/lib/store/shelfStore';
+import { setAmbientBackdrop } from '@/lib/store/ambientBackdrop';
 import type { MediaType, StoryItem } from '@/types/story';
 
 const FORMAT_LABEL: Record<MediaType, string> = {
@@ -48,10 +52,11 @@ function GalleryArtworkImage({ story, isExpanded, priority, prepare = false }: G
   const [usePoster, setUsePoster] = useState(!backdrop);
 
   if (usePoster || !backdrop) {
+    const posterSrc = featuredPosterSource(story.coverImage || story.bannerImage);
     return (
       <div className={`featured-poster-art absolute inset-0 ${isExpanded ? '' : 'is-collapsed'}`} aria-hidden="true">
         <SafeCoverImage
-          src={featuredPosterSource(story.coverImage || story.bannerImage)}
+          src={posterSrc}
           alt={story.title}
           mediaType={story.mediaType}
           priority={priority}
@@ -66,7 +71,7 @@ function GalleryArtworkImage({ story, isExpanded, priority, prepare = false }: G
     <img
       src={backdrop.src}
       srcSet={backdrop.srcSet}
-      sizes={isExpanded || prepare ? '(max-width: 767px) 92vw, 75vw' : '800px'}
+      sizes={isExpanded || prepare ? '(max-width: 767px) 92vw, 100vw' : '1280px'}
       alt=""
       loading={priority || prepare ? 'eager' : 'lazy'}
       decoding="async"
@@ -78,9 +83,16 @@ function GalleryArtworkImage({ story, isExpanded, priority, prepare = false }: G
         }
       }}
       onError={() => setUsePoster(true)}
-      className={`absolute inset-0 h-full w-full object-cover object-[center_22%] transition-[transform,filter] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isExpanded ? 'scale-100 brightness-100' : 'scale-[1.06] brightness-[0.78] group-hover:scale-[1.03] group-hover:brightness-95'}`}
+      className={`absolute inset-0 h-full w-full object-cover object-[center_20%] transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${isExpanded ? 'scale-100' : 'scale-[1.04]'}`}
     />
   );
+}
+
+const SPOTLIGHT_INTERVAL_MS = 9000;
+
+function cleanHeroSynopsis(text?: string | null): string {
+  if (!text) return '';
+  return text.replace(/\s*\(Source:[^)]*\)\s*$/i, '').trim();
 }
 
 export function StoryGallery({ stories }: { stories: StoryItem[] }) {
@@ -91,13 +103,14 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
     .slice(0, 5);
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
   const mobileTrackRef = useRef<HTMLDivElement | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
   const [detailsStory, setDetailsStory] = useState<StoryItem | null>(null);
   const detailsTrigger = useRef<HTMLElement | null>(null);
   const previousIndex = useRef(0);
   const restoringFocus = useRef(false);
-  const artworkButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const posterButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const openDetails = (story: StoryItem, trigger: HTMLElement) => {
     if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
     previousIndex.current = activeIndex;
@@ -121,18 +134,52 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (items.length <= 1 || paused || detailsStory) return;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % items.length);
+    }, SPOTLIGHT_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [items.length, paused, detailsStory, activeIndex]);
+
   if (items.length === 0) return null;
 
-  const scheduleExpand = (idx: number) => {
+  const activeStory = items[Math.min(activeIndex, items.length - 1)] ?? items[0];
+
+  useEffect(() => {
+    if (!activeStory) return;
+    const src = isWatchable(activeStory.mediaType)
+      ? activeStory.bannerImage || activeStory.coverImage
+      : activeStory.coverImage || activeStory.bannerImage;
+    setAmbientBackdrop(src || null);
+  }, [activeStory]);
+  const activeEntry = shelfMounted ? getEntry(activeStory.id) : undefined;
+  const activeSaved = Boolean(activeEntry);
+  const activeWatchable = isWatchable(activeStory.mediaType);
+  const activePrimaryLabel =
+    activeEntry?.status === 'in_progress' && activeEntry.progress > 0
+      ? 'Resume'
+      : activeWatchable
+        ? 'Watch'
+        : 'Read';
+
+  const scheduleSelect = (idx: number) => {
     if (detailsStory) return;
     if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
     if (idx === activeIndex) return;
     hoverTimerRef.current = window.setTimeout(() => {
       setActiveIndex(idx);
-    }, 90);
+    }, 120);
   };
 
-  const cancelPendingExpand = () => {
+  const cancelPendingSelect = () => {
     if (hoverTimerRef.current) {
       window.clearTimeout(hoverTimerRef.current);
       hoverTimerRef.current = null;
@@ -142,16 +189,16 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   const handleKeyDown = (e: React.KeyboardEvent, idx: number) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      cancelPendingExpand();
+      cancelPendingSelect();
       const next = (idx + 1) % items.length;
       setActiveIndex(next);
-      artworkButtons.current[next]?.focus({ preventScroll: true });
+      posterButtons.current[next]?.focus({ preventScroll: true });
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      cancelPendingExpand();
+      cancelPendingSelect();
       const next = (idx - 1 + items.length) % items.length;
       setActiveIndex(next);
-      artworkButtons.current[next]?.focus({ preventScroll: true });
+      posterButtons.current[next]?.focus({ preventScroll: true });
     }
   };
 
@@ -168,133 +215,221 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   return (
     <section
       aria-label="Featured stories"
-      className="home-story-gallery md:relative md:left-1/2 md:w-[min(calc(100vw-2rem),1680px)] md:-translate-x-1/2 md:px-4 lg:px-8"
+      className="home-story-gallery md:relative md:left-1/2 md:w-screen md:-translate-x-1/2"
     >
-      {/* Desktop & Tablet Widened Interactive Gallery */}
+      {/* Desktop & Tablet Full-Screen Hero + 5 Standing Book Posters */}
       <div
         role="region"
         aria-label="Featured story gallery"
-        onMouseLeave={cancelPendingExpand}
-        className="hidden h-[clamp(440px,54vh,520px)] gap-3 md:flex"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => {
+          setPaused(false);
+          cancelPendingSelect();
+        }}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setPaused(false);
+          }
+        }}
+        className="hero-spotlight relative hidden h-[clamp(560px,100dvh,960px)] w-full overflow-hidden md:block"
+        data-reading={activeWatchable ? 'false' : 'true'}
       >
+        {/* Cross-fading full-bleed background artwork (watchable formats only; reading formats use clean book stage) */}
         {items.map((story, idx) => {
-          const isExpanded = idx === activeIndex;
-          const entry = shelfMounted ? getEntry(story.id) : undefined;
-          const saved = Boolean(entry);
+          const isCurrent = idx === activeIndex;
           const watchable = isWatchable(story.mediaType);
-          const primaryLabel =
-            entry?.status === 'in_progress' && entry.progress > 0
-              ? 'Resume'
-              : watchable
-                ? 'Watch'
-                : 'Read';
-
           return (
             <div
               key={story.id}
-              onMouseEnter={() => scheduleExpand(idx)}
-              onMouseLeave={cancelPendingExpand}
-              onFocus={() => { if (!restoringFocus.current) setActiveIndex(idx); }}
-              style={{
-                transitionProperty: 'flex-grow, box-shadow',
-                transitionDuration: '640ms',
-                transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
-              className={`featured-story-panel group relative min-w-[56px] cursor-pointer overflow-hidden rounded-xl bg-surface will-change-[flex-grow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent motion-reduce:transition-none lg:min-w-[76px] ${
-                isExpanded
-                  ? 'md:flex-[6.4_1_0%] lg:flex-[8_1_0%]'
-                  : 'md:flex-[1_1_0%] lg:flex-[1_1_0%]'
+              aria-hidden={!isCurrent}
+              className={`pointer-events-none absolute inset-0 transition-opacity duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                isCurrent ? 'z-[1] opacity-100' : 'z-0 opacity-0'
               }`}
             >
-              <button ref={el => { artworkButtons.current[idx] = el; }} type="button" className="absolute inset-0 h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-                aria-label={'Details for ' + story.title}
-                onPointerDown={e => { if (!isExpanded) e.preventDefault(); }}
-                onKeyDown={e => handleKeyDown(e, idx)}
-                onClick={e => {
-                  cancelPendingExpand();
-                  openDetails(story, e.currentTarget);
-                }}>
-                <GalleryArtwork story={story} isExpanded={isExpanded} priority={isExpanded} prepare={idx === (activeIndex + 1) % items.length} />
-              </button>
-
-              {/* Strengthened localized bottom-left scrim; upper/right artwork stays bright */}
-              <div
-                aria-hidden="true"
-                className={`featured-story-scrim pointer-events-none absolute inset-0 transition-opacity duration-500 ${isExpanded ? 'is-expanded' : ''}`}
-              />
-
-              {/* Staged Expanded Story Information (pauses fade-in until width opens; fades out fast) */}
-              <div
-                aria-hidden={!isExpanded}
-                className={`featured-story-overlay absolute inset-x-0 bottom-0 z-10 p-6 md:p-9 lg:p-11 motion-reduce:transition-none ${
-                  isExpanded
-                    ? 'pointer-events-auto translate-y-0 opacity-100 transition-[opacity,transform] duration-[380ms] delay-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)]'
-                    : 'pointer-events-none translate-y-3 opacity-0 transition-[opacity,transform] duration-150 ease-out'
-                }`}
-              >
-                <div className="w-[min(30rem,46vw)] space-y-3">
-                  <div className="flex items-center gap-2 featured-story-meta text-xs font-medium">
-                    <span className="featured-story-accent">{FORMAT_LABEL[story.mediaType]}</span>
-                    {story.year && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>{story.year}</span>
-                      </>
-                    )}
-                    {hasReliableRating(story.rating) && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="featured-story-rating inline-flex items-center gap-1 tabular-nums">
-                          <Star size={12} className="fill-current" aria-hidden="true" />
-                          {story.rating.toFixed(1)}
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  <h2 className="line-clamp-2 font-display text-2xl font-semibold leading-[1.12] tracking-tight featured-story-title lg:text-[2.15rem]">
-                    {story.title}
-                  </h2>
-
-                  {story.synopsis && (
-                    <p className="line-clamp-2 max-w-[46ch] featured-story-synopsis text-sm leading-relaxed sm:text-[15px]">
-                      {story.synopsis}
-                    </p>
-                  )}
-
-                  <div
-                    className="featured-story-actions flex flex-wrap items-center gap-2 pt-1 lg:gap-2.5 lg:pt-1.5"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Link
-                      href={storyPath(story) + '?open=1'}
-                      tabIndex={isExpanded ? 0 : -1}
-                      className={buttonClasses({ variant: 'primary', size: 'md', className: 'featured-story-action' })}
-                    >
-                      {watchable ? (
-                        <Play size={14} fill="currentColor" aria-hidden="true" />
-                      ) : (
-                        <BookOpen size={14} aria-hidden="true" />
-                      )}
-                      {primaryLabel}
-                    </Link>
-
-                    <ShelfBookmarkButton title={story.title} saved={saved} inline tabIndex={isExpanded ? 0 : -1}
-                      onClick={(e) => toggleSave(e, story, saved)} />
-                    <button type="button" tabIndex={isExpanded ? 0 : -1} className="gallery-details-button"
-                      onClick={e => openDetails(story, e.currentTarget)}><Info size={15} /> Details</button>
-                  </div>
+              {watchable ? (
+                <div className="hero-artwork-mask absolute inset-0">
+                  <GalleryArtwork
+                    story={story}
+                    isExpanded={isCurrent}
+                    priority={idx === 0 || isCurrent}
+                    prepare={idx === (activeIndex + 1) % items.length}
+                  />
                 </div>
-              </div>
+              ) : (
+                <div className="hero-reading-stage absolute inset-0 overflow-hidden" />
+              )}
             </div>
           );
         })}
+
+        {/* Smooth bottom-left & bottom-edge cinema scrim for watchable backdrops */}
+        {activeWatchable && (
+          <div aria-hidden="true" className="hero-spotlight-scrim pointer-events-none absolute inset-0 z-[2]" />
+        )}
+        <div aria-hidden="true" className="hero-spotlight-fade-bottom pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-40" />
+
+        {/* Aligned Foreground: Clean Typography Left + Standing Book (for reading) & 5 Switcher Posters Right */}
+        <div className="relative z-10 mx-auto flex h-full max-w-[var(--container-max)] items-center justify-between gap-10 px-[clamp(2.5rem,5vw,4.5rem)] pb-[clamp(3rem,6vh,5rem)] pt-[clamp(4rem,8vh,6.5rem)]">
+          <div
+            key={activeStory.id}
+            className="featured-story-overlay hero-spotlight-copy min-w-0 max-w-[36rem] space-y-4"
+          >
+            <h2 className="font-display text-[clamp(2.4rem,4.3vw,3.85rem)] font-semibold leading-[1.12] tracking-[-0.02em] featured-story-title">
+              {activeStory.title}
+            </h2>
+
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 featured-story-meta text-[13.5px] font-medium">
+              {hasReliableRating(activeStory.rating) && (
+                <>
+                  <span className="featured-story-rating inline-flex items-center gap-1 font-semibold tabular-nums">
+                    <Star size={13} className="fill-current" aria-hidden="true" />
+                    {activeStory.rating.toFixed(1)}
+                  </span>
+                  <span aria-hidden="true" className="opacity-45">·</span>
+                </>
+              )}
+              {activeStory.year && (
+                <>
+                  <span className="tabular-nums">{activeStory.year}</span>
+                  <span aria-hidden="true" className="opacity-45">·</span>
+                </>
+              )}
+              <span>{FORMAT_LABEL[activeStory.mediaType]}</span>
+              {activeStory.genres.length > 0 && (
+                <>
+                  <span aria-hidden="true" className="opacity-45">·</span>
+                  <span className="opacity-80">{activeStory.genres.slice(0, 2).join(', ')}</span>
+                </>
+              )}
+            </div>
+
+            {activeStory.synopsis && (
+              <p className="line-clamp-3 max-w-[48ch] featured-story-synopsis text-sm leading-[1.68] lg:text-[15.5px]">
+                {cleanHeroSynopsis(activeStory.synopsis)}
+              </p>
+            )}
+
+            <div className="featured-story-actions flex flex-wrap items-center gap-3 pt-2">
+              <Link
+                href={storyPath(activeStory) + '?open=1'}
+                className="featured-story-action hero-pill-primary inline-flex h-11 items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+              >
+                {activeWatchable ? (
+                  <Play size={14} fill="currentColor" aria-hidden="true" />
+                ) : (
+                  <BookOpen size={15} aria-hidden="true" />
+                )}
+                {activePrimaryLabel}
+              </Link>
+
+              <button
+                type="button"
+                className="hero-pill-secondary inline-flex h-11 items-center justify-center rounded-full px-6 text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                onClick={(e) => openDetails(activeStory, e.currentTarget)}
+              >
+                Details
+              </button>
+
+              <ShelfBookmarkButton
+                title={activeStory.title}
+                saved={activeSaved}
+                onClick={(e) => toggleSave(e, activeStory, activeSaved)}
+                className="hero-pill-icon"
+              />
+            </div>
+          </div>
+
+          <div className="flex h-full shrink-0 flex-col items-center justify-end gap-7 lg:gap-8">
+            {!activeWatchable && (
+              <div className="hero-featured-book-stage my-auto flex items-center justify-center">
+                <Link
+                  key={`${activeStory.id}-book`}
+                  href={storyPath(activeStory)}
+                  aria-label={activeStory.title}
+                  className="hero-featured-book hero-spotlight-copy block aspect-[2/3] h-[clamp(300px,50vh,450px)] shrink-0 rounded-[4px_8px_8px_4px]"
+                >
+                  <span className="hero-featured-book-cover block h-full w-full overflow-hidden rounded-[inherit]">
+                    <SafeCoverImage
+                      src={activeStory.coverImage || activeStory.bannerImage}
+                      alt={activeStory.title}
+                      mediaType={activeStory.mediaType}
+                      variant="poster"
+                      priority
+                      sizes="340px"
+                      className="h-full w-full object-cover"
+                    />
+                    <span aria-hidden="true" className="hero-book-spine pointer-events-none absolute inset-y-0 left-0 w-[10px]" />
+                  </span>
+                </Link>
+              </div>
+            )}
+
+            {/* 5 Standing Book Posters (replaces pagination dots) */}
+            {items.length > 1 && (
+              <div
+                role="group"
+                aria-label="Featured story posters"
+                className="hero-book-row flex shrink-0 items-end gap-2.5 pb-1 lg:gap-3"
+              >
+              {items.map((story, idx) => {
+                const isCurrent = idx === activeIndex;
+                return (
+                  <button
+                    key={story.id}
+                    ref={(el) => {
+                      posterButtons.current[idx] = el;
+                    }}
+                    type="button"
+                    aria-label={story.title}
+                    aria-pressed={isCurrent}
+                    title={story.title}
+                    onMouseEnter={() => scheduleSelect(idx)}
+                    onMouseLeave={cancelPendingSelect}
+                    onFocus={() => {
+                      if (!restoringFocus.current) setActiveIndex(idx);
+                    }}
+                    onKeyDown={(e) => handleKeyDown(e, idx)}
+                    onClick={() => {
+                      cancelPendingSelect();
+                      setActiveIndex(idx);
+                    }}
+                    className={`hero-book-poster group relative aspect-[2/3] w-[62px] shrink-0 overflow-hidden rounded-[6px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:w-[76px] ${
+                      isCurrent
+                        ? 'is-active -translate-y-2.5 scale-[1.06] opacity-100'
+                        : 'opacity-72 hover:-translate-y-1.5 hover:opacity-100'
+                    }`}
+                  >
+                    <SafeCoverImage
+                      src={story.coverImage || story.bannerImage}
+                      alt=""
+                      mediaType={story.mediaType}
+                      variant="poster"
+                      priority
+                      sizes="96px"
+                      className="h-full w-full object-cover"
+                    />
+                    <span aria-hidden="true" className="hero-book-spine pointer-events-none absolute inset-y-0 left-0 w-[6px]" />
+                    {isCurrent && !paused && !detailsStory && (
+                      <span
+                        key={`${story.id}-progress`}
+                        aria-hidden="true"
+                        className="hero-book-progress pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Mobile Scroll-Snap Gallery (strictly md:hidden — desktop untouched) */}
+      {/* Mobile Full-Width Scroll-Snap Hero (strictly md:hidden — desktop untouched) */}
       <div
         ref={mobileTrackRef}
-        className="home-featured-mobile no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 md:hidden"
+        className="home-featured-mobile no-scrollbar relative left-1/2 flex w-screen -translate-x-1/2 snap-x snap-mandatory overflow-x-auto md:hidden"
         onScroll={e => {
           const track = e.currentTarget;
           const first = track.children[0] as HTMLElement | undefined;
@@ -319,53 +454,60 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
             <article
               key={story.id}
               data-active={isCurrent ? 'true' : 'false'}
-              className={`home-featured-card featured-story-panel relative h-[430px] w-[86vw] shrink-0 snap-center overflow-hidden rounded-[20px] bg-surface transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none ${
-                isCurrent ? 'scale-100 opacity-100' : 'scale-[0.94] opacity-70'
-              }`}
+              className="home-featured-card featured-story-panel relative h-[clamp(460px,72dvh,570px)] w-screen shrink-0 snap-start overflow-hidden bg-surface"
             >
               <button type="button" aria-label={'Details for ' + story.title} className="block h-full w-full"
                 onClick={e => openDetails(story, e.currentTarget)}>
-                <GalleryArtwork story={story} isExpanded priority={isCurrent} prepare={idx === (activeIndex + 1) % items.length} />
+                <SafeCoverImage
+                  src={story.coverImage || story.bannerImage}
+                  fallbackSrc={story.bannerImage}
+                  alt={story.title}
+                  mediaType={story.mediaType}
+                  variant="poster"
+                  priority={isCurrent}
+                  sizes="100vw"
+                  className="h-full w-full [&_img]:object-cover [&_img]:object-top"
+                />
               </button>
 
               <div aria-hidden="true" className="featured-story-scrim is-expanded pointer-events-none absolute inset-0" />
 
-              <div className="featured-story-overlay absolute inset-x-0 bottom-0 z-10 flex flex-col gap-2 p-5">
-                <div className="flex items-center gap-2 featured-story-meta text-[11px] font-medium tracking-[0.02em]">
-                  <span className="featured-story-accent uppercase tracking-[0.08em]">{FORMAT_LABEL[story.mediaType]}</span>
-                  {story.year && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{story.year}</span>
-                    </>
-                  )}
-                  {hasReliableRating(story.rating) && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="featured-story-rating inline-flex items-center gap-1 tabular-nums">
-                        <Star size={11} className="fill-current" aria-hidden="true" />
-                        {story.rating.toFixed(1)}
-                      </span>
-                    </>
-                  )}
-                </div>
-
+              <div className="featured-story-overlay absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-2 px-6 pb-5 pt-14 text-center">
                 <Link href={storyPath(story)}>
-                  <h2 className="line-clamp-2 font-display text-[1.6rem] font-semibold leading-[1.08] tracking-[-0.015em] featured-story-title">
+                  <h2 className="line-clamp-2 font-display text-[1.9rem] font-semibold leading-[1.12] tracking-[-0.02em] featured-story-title">
                     {story.title}
                   </h2>
                 </Link>
 
-                {story.synopsis && (
-                  <p className="line-clamp-1 featured-story-synopsis text-[13px] leading-snug">
-                    {story.synopsis}
-                  </p>
-                )}
+                <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 featured-story-meta text-xs font-medium">
+                  {hasReliableRating(story.rating) && (
+                    <>
+                      <span className="featured-story-rating inline-flex items-center gap-1 font-semibold tabular-nums">
+                        <Star size={11} className="fill-current" aria-hidden="true" />
+                        {story.rating.toFixed(1)}
+                      </span>
+                      <span aria-hidden="true" className="opacity-45">·</span>
+                    </>
+                  )}
+                  {story.year && (
+                    <>
+                      <span className="tabular-nums">{story.year}</span>
+                      <span aria-hidden="true" className="opacity-45">·</span>
+                    </>
+                  )}
+                  <span>{FORMAT_LABEL[story.mediaType]}</span>
+                  {story.genres.length > 0 && (
+                    <>
+                      <span aria-hidden="true" className="opacity-45">·</span>
+                      <span className="text-[#f5ebdb]/80">{story.genres[0]}</span>
+                    </>
+                  )}
+                </div>
 
-                <div className="featured-story-actions flex items-center gap-2 pt-1.5">
+                <div className="featured-story-actions flex items-center justify-center gap-2.5 pt-2">
                   <Link
                     href={storyPath(story) + '?open=1'}
-                    className={buttonClasses({ variant: 'primary', size: 'sm', className: 'featured-story-action min-h-[42px] px-5' })}
+                    className="featured-story-action inline-flex h-10 items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold"
                   >
                     {watchable ? (
                       <Play size={14} fill="currentColor" aria-hidden="true" />

@@ -4,16 +4,16 @@ const TMDB_SIZE_RE = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(w\d+|original)(\/.+)
 const ANILIST_COVER_RE = /^(https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/[^/]+\/cover\/)(small|medium|large)(\/.+)$/;
 
 const TMDB_VARIANT_SIZE: Record<ArtworkVariant, string> = {
-  thumbnail: 'w342',
-  poster: 'w500',
-  featured: 'w780',
+  thumbnail: 'w500',
+  poster: 'w780',
+  featured: 'original',
   backdrop: 'original',
 };
 
 const DEFAULT_SIZES: Record<ArtworkVariant, string> = {
-  thumbnail: '(max-width: 640px) 72px, 96px',
-  poster: '(max-width: 640px) 46vw, (max-width: 1024px) 25vw, 220px',
-  featured: '(max-width: 768px) 92vw, (max-width: 1280px) 40vw, 440px',
+  thumbnail: '(max-width: 640px) 96px, 140px',
+  poster: '(max-width: 640px) 46vw, (max-width: 1024px) 25vw, 260px',
+  featured: '(max-width: 768px) 92vw, (max-width: 1280px) 50vw, 720px',
   backdrop: '100vw',
 };
 
@@ -32,12 +32,10 @@ export function resolveArtworkUrl(
     return `${tmdbMatch[1]}${TMDB_VARIANT_SIZE[variant]}${tmdbMatch[3]}`;
   }
 
-  // Step down AniList extraLarge (/large/) to /medium/ only for small thumbnails
-  if (variant === 'thumbnail') {
-    const aniMatch = src.match(ANILIST_COVER_RE);
-    if (aniMatch && aniMatch[2] === 'large') {
-      return `${aniMatch[1]}medium${aniMatch[3]}`;
-    }
+  // Always upgrade AniList small/medium covers to /large/ (extraLarge) so cards stay crisp
+  const aniMatch = src.match(ANILIST_COVER_RE);
+  if (aniMatch && aniMatch[2] !== 'large') {
+    return `${aniMatch[1]}large${aniMatch[3]}`;
   }
 
   return src;
@@ -58,13 +56,13 @@ export function resolveArtworkSrcSet(
   const [, prefix, , suffix] = tmdbMatch;
   switch (variant) {
     case 'thumbnail':
-      return `${prefix}w185${suffix} 185w, ${prefix}w342${suffix} 342w`;
+      return `${prefix}w342${suffix} 342w, ${prefix}w500${suffix} 500w`;
     case 'poster':
-      return `${prefix}w342${suffix} 342w, ${prefix}w500${suffix} 500w, ${prefix}w780${suffix} 780w`;
-    case 'featured':
       return `${prefix}w500${suffix} 500w, ${prefix}w780${suffix} 780w, ${prefix}original${suffix} 1200w`;
+    case 'featured':
+      return `${prefix}w1280${suffix} 1280w, ${prefix}original${suffix} 1920w`;
     case 'backdrop':
-      return `${prefix}w780${suffix} 780w, ${prefix}w1280${suffix} 1280w, ${prefix}original${suffix} 1920w`;
+      return undefined;
   }
 }
 
