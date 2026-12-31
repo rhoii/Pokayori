@@ -821,7 +821,7 @@ export function HomeClient({
             <div
               ref={discoverDrag.rail}
               {...discoverDrag.dragProps}
-              className={`home-poster-rail no-scrollbar flex items-start gap-4 overflow-x-auto pb-2 pt-1 md:gap-5 md:snap-x md:snap-mandatory ${
+              className={`home-poster-rail no-scrollbar flex items-start gap-4 overflow-x-auto pb-2 pt-1 select-none [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity md:gap-5 ${
                 discoverDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
               }`}
             >
@@ -1117,7 +1117,13 @@ export function HomeClient({
               bridgeDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
-            {bridges.map((b) => (
+            {bridges.map((b) => {
+              const checkpointChapter = b.toCheckpoint.match(/\b(?:Chapter|Ch\.?)\s*(\d+(?:\.\d+)?)\b/i)?.[1];
+              const bridgeReadHref =
+                storyPath(b.toStory) +
+                '?open=1' +
+                (checkpointChapter ? `&chapter=${encodeURIComponent(checkpointChapter)}` : '');
+              return (
               <div
                 key={b.id}
                 className="flex shrink-0 items-center gap-4 sm:gap-5"
@@ -1156,7 +1162,7 @@ export function HomeClient({
                   </Link>
                   <p className="text-xs text-muted">{b.fromCheckpoint}</p>
                   <Link
-                    href={storyPath(b.toStory) + '?open=1'}
+                    href={bridgeReadHref}
                     className="inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-accent transition-colors hover:text-accent-hover hover:underline"
                   >
                     <span>{b.toCheckpoint}</span>
@@ -1164,7 +1170,8 @@ export function HomeClient({
                   </Link>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

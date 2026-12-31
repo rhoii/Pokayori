@@ -2857,7 +2857,7 @@ body.watch-cinema nav[aria-label="Mobile navigation"] {
     font-size: 0.875rem;
     padding-block: 0.3rem;
   }
-  .home-page-layout section[aria-label='Browse'] > div:first-child > div,
+  .home-page-layout section[aria-label='Browse'] > div:first-child > div:first-child,
   .home-page-layout section[aria-label='Trending'] > div:first-child {
     display: flex;
     flex-direction: column;
