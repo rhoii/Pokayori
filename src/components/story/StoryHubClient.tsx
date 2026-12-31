@@ -315,6 +315,7 @@ export function StoryHubClient({
     return (
       <section aria-label="Chapter reader" className="-mx-5 min-w-0 sm:-mx-8 lg:-mx-10">
         <ChapterReader initialChapter={initialChapter}
+            story={story}
             readingAdaptations={detail.readingAdaptations}
             title={story.title}
             alternative={story.alternativeTitles?.[0] || story.nativeTitle || undefined}
@@ -781,7 +782,7 @@ export function StoryHubClient({
                   scrollRel(-1);
                 }
               }}
-              className={`no-scrollbar flex gap-4 overflow-x-auto pb-2 pt-1 select-none focus:outline-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
+              className={`no-scrollbar flex items-start gap-4 overflow-x-auto pb-2 pt-1 select-none focus:outline-none sm:gap-5 [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
                 relDragging ? 'cursor-grabbing' : 'cursor-grab'
               }`}
             >
@@ -811,7 +812,9 @@ export function StoryHubClient({
                         className="h-full w-full object-cover"
                       />
                     </div>
-                    <p className="mt-2 text-[11px] font-medium text-accent">{seasonById.has(rel.id) ? seasonEntryLabel(seasonById.get(rel.id)!) : rel.relationLabel}</p>
+                    <p className="mt-2 truncate text-[11px] font-medium text-accent">
+                      {seasonById.has(rel.id) ? seasonEntryLabel(seasonById.get(rel.id)!) : rel.relationLabel}
+                    </p>
                     <p className="mt-0.5 line-clamp-2 text-sm font-medium leading-snug text-ink transition-colors duration-150 group-hover:text-accent">
                       {rel.title}
                     </p>

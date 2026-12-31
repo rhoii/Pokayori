@@ -168,7 +168,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   return (
     <section
       aria-label="Featured stories"
-      className="home-story-gallery md:relative md:left-1/2 md:w-[min(calc(100vw-var(--rail-width)-1.5rem),1680px)] md:-translate-x-1/2 md:px-4 lg:px-8"
+      className="home-story-gallery md:relative md:left-1/2 md:w-[min(calc(100vw-2rem),1680px)] md:-translate-x-1/2 md:px-4 lg:px-8"
     >
       {/* Desktop & Tablet Widened Interactive Gallery */}
       <div
@@ -307,6 +307,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
           const entry = shelfMounted ? getEntry(story.id) : undefined;
           const saved = Boolean(entry);
           const watchable = isWatchable(story.mediaType);
+          const isCurrent = idx === activeIndex;
           const primaryLabel =
             entry?.status === 'in_progress' && entry.progress > 0
               ? 'Resume'
@@ -317,18 +318,21 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
           return (
             <article
               key={story.id}
-              className="home-featured-card featured-story-panel relative h-[430px] w-[89vw] shrink-0 snap-start overflow-hidden rounded-xl bg-surface sm:w-[86vw]"
+              data-active={isCurrent ? 'true' : 'false'}
+              className={`home-featured-card featured-story-panel relative h-[430px] w-[86vw] shrink-0 snap-center overflow-hidden rounded-[20px] bg-surface transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none ${
+                isCurrent ? 'scale-100 opacity-100' : 'scale-[0.94] opacity-70'
+              }`}
             >
               <button type="button" aria-label={'Details for ' + story.title} className="block h-full w-full"
                 onClick={e => openDetails(story, e.currentTarget)}>
-                <GalleryArtwork story={story} isExpanded priority={idx === activeIndex} prepare={idx === (activeIndex + 1) % items.length} />
+                <GalleryArtwork story={story} isExpanded priority={isCurrent} prepare={idx === (activeIndex + 1) % items.length} />
               </button>
 
               <div aria-hidden="true" className="featured-story-scrim is-expanded pointer-events-none absolute inset-0" />
 
-              <div className="featured-story-overlay absolute inset-x-0 bottom-0 z-10 flex flex-col gap-2.5 p-6">
-                <div className="flex items-center gap-2 featured-story-meta text-xs font-medium">
-                  <span className="featured-story-accent">{FORMAT_LABEL[story.mediaType]}</span>
+              <div className="featured-story-overlay absolute inset-x-0 bottom-0 z-10 flex flex-col gap-2 p-5">
+                <div className="flex items-center gap-2 featured-story-meta text-[11px] font-medium tracking-[0.02em]">
+                  <span className="featured-story-accent uppercase tracking-[0.08em]">{FORMAT_LABEL[story.mediaType]}</span>
                   {story.year && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -339,7 +343,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="featured-story-rating inline-flex items-center gap-1 tabular-nums">
-                        <Star size={12} className="fill-current" aria-hidden="true" />
+                        <Star size={11} className="fill-current" aria-hidden="true" />
                         {story.rating.toFixed(1)}
                       </span>
                     </>
@@ -347,34 +351,39 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                 </div>
 
                 <Link href={storyPath(story)}>
-                  <h2 className="line-clamp-2 font-display text-2xl font-semibold leading-tight featured-story-title">
+                  <h2 className="line-clamp-2 font-display text-[1.6rem] font-semibold leading-[1.08] tracking-[-0.015em] featured-story-title">
                     {story.title}
                   </h2>
                 </Link>
 
                 {story.synopsis && (
-                  <p className="line-clamp-2 featured-story-synopsis text-sm leading-snug">
+                  <p className="line-clamp-1 featured-story-synopsis text-[13px] leading-snug">
                     {story.synopsis}
                   </p>
                 )}
 
-                <div className="featured-story-actions flex items-center gap-2.5 pt-1">
+                <div className="featured-story-actions flex items-center gap-2 pt-1.5">
                   <Link
                     href={storyPath(story) + '?open=1'}
-                    className={buttonClasses({ variant: 'primary', size: 'sm', className: 'featured-story-action min-h-[40px] px-4' })}
+                    className={buttonClasses({ variant: 'primary', size: 'sm', className: 'featured-story-action min-h-[42px] px-5' })}
                   >
                     {watchable ? (
-                      <Play size={13} fill="currentColor" aria-hidden="true" />
+                      <Play size={14} fill="currentColor" aria-hidden="true" />
                     ) : (
-                      <BookOpen size={13} aria-hidden="true" />
+                      <BookOpen size={14} aria-hidden="true" />
                     )}
                     {primaryLabel}
                   </Link>
 
-                  <ShelfBookmarkButton title={story.title} saved={saved} inline
+                  <ShelfBookmarkButton title={story.title} saved={saved}
                     onClick={(e) => toggleSave(e, story, saved)} />
-                  <button type="button" className="gallery-details-button" onClick={e => openDetails(story, e.currentTarget)}>
-                    <Info size={15} /> Details
+                  <button
+                    type="button"
+                    aria-label={`More details for ${story.title}`}
+                    className="gallery-details-button"
+                    onClick={e => openDetails(story, e.currentTarget)}
+                  >
+                    <Info size={16} aria-hidden="true" />
                   </button>
                 </div>
               </div>

@@ -117,9 +117,9 @@ export function StoryCard({
       onMouseLeave={scheduleClose}
       className="group relative flex flex-col"
     >
-      {/* Unobstructed 2:3 artwork — restrained cover depth & dimensional shadow */}
+      {/* Unobstructed 2:3 artwork — absolute inset-0 keeps taller covers from stretching the row */}
       <div className="relative aspect-[2/3] w-full rounded-lg bg-surface shadow-[0_10px_24px_-12px_rgba(0,0,0,0.42)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 transition-all duration-300 ease-out after:pointer-events-none after:absolute after:inset-y-0 after:left-0 after:w-[3px] after:bg-[linear-gradient(90deg,var(--scrim-soft),transparent)] group-hover:-translate-y-1 group-hover:shadow-cozy">
-        <Link href={storyPath(story)} className="block h-full w-full overflow-hidden rounded-lg">
+        <Link href={storyPath(story)} className="absolute inset-0 block overflow-hidden rounded-lg">
           <SafeCoverImage
             src={story.coverImage}
             alt={story.title}

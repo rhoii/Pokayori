@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowUp, ArrowUpRight, Bookmark, BookOpen, Compass, Home, Moon, Search, Settings, Sun } from 'lucide-react';
+import { ArrowUp, Bookmark, BookOpen, Compass, Home, Moon, Search, Settings, Sun } from 'lucide-react';
 import { PokayoriLogo } from './PokayoriLogo';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 import { QuickSearchModal } from './QuickSearchModal';
@@ -181,55 +181,66 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ref={footerRef}
         className="mobile-site-footer mt-12 border-t border-border-subtle bg-surface/25"
       >
-        <div className="mx-auto flex max-w-[var(--container-max)] flex-col gap-5 px-[var(--page-gutter)] py-7 text-xs text-muted md:flex-row md:items-center md:justify-between md:gap-6 md:py-7">
-          <div className="flex items-center gap-3">
-            <PokayoriLogo showWordmark={false} />
-            <div className="min-w-0">
-              <p className="font-display text-[15px] font-semibold leading-tight tracking-tight text-ink">
-                Pokayori
-              </p>
-              <p className="mt-0.5 text-xs leading-snug text-muted">
-                Movies, TV, Anime, Manga &amp; Manhwa
-              </p>
-            </div>
+        <div className="mx-auto flex max-w-[var(--container-max)] flex-col gap-4 px-[var(--page-gutter)] py-6 text-xs text-muted md:flex-row md:items-center md:justify-between md:gap-6 md:py-6">
+          <div className="flex items-center justify-between gap-3 md:justify-start">
+            <Link
+              href="/"
+              className="font-display text-base font-semibold tracking-tight text-ink transition-colors duration-150 hover:text-accent"
+            >
+              Pokayori
+            </Link>
+
+            {/* Mobile GitHub icon button (desktop renders on the right) */}
+            <a
+              href="https://github.com/rhoii/Pokayori"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Pokayori on GitHub"
+              title="GitHub"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-border-subtle bg-surface/70 text-muted transition-colors duration-150 hover:border-accent/45 hover:text-accent md:hidden"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+              </svg>
+            </a>
           </div>
 
-          <div className="flex flex-col gap-3.5 md:flex-row md:items-center md:gap-6">
-            <nav aria-label="Browse formats" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-ink/80 md:gap-x-5 md:text-xs">
-              <Link href="/explore?media=movie" className="transition-colors duration-150 hover:text-accent">
-                Movies
-              </Link>
-              <Link href="/explore?media=tv" className="transition-colors duration-150 hover:text-accent">
-                TV
-              </Link>
-              <Link href="/explore?media=anime" className="transition-colors duration-150 hover:text-accent">
-                Anime
-              </Link>
-              <Link href="/explore?media=manga" className="transition-colors duration-150 hover:text-accent">
-                Manga
-              </Link>
-              <Link href="/explore?media=manhwa" className="transition-colors duration-150 hover:text-accent">
-                Manhwa
-              </Link>
-            </nav>
+          <nav
+            aria-label="Browse formats"
+            className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-border-subtle/55 pt-3.5 text-[13px] text-muted md:border-t-0 md:pt-0 md:gap-x-5 md:text-xs"
+          >
+            <Link href="/explore?media=movie" className="transition-colors duration-150 hover:text-accent">
+              Movies
+            </Link>
+            <Link href="/explore?media=tv" className="transition-colors duration-150 hover:text-accent">
+              TV
+            </Link>
+            <Link href="/explore?media=anime" className="transition-colors duration-150 hover:text-accent">
+              Anime
+            </Link>
+            <Link href="/explore?media=donghua" className="transition-colors duration-150 hover:text-accent">
+              Donghua
+            </Link>
+            <Link href="/explore?media=manga" className="transition-colors duration-150 hover:text-accent">
+              Manga
+            </Link>
+            <Link href="/explore?media=manhwa" className="transition-colors duration-150 hover:text-accent">
+              Manhwa
+            </Link>
+          </nav>
 
-            <span aria-hidden="true" className="hidden h-3.5 w-px bg-border-subtle md:block" />
-
-            <div className="flex items-center justify-between gap-5 border-t border-border-subtle/60 pt-3 text-xs text-muted md:justify-start md:border-t-0 md:pt-0">
-              <Link href="/settings" className="transition-colors duration-150 hover:text-ink">
-                Settings
-              </Link>
-              <a
-                href="https://github.com/rhoii/Pokayori"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 transition-colors duration-150 hover:text-ink"
-              >
-                <span>GitHub</span>
-                <ArrowUpRight size={13} aria-hidden="true" className="text-muted/80" />
-              </a>
-            </div>
-          </div>
+          <a
+            href="https://github.com/rhoii/Pokayori"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Pokayori on GitHub"
+            title="GitHub"
+            className="hidden h-9 w-9 items-center justify-center rounded-[10px] border border-border-subtle bg-surface/65 text-muted transition-colors duration-150 hover:border-accent/45 hover:text-accent md:inline-flex"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+            </svg>
+          </a>
         </div>
       </footer>
 

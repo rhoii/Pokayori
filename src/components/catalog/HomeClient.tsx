@@ -131,7 +131,7 @@ function formatContinueDetail(entry: ShelfEntry, mounted: boolean): { label: str
       : 'Ready to read';
 
   return {
-    label: savedPage > 1 ? `${chPart} · p. ${savedPage}` : chPart,
+    label: savedPage > 1 ? `${chPart} · Page ${savedPage}` : chPart,
     pct,
   };
 }
@@ -401,21 +401,37 @@ export function HomeClient({
   }, [galleryStories, activeShelf]);
 
   const browseStories = useMemo(() => {
-    const eligible = dedupeCrossProviderStories(stories).filter(isDiscoveryEligible);
+    const eligible = dedupeCrossProviderStories(stories).filter(
+      (s) => isDiscoveryEligible(s) && Boolean(s.coverImage)
+    );
+    const daySeed = Math.floor(Date.now() / 86_400_000);
+    const rotateLiveFirst = (pool: StoryItem[], salt: number) => {
+      const live = pool.filter((s) => s.source !== 'curated');
+      const curated = pool.filter((s) => s.source === 'curated');
+      if (live.length > 6) {
+        const shift = (daySeed + salt) % live.length;
+        return [...live.slice(shift), ...live.slice(0, shift), ...curated];
+      }
+      return [...live, ...curated];
+    };
+
     if (discoverTab === 'curated') {
       if (hasPersonalization) {
         const recs = buildPersonalizedRecommendations(eligible, history, shownPrimary, 12);
         if (recs.items.length >= 4) return recs.items;
       }
-      return eligible
-        .filter((s) => !shownPrimary.has(s.id) && Boolean(s.coverImage))
-        .slice(0, 12);
+      return rotateLiveFirst(
+        eligible.filter((s) => !shownPrimary.has(s.id)),
+        0
+      ).slice(0, 12);
     }
 
-    return eligible
-      .filter((s) => matchesDisplayCategory(s, discoverTab) && !shownPrimary.has(s.id))
-      .slice(0, 12);
-  }, [discoverTab, hasPersonalization, stories, history, shownPrimary]);
+    const tabSalt = discoverTabs.findIndex((t) => t.id === discoverTab) + 1;
+    return rotateLiveFirst(
+      eligible.filter((s) => matchesDisplayCategory(s, discoverTab) && !shownPrimary.has(s.id)),
+      tabSalt * 3
+    ).slice(0, 12);
+  }, [discoverTab, discoverTabs, hasPersonalization, stories, history, shownPrimary]);
 
   // 4. Trending (Genuine trending order per category, never descending average ratings)
   const trendingRankMap = useMemo(() => {
@@ -631,12 +647,25 @@ export function HomeClient({
               const detail = formatContinueDetail(entry, shelfMounted);
               const percent = signal?.fraction === undefined ? null : Math.min(100, Math.round(signal.fraction * 100));
               const { label, pct } = signal?.kind === 'watch' && signal.episode && entry.mediaType !== 'movie'
-                ? { label: (entry.mediaType === 'tv' || (signal.season ?? 1) > 1 ? `S${signal.season} · ` : '') +
-                    `Ep ${signal.episode}` + (percent === null ? '' : ` · ${percent}%`), pct: percent ?? 0 }
+                ? {
+                    label:
+                      (entry.mediaType === 'tv' || (signal.season ?? 1) > 1 ? `S${signal.season} ` : '') +
+                      `Ep ${signal.episode}` +
+                      (percent && percent > 0 ? ` · ${percent}%` : ''),
+                    pct: percent ?? 0,
+                  }
                 : signal?.kind === 'read' && signal.chapter
-                  ? { label: `Ch ${signal.chapter} · p. ${signal.page}`,
-                      pct: signal.fraction === undefined ? detail.pct : Math.min(100, Math.round(signal.fraction * 100)) }
-                  : detail;
+                  ? {
+                      label: `Ch. ${signal.chapter} · Page ${signal.page}`,
+                      pct:
+                        signal.fraction === undefined
+                          ? detail.pct
+                          : Math.min(100, Math.round(signal.fraction * 100)),
+                    }
+                  : {
+                      label: detail.label,
+                      pct: detail.pct,
+                    };
 
               return (
                 <Link
@@ -646,29 +675,58 @@ export function HomeClient({
                     try { prepareContinueResume(window.localStorage, signal); } catch {}
                   }}
                   draggable={false}
-                  className="group flex w-[min(82vw,19.5rem)] shrink-0 snap-start flex-col overflow-hidden rounded-xl bg-surface/75 transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface hover:shadow-cozy motion-reduce:transition-none sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)] 2xl:w-[calc((100%-4.5rem)/4)]"
+                  className="group flex w-[min(82vw,19.5rem)] shrink-0 snap-start flex-col gap-2.5 motion-reduce:transition-none sm:w-[calc((100%-1.25rem)/2)] md:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)] 2xl:w-[calc((100%-4.5rem)/4)]"
                 >
-                  <div
-                    className="relative aspect-video w-full overflow-hidden bg-surface"
-                  >
-                    <SafeCoverImage
-                      src={thumb}
-                      alt={entry.title}
-                      mediaType={entry.mediaType}
-                      className={`h-full w-full transition-transform duration-300 group-hover:scale-[1.03] ${watchable ? 'object-cover' : 'object-contain'}`}
-                    />
-                    <div className="absolute inset-x-0 bottom-0 h-1 bg-[var(--scrim-soft)]">
-                      <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+                  <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-surface">
+                    {watchable ? (
+                      <SafeCoverImage
+                        src={thumb}
+                        alt={entry.title}
+                        mediaType={entry.mediaType}
+                        variant="backdrop"
+                        className="h-full w-full transition-transform duration-500 ease-out group-hover:scale-[1.03] [&_img]:object-cover [&_img]:object-[center_20%]"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-surface">
+                        <div className="aspect-[2/3] h-[86%] overflow-hidden rounded-[4px] bg-elevated shadow-[0_8px_18px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-out group-hover:-translate-y-0.5">
+                          <SafeCoverImage
+                            src={thumb}
+                            alt={entry.title}
+                            mediaType={entry.mediaType}
+                            className="h-full w-full"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-bg/80 text-ink opacity-0 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100"
+                    >
+                      {watchable ? (
+                        <Play size={13} fill="currentColor" className="translate-x-[0.5px]" />
+                      ) : (
+                        <BookOpen size={14} />
+                      )}
+                    </span>
+
+                    <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/35">
+                      {pct > 0 && (
+                        <div
+                          className="h-full bg-accent transition-[width] duration-300"
+                          style={{ width: `${Math.max(4, pct)}%` }}
+                        />
+                      )}
                     </div>
                   </div>
-                  <div className="flex flex-col gap-1.5 p-3.5 sm:p-4">
-                    <p className="line-clamp-1 font-display text-base font-semibold text-ink transition-colors group-hover:text-accent">
+
+                  <div className="min-w-0 space-y-0.5 px-0.5">
+                    <p className="line-clamp-1 font-display text-[17px] font-semibold leading-snug tracking-[-0.01em] text-ink transition-colors group-hover:text-accent">
                       {entry.title}
                     </p>
-                    <div className="flex items-center justify-between gap-3 text-[13px] text-muted">
-                      <span className="truncate">{label}</span>
-                      <span className="shrink-0 font-medium text-accent">{signal?.kind === 'read' ? 'Resume reading' : 'Resume'}</span>
-                    </div>
+                    <p className="truncate text-[13px] text-muted tabular-nums">
+                      {label}
+                    </p>
                   </div>
                 </Link>
               );
@@ -721,64 +779,60 @@ export function HomeClient({
             </nav>
           </div>
 
-          <Link
-            href={
-              discoverTab === 'curated' || discoverTab === 'donghua'
-                ? '/explore'
-                : `/explore?media=${discoverTab}`
-            }
-            className="hidden shrink-0 items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-accent sm:inline-flex"
-          >
-            <span>Explore</span>
-            <ArrowRight size={13} aria-hidden="true" />
-          </Link>
+          <div className="hidden shrink-0 items-center gap-3.5 sm:inline-flex">
+            {(discoverEdges.canScrollLeft || discoverEdges.canScrollRight) && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Scroll left"
+                  disabled={!discoverEdges.canScrollLeft}
+                  onClick={() => discoverDrag.scroll(-1)}
+                  className="pk-touch-target inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-surface/85 text-ink transition-colors hover:border-accent/50 hover:bg-elevated hover:text-accent focus-visible:outline focus-visible:outline-accent disabled:opacity-35 disabled:hover:border-border-subtle disabled:hover:bg-surface/85 disabled:hover:text-ink"
+                >
+                  <ChevronLeft size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Scroll right"
+                  disabled={!discoverEdges.canScrollRight}
+                  onClick={() => discoverDrag.scroll(1)}
+                  className="pk-touch-target inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-surface/85 text-ink transition-colors hover:border-accent/50 hover:bg-elevated hover:text-accent focus-visible:outline focus-visible:outline-accent disabled:opacity-35 disabled:hover:border-border-subtle disabled:hover:bg-surface/85 disabled:hover:text-ink"
+                >
+                  <ChevronRight size={17} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            <Link
+              href={
+                discoverTab === 'curated' || discoverTab === 'donghua'
+                  ? '/explore'
+                  : `/explore?media=${discoverTab}`
+              }
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-accent"
+            >
+              <span>Explore</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
 
         <div className="relative">
           <div
             ref={discoverDrag.rail}
             {...discoverDrag.dragProps}
-            className={`home-poster-rail no-scrollbar flex gap-4 overflow-x-auto pb-2 pr-8 md:gap-5 ${
+            className={`home-poster-rail no-scrollbar flex items-start gap-4 overflow-x-auto pb-2 pt-1 md:gap-5 md:snap-x md:snap-mandatory ${
               discoverDrag.dragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           >
             {browseStories.map((story) => (
               <div
                 key={story.id}
-                  className="home-poster-item w-[43%] max-w-[12.5rem] shrink-0 sm:w-[27%] md:w-[22%] lg:w-[18%] xl:w-[16%]"
+                className="home-poster-item w-[43%] shrink-0 snap-start sm:w-[calc((100%-2rem)/3)] md:w-[calc((100%-3.75rem)/4)] lg:w-[calc((100%-5rem)/5)] xl:w-[calc((100%-6.25rem)/6)]"
               >
                 <StoryCard story={story} />
               </div>
             ))}
           </div>
-
-          {discoverEdges.canScrollRight && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-bg to-transparent"
-            />
-          )}
-
-          {discoverEdges.canScrollLeft && (
-            <button
-              type="button"
-              aria-label="Scroll left"
-              onClick={() => discoverDrag.scroll(-1)}
-              className="pk-touch-target absolute left-1 top-[36%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-elevated/95 text-ink shadow-[var(--shadow-md)] transition-colors hover:text-accent md:flex"
-            >
-              <ChevronLeft size={16} aria-hidden="true" />
-            </button>
-          )}
-          {discoverEdges.canScrollRight && (
-            <button
-              type="button"
-              aria-label="Scroll right"
-              onClick={() => discoverDrag.scroll(1)}
-              className="pk-touch-target absolute right-1 top-[36%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-elevated/95 text-ink shadow-[var(--shadow-md)] transition-colors hover:text-accent md:flex"
-            >
-              <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          )}
         </div>
       </section>
 

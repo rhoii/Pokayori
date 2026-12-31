@@ -657,6 +657,31 @@ query ($id: Int!) {
         }
       }
     }
+    recommendations(sort: RATING_DESC, perPage: 16) {
+      nodes {
+        rating
+        mediaRecommendation {
+          id
+          type
+          format
+          countryOfOrigin
+          isAdult
+          idMal
+          synonyms
+          title { english romaji native }
+          startDate { year month day }
+          status
+          averageScore
+          coverImage { extraLarge large }
+          bannerImage
+          description(asHtml: false)
+          genres
+          episodes
+          chapters
+          siteUrl
+        }
+      }
+    }
   }
 }
 `;
@@ -680,7 +705,10 @@ const RELATION_LABELS: Record<string, string> = {
   SOURCE: 'Original Source',
 };
 
-const relationCache = new Map<number, { items: StoryItem[]; relations: StoryRelation[]; expiresAt: number }>();
+const relationCache = new Map<
+  number,
+  { items: StoryItem[]; relations: StoryRelation[]; recommendations: StoryItem[]; expiresAt: number }
+>();
 
 export function extractAniListNumericId(storyId: string): number | null {
   if (CURATED_ANILIST_IDS[storyId]) return CURATED_ANILIST_IDS[storyId];
@@ -692,10 +720,20 @@ export function extractAniListNumericId(storyId: string): number | null {
 
 export async function fetchAniListMediaWithRelations(
   aniId: number
-): Promise<{ media: StoryItem | null; relatedItems: StoryItem[]; relations: StoryRelation[] }> {
+): Promise<{
+  media: StoryItem | null;
+  relatedItems: StoryItem[];
+  relations: StoryRelation[];
+  recommendations?: StoryItem[];
+}> {
   const cached = relationCache.get(aniId);
   if (cached && cached.expiresAt > Date.now()) {
-    return { media: cached.items[0] ?? null, relatedItems: cached.items.slice(1), relations: cached.relations };
+    return {
+      media: cached.items[0] ?? null,
+      relatedItems: cached.items.slice(1),
+      relations: cached.relations,
+      recommendations: cached.recommendations,
+    };
   }
 
   const controller = new AbortController();
@@ -708,7 +746,7 @@ export async function fetchAniListMediaWithRelations(
       body: JSON.stringify({ query: RELATION_QUERY, variables: { id: aniId } }),
       signal: controller.signal,
     });
-    if (!res.ok) return { media: null, relatedItems: [], relations: [] };
+    if (!res.ok) return { media: null, relatedItems: [], relations: [], recommendations: [] };
 
     const json = (await res.json()) as {
       data?: {
@@ -719,12 +757,18 @@ export async function fetchAniListMediaWithRelations(
               node?: (AniListMediaNode & { isAdult?: boolean }) | null;
             }[];
           } | null;
+          recommendations?: {
+            nodes?: {
+              rating?: number | null;
+              mediaRecommendation?: (AniListMediaNode & { isAdult?: boolean }) | null;
+            }[];
+          } | null;
         };
       };
     };
 
     const rawMedia = json.data?.Media;
-    if (!rawMedia) return { media: null, relatedItems: [], relations: [] };
+    if (!rawMedia) return { media: null, relatedItems: [], relations: [], recommendations: [] };
 
     const mainItem = normalizeAniListMedia(rawMedia);
     const allowedTypes = new Set([
@@ -776,15 +820,28 @@ export async function fetchAniListMediaWithRelations(
       });
     }
 
+    const recommendations: StoryItem[] = [];
+    const seenRecs = new Set<string>([mainItem.id, ...seen]);
+    for (const recNode of rawMedia.recommendations?.nodes ?? []) {
+      if (typeof recNode.rating === 'number' && recNode.rating < 0) continue;
+      const media = recNode.mediaRecommendation;
+      if (!media || media.isAdult) continue;
+      const normalized = normalizeAniListMedia(media);
+      if (!normalized.coverImage || seenRecs.has(normalized.id)) continue;
+      seenRecs.add(normalized.id);
+      recommendations.push(normalized);
+    }
+
     relations.sort((a, b) => (order[a.relationType] ?? 9) - (order[b.relationType] ?? 9));
     relationCache.set(aniId, {
       items: [mainItem, ...relatedItems],
       relations,
+      recommendations,
       expiresAt: Date.now() + 15 * 60_000,
     });
-    return { media: mainItem, relatedItems, relations };
+    return { media: mainItem, relatedItems, relations, recommendations };
   } catch {
-    return { media: null, relatedItems: [], relations: [] };
+    return { media: null, relatedItems: [], relations: [], recommendations: [] };
   } finally {
     clearTimeout(timer);
   }

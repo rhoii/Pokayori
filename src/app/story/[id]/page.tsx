@@ -5,7 +5,7 @@ import { storyPath, storyRouteId } from '@/lib/catalog/storyUrl';
 import { playbackTitle } from '@/lib/media/playbackTitle';
 import { getStoryById, getStoryDetail, registerDynamicStories } from '@/lib/catalog/catalog';
 import { extractAniListNumericId, fetchAniListMediaWithRelations } from '@/lib/api/anilist';
-import { extractTmdbId, fetchTmdbMovieCollectionRelations, fetchTmdbStoryById } from '@/lib/api/tmdb';
+import { extractTmdbId, fetchTmdbMovieCollectionRelations, fetchTmdbStoryById, fetchTmdbStoryWithRecommendations } from '@/lib/api/tmdb';
 import { getEnrichedCuratedStories } from '@/lib/catalog/coverEnricher';
 import { StoryHubClient } from '@/components/story/StoryHubClient';
 import { anilistId } from '@/lib/media/providers';
@@ -110,18 +110,22 @@ async function ResolvedStoryHubPage({
   const aniId = extractAniListNumericId(id) ?? (detail?.story.mediaType === "anime" ? anilistId(detail.story) : null);
   const tmdb = extractTmdbId(id);
 
-  const [enriched, aniData, tmdbStory, tmdbCol] = await Promise.all([
+  const [enriched, aniData, tmdbData, tmdbCol] = await Promise.all([
     getEnrichedCuratedStories(),
-    aniId ? fetchAniListMediaWithRelations(aniId) : Promise.resolve({ media: null, relatedItems: [], relations: [] }),
-    tmdb ? fetchTmdbStoryById(tmdb.type, tmdb.numericId) : Promise.resolve(null),
+    aniId ? fetchAniListMediaWithRelations(aniId) : Promise.resolve({ media: null, relatedItems: [], relations: [], recommendations: [] }),
+    tmdb ? fetchTmdbStoryWithRecommendations(tmdb.type, tmdb.numericId) : Promise.resolve({ story: null, recommendations: [] }),
     tmdb?.type === 'movie' ? fetchTmdbMovieCollectionRelations(tmdb.numericId) : Promise.resolve({ relations: [], items: [] }),
   ]);
+  const tmdbStory = tmdbData.story;
+  const aniRecommendations = aniData.recommendations ?? [];
 
-  if (aniData.relatedItems.length || aniData.media || tmdbStory || tmdbCol.items.length) {
+  if (aniData.relatedItems.length || aniData.media || aniRecommendations.length || tmdbStory || tmdbData.recommendations.length || tmdbCol.items.length) {
     registerDynamicStories([
       ...(aniData.media ? [aniData.media] : []),
       ...(tmdbStory ? [tmdbStory] : []),
       ...aniData.relatedItems,
+      ...aniRecommendations,
+      ...tmdbData.recommendations,
       ...tmdbCol.items,
     ]);
   }
@@ -211,6 +215,13 @@ async function ResolvedStoryHubPage({
     ...detail.bridges.map((b) => b.targetStory.id),
   ]);
 
+  const liveProviderRecs =
+    aniRecommendations.length > 0
+      ? aniRecommendations
+      : tmdbData.recommendations.length > 0
+        ? tmdbData.recommendations
+        : detail.recommendations.map((r) => byId.get(r.id) ?? r);
+
   const hydratedDetail = {
     story: resolvedStory,
     readingAdaptations,
@@ -222,7 +233,7 @@ async function ResolvedStoryHubPage({
     })),
     recommendations: rankRecommendations({
       story: resolvedStory,
-      providerRecs: detail.recommendations.map((r) => byId.get(r.id) ?? r),
+      providerRecs: liveProviderRecs,
       candidates: [...enriched, ...CURATED_STORIES],
       excludeIds: excludeFromRecs,
       limit: 12,

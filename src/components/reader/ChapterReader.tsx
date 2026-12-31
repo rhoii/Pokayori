@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { playbackTitle } from '@/lib/media/playbackTitle';
 import { usePlaybackTitle } from '@/lib/media/usePlaybackTitle';
+import { setAnimeRecoveryDismissed } from '@/lib/media/animeProgress';
 import { notifyProgressChanged } from '@/lib/media/progressEvents';
 import { saveReadingProgress } from '@/lib/media/readingProgress';
+import { useOptionalShelf } from '@/lib/store/shelfStore';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -18,7 +20,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import type { ExternalLink as StoryExternalLink, ReadingAdaptation, StoryReleaseStatus } from '@/types/story';
+import type { ExternalLink as StoryExternalLink, ReadingAdaptation, StoryItem, StoryReleaseStatus } from '@/types/story';
 import { ReadingContinuation } from './ReadingContinuation';
 import {
   OnlineChapters,
@@ -426,6 +428,7 @@ function ReadingCanvas({
       try {
         localStorage.setItem(chapter.bookmark, String(nextPage));
         if (chapter.chapterId) {
+          setAnimeRecoveryDismissed(chapter.storyId, false);
           saveReadingProgress(localStorage, chapter.storyId, {
             chapterId: chapter.chapterId,
             chapterNumber: chapter.chapterNumber ?? null,
@@ -1455,6 +1458,7 @@ function ReadingCanvas({
 
 export function ChapterReader({
   initialChapter,
+  story,
   storyId,
   title,
   alternative,
@@ -1472,6 +1476,7 @@ export function ChapterReader({
   readingAdaptations = [],
 }: {
   initialChapter?: string;
+  story?: StoryItem;
   storyId: string;
   title?: string;
   alternative?: string;
@@ -1488,6 +1493,9 @@ export function ChapterReader({
   onlineOnly?: boolean;
   readingAdaptations?: ReadingAdaptation[];
 }) {
+  const shelf = useOptionalShelf();
+  const shelfRef = useRef(shelf);
+  shelfRef.current = shelf;
   const [chapter, setChapter] = useState<Chapter>();
   usePlaybackTitle(playbackTitle(title || 'Reader', chapter?.chapterNumber ?? initialChapter ? 'chapter' : undefined,
     chapter?.chapterNumber ?? initialChapter));
@@ -1548,6 +1556,30 @@ export function ChapterReader({
     [chapter]
   );
 
+  // Sync active reading sessions onto My Shelf (in_progress) so Continue stays reliable even offline or under API rate limits.
+  useEffect(() => {
+    if (!chapter?.chapterId || !story || !shelf?.mounted) return;
+    setAnimeRecoveryDismissed(story.id, false);
+    const currentShelf = shelfRef.current;
+    if (!currentShelf) return;
+    const existing = currentShelf.getEntry(story.id);
+    if (!existing || existing.status === 'plan_to' || existing.status === 'completed') {
+      currentShelf.upsertFromStory(story, 'in_progress', { silent: true });
+    }
+    const parsedChapter = chapter.chapterNumber ? Math.floor(Number(chapter.chapterNumber)) : NaN;
+    if (
+      Number.isFinite(parsedChapter) &&
+      parsedChapter > 0 &&
+      (!existing ||
+        (existing.status !== 'dropped' &&
+          existing.status !== 'paused' &&
+          parsedChapter > existing.progress))
+    ) {
+      currentShelf.setProgress(story.id, parsedChapter);
+    }
+    notifyProgressChanged(story.id);
+  }, [chapter?.chapterId, chapter?.chapterNumber, story, shelf?.mounted]);
+
   const open = useCallback(
     (
       urls: string[],
@@ -1564,10 +1596,14 @@ export function ChapterReader({
       const page = (() => {
         try { return Number(localStorage.getItem(bookmark)) || 1; } catch { return 1; }
       })();
-      if (typeof window !== 'undefined') saveReadingProgress(window.localStorage, storyId, {
-        chapterId, chapterNumber: meta?.chapterNumber ?? null, page, pageCount: urls.length,
-        source: meta?.sourceId ?? null, language: meta?.language ?? null, updatedAt: Date.now(),
-      });
+      if (typeof window !== 'undefined') {
+        setAnimeRecoveryDismissed(storyId, false);
+        saveReadingProgress(window.localStorage, storyId, {
+          chapterId, chapterNumber: meta?.chapterNumber ?? null, page, pageCount: urls.length,
+          source: meta?.sourceId ?? null, language: meta?.language ?? null, updatedAt: Date.now(),
+        });
+        notifyProgressChanged(storyId);
+      }
       setChapter({
         storyId,
         chapterId,

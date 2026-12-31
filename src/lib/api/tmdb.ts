@@ -202,6 +202,8 @@ interface TmdbDetailMovie extends TmdbMovieResult {
     cast?: { name: string; character?: string | null; profile_path?: string | null }[];
     crew?: { name: string; job: string }[];
   };
+  recommendations?: { results?: (TmdbMovieResult & { adult?: boolean })[] };
+  similar?: { results?: (TmdbMovieResult & { adult?: boolean })[] };
 }
 
 interface TmdbDetailTv extends TmdbTvResult {
@@ -213,6 +215,8 @@ interface TmdbDetailTv extends TmdbTvResult {
   credits?: {
     cast?: { name: string; character?: string | null; profile_path?: string | null }[];
   };
+  recommendations?: { results?: (TmdbTvResult & { adult?: boolean })[] };
+  similar?: { results?: (TmdbTvResult & { adult?: boolean })[] };
 }
 
 export function mapTmdbStatus(status?: string | null, releaseDate?: string | null, type: 'movie' | 'tv' = 'tv'): StoryItem['status'] {
@@ -226,21 +230,23 @@ export function mapTmdbStatus(status?: string | null, releaseDate?: string | nul
   return 'unknown';
 }
 
-export async function fetchTmdbStoryById(
+export async function fetchTmdbStoryWithRecommendations(
   type: 'movie' | 'tv',
   numericId: number
-): Promise<StoryItem | null> {
+): Promise<{ story: StoryItem | null; recommendations: StoryItem[] }> {
   const apiKey = process.env.TMDB_API_KEY;
-  if (!apiKey || !Number.isInteger(numericId) || numericId <= 0) return null;
+  if (!apiKey || !Number.isInteger(numericId) || numericId <= 0) {
+    return { story: null, recommendations: [] };
+  }
 
   try {
     const res = await fetch(
       `https://api.themoviedb.org/3/${type}/${numericId}?api_key=${encodeURIComponent(
         apiKey
-      )}&append_to_response=credits`,
+      )}&append_to_response=credits,recommendations,similar`,
       { signal: AbortSignal.timeout(5500), cache: 'no-store' }
     );
-    if (!res.ok) return null;
+    if (!res.ok) return { story: null, recommendations: [] };
 
     if (type === 'movie') {
       const m = (await res.json()) as TmdbDetailMovie;
@@ -254,7 +260,7 @@ export async function fetchTmdbStoryById(
         photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
       }));
       const genres = (m.genres ?? []).map((g) => g.name).filter(Boolean);
-      return {
+      const story: StoryItem = {
         ...base,
         status: mapTmdbStatus(m.status, m.release_date, 'movie'),
         totalUnits: typeof m.runtime === 'number' && m.runtime > 0 ? m.runtime : base.totalUnits,
@@ -264,6 +270,15 @@ export async function fetchTmdbStoryById(
         castMembers: castMembers.length ? castMembers : undefined,
         originalLanguage: m.original_language ?? null,
       };
+      const seen = new Set<number>([m.id]);
+      const recommendations: StoryItem[] = [];
+      for (const row of [...(m.recommendations?.results ?? []), ...(m.similar?.results ?? [])]) {
+        if (!row || row.adult || !row.poster_path || seen.has(row.id)) continue;
+        seen.add(row.id);
+        recommendations.push(normalizeTmdbMovie(row));
+        if (recommendations.length >= 16) break;
+      }
+      return { story, recommendations };
     }
 
     const tv = (await res.json()) as TmdbDetailTv;
@@ -277,7 +292,7 @@ export async function fetchTmdbStoryById(
       photo: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
     }));
     const genres = (tv.genres ?? []).map((g) => g.name).filter(Boolean);
-    return {
+    const story: StoryItem = {
       ...base,
       status: mapTmdbStatus(tv.status, tv.first_air_date),
       totalUnits:
@@ -290,9 +305,25 @@ export async function fetchTmdbStoryById(
       castMembers: castMembers.length ? castMembers : undefined,
       originalLanguage: tv.original_language ?? null,
     };
+    const seen = new Set<number>([tv.id]);
+    const recommendations: StoryItem[] = [];
+    for (const row of [...(tv.recommendations?.results ?? []), ...(tv.similar?.results ?? [])]) {
+      if (!row || row.adult || !row.poster_path || seen.has(row.id)) continue;
+      seen.add(row.id);
+      recommendations.push(normalizeTmdbTv(row));
+      if (recommendations.length >= 16) break;
+    }
+    return { story, recommendations };
   } catch {
-    return null;
+    return { story: null, recommendations: [] };
   }
+}
+
+export async function fetchTmdbStoryById(
+  type: 'movie' | 'tv',
+  numericId: number
+): Promise<StoryItem | null> {
+  return (await fetchTmdbStoryWithRecommendations(type, numericId)).story;
 }
 
 export async function fetchTmdbMovieCollectionRelations(

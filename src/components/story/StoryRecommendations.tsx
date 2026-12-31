@@ -45,7 +45,7 @@ export function StoryRecommendations({
           {title}
         </h2>
         {hasOverflow && (
-          <div className="flex items-center gap-1.5">
+          <div className="hidden items-center gap-1.5 sm:flex">
             <button
               type="button"
               aria-label="Scroll recommendations left"

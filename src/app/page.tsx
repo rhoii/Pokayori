@@ -125,7 +125,14 @@ async function ResolvedHomePage() {
   ]);
 
   // Exclude unavailable, unknown, and upcoming titles from homepage discovery
-  const stories = dedupeCrossProviderStories(rawStories).filter(isDiscoveryEligible);
+  const stories = dedupeCrossProviderStories([
+    ...rawStories,
+    ...animeTrend,
+    ...movieTrend,
+    ...tvTrend,
+    ...mangaTrend,
+    ...manhwaTrend,
+  ]).filter(isDiscoveryEligible);
   const featuredStories = selectDynamicFeatured(stories);
 
   // Interleave normalized trending rankings across providers so no single provider dominates "All"

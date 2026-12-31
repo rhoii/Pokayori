@@ -36,7 +36,10 @@ export function rankRecommendations(params: {
 }): StoryItem[] {
   const { story, providerRecs = [], candidates = [], excludeIds = new Set(), limit = 12 } = params;
 
-  const providerIds = new Set(providerRecs.map((r) => r.id));
+  const providerRank = new Map<string, number>();
+  providerRecs.forEach((r, index) => {
+    if (!providerRank.has(r.id)) providerRank.set(r.id, index);
+  });
   const sourceGenres = new Set(story.genres.map((g) => g.toLowerCase()));
   const sourceTags = new Set((story.tags ?? []).map((t) => t.toLowerCase()));
   const sourceMoods = new Set(story.moods);
@@ -57,12 +60,16 @@ export function rankRecommendations(params: {
 
   const scored = uniquePool.map((item) => {
     let score = 0;
+    const pIndex = providerRank.get(item.id);
+    const isProviderRec = pIndex !== undefined;
 
     // 1. Same media format
     if (item.mediaType === story.mediaType) score += 50;
 
-    // 2. Provider-supplied recommendation
-    if (providerIds.has(item.id)) score += 25;
+    // 2. Provider-supplied recommendation (strong priority + preserve top community/TMDB order)
+    if (isProviderRec) {
+      score += 75 + Math.max(0, 16 - pIndex);
+    }
 
     // 3. Shared genres (up to +30)
     let genreMatches = 0;
@@ -100,7 +107,7 @@ export function rankRecommendations(params: {
     }
 
     const thematicOverlap =
-      genreMatches > 0 || tagMatches > 0 || moodMatches > 0 || providerIds.has(item.id) || sameCreator;
+      genreMatches > 0 || tagMatches > 0 || moodMatches > 0 || isProviderRec || sameCreator;
 
     return { item, score, thematicOverlap };
   });
