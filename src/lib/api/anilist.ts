@@ -707,10 +707,18 @@ const RELATION_LABELS: Record<string, string> = {
   SOURCE: 'Original Source',
 };
 
+type RelationResult = {
+  media: StoryItem | null;
+  relatedItems: StoryItem[];
+  relations: StoryRelation[];
+  recommendations?: StoryItem[];
+};
+
 const relationCache = new Map<
   number,
   { items: StoryItem[]; relations: StoryRelation[]; recommendations: StoryItem[]; expiresAt: number }
 >();
+const relationInFlight = new Map<number, Promise<RelationResult>>();
 
 export function extractAniListNumericId(storyId: string): number | null {
   if (CURATED_ANILIST_IDS[storyId]) return CURATED_ANILIST_IDS[storyId];
@@ -722,12 +730,7 @@ export function extractAniListNumericId(storyId: string): number | null {
 
 export async function fetchAniListMediaWithRelations(
   aniId: number
-): Promise<{
-  media: StoryItem | null;
-  relatedItems: StoryItem[];
-  relations: StoryRelation[];
-  recommendations?: StoryItem[];
-}> {
+): Promise<RelationResult> {
   const cached = relationCache.get(aniId);
   if (cached && cached.expiresAt > Date.now()) {
     return {
@@ -738,39 +741,75 @@ export async function fetchAniListMediaWithRelations(
     };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
+  const inflight = relationInFlight.get(aniId);
+  if (inflight) return inflight;
 
-  try {
-    const res = await fetch(ANILIST_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ query: RELATION_QUERY, variables: { id: aniId } }),
-      signal: controller.signal,
-    });
-    if (!res.ok) return { media: null, relatedItems: [], relations: [], recommendations: [] };
+  const task: Promise<RelationResult> = (async () => {
+    const staleFallback: RelationResult = cached
+      ? {
+          media: cached.items[0] ?? null,
+          relatedItems: cached.items.slice(1),
+          relations: cached.relations,
+          recommendations: cached.recommendations,
+        }
+      : { media: null, relatedItems: [], relations: [], recommendations: [] };
 
-    const json = (await res.json()) as {
-      data?: {
-        Media?: AniListMediaNode & {
-          relations?: {
-            edges?: {
-              relationType?: string | null;
-              node?: (AniListMediaNode & { isAdult?: boolean }) | null;
-            }[];
-          } | null;
-          recommendations?: {
-            nodes?: {
-              rating?: number | null;
-              mediaRecommendation?: (AniListMediaNode & { isAdult?: boolean }) | null;
-            }[];
-          } | null;
-        };
-      };
-    };
+    const body = JSON.stringify({ query: RELATION_QUERY, variables: { id: aniId } });
+    let json:
+      | {
+          data?: {
+            Media?: AniListMediaNode & {
+              relations?: {
+                edges?: {
+                  relationType?: string | null;
+                  node?: (AniListMediaNode & { isAdult?: boolean }) | null;
+                }[];
+              } | null;
+              recommendations?: {
+                nodes?: {
+                  rating?: number | null;
+                  mediaRecommendation?: (AniListMediaNode & { isAdult?: boolean }) | null;
+                }[];
+              } | null;
+            };
+          };
+        }
+      | null = null;
 
-    const rawMedia = json.data?.Media;
-    if (!rawMedia) return { media: null, relatedItems: [], relations: [], recommendations: [] };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        const res = await fetch(ANILIST_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body,
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          json = await res.json();
+          break;
+        }
+        const retryable = res.status === 429 || (res.status >= 500 && res.status <= 504);
+        if (!retryable || attempt >= 1) return staleFallback;
+        const retryAfter = Number(res.headers.get('retry-after'));
+        const delayMs =
+          Number.isFinite(retryAfter) && retryAfter > 0
+            ? Math.min(2500, retryAfter * 1000)
+            : 700;
+        clearTimeout(timer);
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      } catch {
+        if (attempt >= 1) return staleFallback;
+        await new Promise((r) => setTimeout(r, 500));
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const rawMedia = json?.data?.Media;
+    if (!rawMedia) return staleFallback;
 
     const mainItem = normalizeAniListMedia(rawMedia);
     const allowedTypes = new Set([
@@ -839,14 +878,15 @@ export async function fetchAniListMediaWithRelations(
       items: [mainItem, ...relatedItems],
       relations,
       recommendations,
-      expiresAt: Date.now() + 15 * 60_000,
+      expiresAt: Date.now() + 60 * 60_000,
     });
     return { media: mainItem, relatedItems, relations, recommendations };
-  } catch {
-    return { media: null, relatedItems: [], relations: [], recommendations: [] };
-  } finally {
-    clearTimeout(timer);
-  }
+  })().finally(() => {
+    relationInFlight.delete(aniId);
+  });
+
+  relationInFlight.set(aniId, task);
+  return task;
 }
 
 

@@ -1421,7 +1421,9 @@ function ReadingCanvas({
             setChromeFocused(false);
           }
         }}
-        className={`pointer-events-none sticky bottom-3 z-20 mt-2 flex justify-center px-3 pb-[env(safe-area-inset-bottom)] transition-opacity duration-200 ${
+        className={`pointer-events-none ${
+          immersive ? 'sticky bottom-3 mt-2' : 'fixed inset-x-0 bottom-3'
+        } z-20 flex justify-center px-3 pb-[env(safe-area-inset-bottom)] transition-opacity duration-200 ${
           showChrome ? 'opacity-100' : 'invisible opacity-0'
         }`}
       >

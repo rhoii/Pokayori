@@ -19,19 +19,19 @@ export function ReadingContinuation({ entries, chapter }: { entries: ReadingAdap
   const { anime, checkpoint } = getAnimeForChapter(entries, chapter);
   if (!anime) return null;
   return (
-    <section aria-label="From Page to Screen" className="mx-auto w-full max-w-2xl space-y-3 px-4 py-6">
-      <h2 className="font-display text-xl font-semibold text-ink">From Page to Screen</h2>
-      <div className="flex items-start gap-4">
+    <section aria-label="From Page to Screen" className="mx-auto mt-4 w-full max-w-lg border-t border-border-subtle/70 px-5 pt-5 pb-2">
+      <div className="flex items-center gap-4">
         <SafeCoverImage src={anime.targetCover} alt="" mediaType="anime" variant="thumbnail"
-          className="aspect-[2/3] w-16 shrink-0 rounded-md object-cover" />
-        <div className="min-w-0 space-y-2">
-          <p className="font-display text-lg font-semibold text-ink">{anime.targetTitle}</p>
+          className="aspect-[2/3] w-14 shrink-0 rounded-md object-cover" />
+        <div className="min-w-0 flex-1 space-y-1">
+          <h2 className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted">From Page to Screen</h2>
+          <p className="truncate font-display text-lg font-semibold leading-snug text-ink">{anime.targetTitle}</p>
           {checkpoint && <p className="text-xs text-muted">{checkpoint}</p>}
-          <Link href={`/story/${anime.targetId}?open=1`}
-            className="pk-touch-target inline-flex items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm font-medium text-accent hover:bg-elevated">
-            <Play size={15} aria-hidden="true" /> View anime
-          </Link>
         </div>
+        <Link href={`/story/${anime.targetId}?open=1`}
+          className="pk-touch-target inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-medium text-accent transition-colors hover:border-accent/50 hover:bg-elevated">
+          <Play size={14} aria-hidden="true" /> View anime
+        </Link>
       </div>
     </section>
   );

@@ -6,10 +6,11 @@ import { BookOpen, Play } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
+import { findAnimeMangaCheckpoint } from '@/data/animeMangaCheckpoints';
 import { baseTitleKey } from '@/lib/catalog/classification';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useShelf } from '@/lib/store/shelfStore';
-import type { MediaType, StoryBridge, StoryItem, StoryRelation } from '@/types/story';
+import type { AnimeSeasonEntry, MediaType, StoryBridge, StoryItem, StoryRelation } from '@/types/story';
 
 const WATCHABLE_TYPES = new Set<MediaType>(['movie', 'tv', 'anime']);
 
@@ -52,8 +53,9 @@ export function buildCrossMediaEntries(params: {
   bridges: Array<StoryBridge & { targetStory: StoryItem }>;
   siblings: StoryItem[];
   relations: StoryRelation[];
+  animeSeasons?: AnimeSeasonEntry[];
 }): CrossMediaEntry[] {
-  const { story, bridges, siblings, relations } = params;
+  const { story, bridges, siblings, relations, animeSeasons = [] } = params;
   const sourceWatchable = isWatchableMedia(story.mediaType);
   const seenTargetIds = new Set<string>([story.id]);
   const seenTitleKeys = new Set<string>();
@@ -113,6 +115,75 @@ export function buildCrossMediaEntries(params: {
     if (isWatchableMedia(rel.mediaType) === sourceWatchable) continue;
     if (isDuplicate(rel.id, rel.title, rel.mediaType)) continue;
     registerSeen(rel.id, rel.title, rel.mediaType);
+
+    if (story.mediaType === 'anime' && (rel.mediaType === 'manga' || rel.mediaType === 'manhwa')) {
+      const formatFrom = (cp: NonNullable<ReturnType<typeof findAnimeMangaCheckpoint>>) =>
+        cp.isMovie
+          ? `${cp.seasonLabel} · Ends at Ch. ${cp.endsAtChapter}`
+          : `Anime ${cp.seasonLabel}${cp.episodes ? ` (Ep ${cp.episodes})` : ''} · Ends at Ch. ${cp.endsAtChapter}`;
+      const checkpoint = findAnimeMangaCheckpoint(story);
+      const emittedSeasons = new Set<string>();
+      if (checkpoint) {
+        emittedSeasons.add(checkpoint.seasonLabel);
+        out.push({
+          id: `rel-${rel.id}-${checkpoint.seasonLabel}`,
+          targetId: rel.id,
+          targetTitle: rel.title,
+          targetMediaType: rel.mediaType,
+          targetCover: rel.coverImage,
+          seasonLabel: checkpoint.seasonLabel,
+          fromCheckpoint: formatFrom(checkpoint),
+          toCheckpoint: `Continue at ${MEDIA_DISPLAY[rel.mediaType]} Chapter ${checkpoint.continueChapter}`,
+          verifiedChapter: checkpoint.continueChapter,
+        });
+      }
+      for (const seasonItem of animeSeasons) {
+        if (seasonItem.id === story.id) continue;
+        const seasonCp = findAnimeMangaCheckpoint({
+          id: seasonItem.id,
+          title: seasonItem.title,
+          mediaType: 'anime',
+          totalUnits: null,
+        });
+        if (!seasonCp || emittedSeasons.has(seasonCp.seasonLabel)) continue;
+        emittedSeasons.add(seasonCp.seasonLabel);
+        out.push({
+          id: `rel-${rel.id}-${seasonCp.seasonLabel}`,
+          targetId: rel.id,
+          targetTitle: rel.title,
+          targetMediaType: rel.mediaType,
+          targetCover: rel.coverImage,
+          seasonLabel: seasonCp.seasonLabel,
+          fromCheckpoint: formatFrom(seasonCp),
+          toCheckpoint: `Continue at ${MEDIA_DISPLAY[rel.mediaType]} Chapter ${seasonCp.continueChapter}`,
+          verifiedChapter: seasonCp.continueChapter,
+        });
+      }
+      if (emittedSeasons.size > 0) continue;
+    } else if ((story.mediaType === 'manga' || story.mediaType === 'manhwa') && rel.mediaType === 'anime') {
+      const checkpoint = findAnimeMangaCheckpoint({
+        id: rel.id,
+        title: rel.title,
+        mediaType: rel.mediaType,
+        totalUnits: rel.totalUnits,
+      });
+      if (checkpoint) {
+        out.push({
+          id: `rel-${rel.id}`,
+          targetId: rel.id,
+          targetTitle: rel.title,
+          targetMediaType: rel.mediaType,
+          targetCover: rel.coverImage,
+          seasonLabel: checkpoint.seasonLabel,
+          fromCheckpoint: `Adapts through Chapter ${checkpoint.endsAtChapter}`,
+          toCheckpoint: checkpoint.isMovie
+            ? checkpoint.seasonLabel
+            : `Anime ${checkpoint.seasonLabel}${checkpoint.episodes ? ` (${checkpoint.episodes} eps)` : ''}`,
+        });
+        continue;
+      }
+    }
+
     out.push({
       id: `rel-${rel.id}`,
       targetId: rel.id,
@@ -172,9 +243,7 @@ export function CrossMediaContinuation({
   entries: CrossMediaEntry[];
 }) {
   const { getEntry, mounted } = useShelf();
-  const [selectedSeason, setSelectedSeason] = useState<string>('ALL');
   const { rail, dragging, dragProps } = useDragScroll();
-
   const seasonOptions = useMemo(() => {
     const unique = Array.from(
       new Set(entries.map((e) => e.seasonLabel).filter((s): s is string => Boolean(s)))
@@ -182,10 +251,26 @@ export function CrossMediaContinuation({
     return unique;
   }, [entries]);
 
+  const currentSeasonDefault = useMemo(() => {
+    if (seasonOptions.length <= 1) return 'ALL';
+    const currentCp = findAnimeMangaCheckpoint(story);
+    if (currentCp && seasonOptions.includes(currentCp.seasonLabel)) {
+      return currentCp.seasonLabel;
+    }
+    return seasonOptions[0] ?? 'ALL';
+  }, [seasonOptions, story]);
+
+  const [selectedSeason, setSelectedSeason] = useState<string>(currentSeasonDefault);
+
+  const activeSeason =
+    selectedSeason === 'ALL' || seasonOptions.includes(selectedSeason)
+      ? selectedSeason
+      : currentSeasonDefault;
+
   const visibleEntries = useMemo(() => {
-    if (selectedSeason === 'ALL' || seasonOptions.length <= 1) return entries;
-    return entries.filter((e) => e.seasonLabel === selectedSeason);
-  }, [entries, selectedSeason, seasonOptions.length]);
+    if (activeSeason === 'ALL' || seasonOptions.length <= 1) return entries;
+    return entries.filter((e) => e.seasonLabel === activeSeason);
+  }, [entries, activeSeason, seasonOptions.length]);
 
   if (!entries.length) return null;
 
@@ -209,11 +294,11 @@ export function CrossMediaContinuation({
           <Select
             aria-label="Select adaptation season"
             size="sm"
-            value={selectedSeason}
+            value={activeSeason}
             onValueChange={setSelectedSeason}
             options={[
-              { value: 'ALL', label: 'All seasons' },
               ...seasonOptions.map((s) => ({ value: s, label: s })),
+              { value: 'ALL', label: 'All seasons' },
             ]}
           />
         )}
@@ -252,10 +337,12 @@ export function CrossMediaContinuation({
             !targetWatchable &&
             item.verifiedChapter &&
             item.targetStatus !== 'upcoming' &&
-            (sourceEntry?.status === 'completed' || item.fromCheckpoint?.startsWith('Anime'))
+            (sourceEntry?.status === 'completed' ||
+              item.fromCheckpoint?.startsWith('Anime') ||
+              item.fromCheckpoint?.includes('Ends at Ch.'))
           ) {
             ctaLabel = `Read chapter ${item.verifiedChapter}`;
-            ctaHref = targetOpenHref;
+            ctaHref = `${targetOpenHref}&chapter=${item.verifiedChapter}`;
           } else if (targetWatchable && item.targetStatus !== 'upcoming') {
             ctaHref = targetOpenHref;
           }
@@ -308,7 +395,16 @@ export function CrossMediaContinuation({
                         <span className="mx-1.5 text-accent">→</span>
                       )}
                       {item.toCheckpoint && (
-                        <span className="font-medium text-ink">{item.toCheckpoint}</span>
+                        !targetWatchable && item.verifiedChapter && item.targetStatus !== 'upcoming' ? (
+                          <Link
+                            href={`${targetOpenHref}&chapter=${item.verifiedChapter}`}
+                            className="font-medium text-ink underline-offset-4 transition-colors hover:text-accent hover:underline"
+                          >
+                            {item.toCheckpoint}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-ink">{item.toCheckpoint}</span>
+                        )
                       )}
                     </p>
                   )}

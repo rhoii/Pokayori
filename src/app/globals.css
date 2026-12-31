@@ -526,7 +526,8 @@ body:has(.reading-room) [data-pokayori-dock='true'] {
   .reader-rail-edge::before,
   .reader-rail-edge::after { transition: none; }
 }
-#main-content:has(.reading-room) { padding-top: 0; }
+#main-content:has(.reading-room) { padding-top: 0; padding-bottom: 1.25rem; }
+.app-shell:has(.reading-room) .mobile-site-footer { margin-top: 0.75rem; }
 .reading-room-toolbar-placeholder,
 .reader-toolbar-spacer {
   flex: none;

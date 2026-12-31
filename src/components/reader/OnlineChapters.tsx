@@ -221,6 +221,7 @@ export function OnlineChapters({
     try {
       const requested = new URLSearchParams(window.location.search).get('chapterOffset');
       if (requested && /^\d+$/.test(requested) && Number(requested) <= 9900 && Number(requested) % 100 === 0) return Number(requested);
+      if (initialChapter) return 0;
       return Number(localStorage.getItem(key + ':offset')) || 0;
     } catch {
       return 0;
@@ -805,10 +806,11 @@ export function OnlineChapters({
           });
         }
         if (requestedId && !data.list.some(item => item.id === requestedId)) {
-          if (data.more) {
+          if (data.more || offset > 0) {
             const query = new URLSearchParams(params);
-            for (let step = 1; step <= 10; step++) {
-              const nextOffset = offset + step * 100;
+            for (let step = 0; step <= 20; step++) {
+              const nextOffset = step * 100;
+              if (nextOffset === offset) continue;
               if (nextOffset > 9900) break;
               query.set('offset', String(nextOffset));
               const next = await fetchCatalog(query);
@@ -834,10 +836,11 @@ export function OnlineChapters({
           setCatalogLoading(false);
           return;
         }
-        if (!requestedId && target && data.more && findChapterIdentity(data.list, target, targetVolumeRef.current) < 0) {
+        if (!requestedId && target && (data.more || offset > 0) && findChapterIdentity(data.list, target, targetVolumeRef.current) < 0) {
           const query = new URLSearchParams(params);
-          for (let step = 1; step <= 10; step++) {
-            const nextOffset = offset + step * 100;
+          for (let step = 0; step <= 20; step++) {
+            const nextOffset = step * 100;
+            if (nextOffset === offset) continue;
             if (nextOffset > 9900) break;
             query.set('offset', String(nextOffset));
             const next = await fetchCatalog(query);

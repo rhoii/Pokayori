@@ -158,6 +158,7 @@ export function StoryHubClient({
     bridges,
     siblings,
     relations: allRelations,
+    animeSeasons,
   });
   const crossMediaTargetIds = new Set(crossMediaEntries.map((e) => e.targetId));
   const related = [
