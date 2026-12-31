@@ -5,6 +5,7 @@ import { storyPath, storyRouteId } from '@/lib/catalog/storyUrl';
 import { playbackTitle } from '@/lib/media/playbackTitle';
 import { getStoryById, getStoryDetail, registerDynamicStories } from '@/lib/catalog/catalog';
 import { extractAniListNumericId, fetchAniListMediaWithRelations } from '@/lib/api/anilist';
+import { fetchMangaUpdatesAnimeCheckpoints } from '@/lib/api/mangaUpdates';
 import { extractTmdbId, fetchTmdbMovieCollectionRelations, fetchTmdbStoryById, fetchTmdbStoryWithRecommendations } from '@/lib/api/tmdb';
 import { getEnrichedCuratedStories } from '@/lib/catalog/coverEnricher';
 import { StoryHubClient } from '@/components/story/StoryHubClient';
@@ -222,10 +223,45 @@ async function ResolvedStoryHubPage({
         ? tmdbData.recommendations
         : detail.recommendations.map((r) => byId.get(r.id) ?? r);
 
+  const combinedRelations = [
+    ...resolvedRelations,
+    ...sourceData.relations.filter((r) => !resolvedRelations.some((existing) => existing.id === r.id)),
+  ].map((relation) => ({ ...relation, id: canonicalId(relation.id) }));
+
+  let liveCheckpoints: Awaited<ReturnType<typeof fetchMangaUpdatesAnimeCheckpoints>> = [];
+  if (resolvedStory.mediaType === 'anime') {
+    const mangaRelation =
+      combinedRelations.find(
+        (r) => (r.mediaType === 'manga' || r.mediaType === 'manhwa') && r.relationType === 'SOURCE'
+      ) ??
+      combinedRelations.find((r) => r.mediaType === 'manga' || r.mediaType === 'manhwa');
+    const mangaBridge = detail.bridges.find(
+      (b) => b.targetStory.mediaType === 'manga' || b.targetStory.mediaType === 'manhwa'
+    )?.targetStory;
+    const mangaSibling = detail.siblings.find(
+      (s) => s.mediaType === 'manga' || s.mediaType === 'manhwa'
+    );
+    const mangaTarget = mangaRelation ?? mangaBridge ?? mangaSibling;
+    if (mangaTarget) {
+      liveCheckpoints = await fetchMangaUpdatesAnimeCheckpoints(mangaTarget.title, {
+        year: mangaTarget.year,
+      });
+    }
+  } else if (
+    (resolvedStory.mediaType === 'manga' || resolvedStory.mediaType === 'manhwa') &&
+    (combinedRelations.some((r) => r.mediaType === 'anime') || readingAdaptations.length > 0)
+  ) {
+    liveCheckpoints = await fetchMangaUpdatesAnimeCheckpoints(resolvedStory.title, {
+      alternativeTitles: resolvedStory.alternativeTitles,
+      year: resolvedStory.year,
+    });
+  }
+
   const hydratedDetail = {
     story: resolvedStory,
     readingAdaptations,
     animeSeasons,
+    liveCheckpoints,
     siblings: detail.siblings.map((s) => byId.get(s.id) ?? s),
     bridges: detail.bridges.map((b) => ({
       ...b,
@@ -238,8 +274,7 @@ async function ResolvedStoryHubPage({
       excludeIds: excludeFromRecs,
       limit: 12,
     }),
-    relations: [...resolvedRelations, ...sourceData.relations.filter(r => !resolvedRelations.some(existing => existing.id === r.id))]
-      .map((relation) => ({ ...relation, id: canonicalId(relation.id) })),
+    relations: combinedRelations,
   };
 
   return <StoryHubClient key={id} mediaOpen={mediaOpen} initialChapter={initialChapter} detail={hydratedDetail} trailerId={null} onlineEnabled={Boolean(process.env.ONLINE_ANIME_API_URL)} authorizedEnabled={Boolean(authorizedFeedUrl())} movieTvFeedEnabled={Boolean(movieTvFeedConfig())} />;

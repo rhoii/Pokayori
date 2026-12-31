@@ -127,9 +127,21 @@ export interface StoryRelation {
   unitLabel: 'min' | 'eps' | 'ch';
 }
 
+export interface LiveAnimeCheckpoint {
+  seasonNumber: number | null;
+  partNumber: number | null;
+  isMovie: boolean;
+  rawLabel: string | null;
+  seasonLabel: string;
+  volume: number | null;
+  endsAtChapter: number;
+  continueChapter: number;
+}
+
 export interface StoryDetailPayload {
   readingAdaptations?: ReadingAdaptation[];
   animeSeasons?: AnimeSeasonEntry[];
+  liveCheckpoints?: LiveAnimeCheckpoint[];
   story: StoryItem;
   siblings: StoryItem[];
   bridges: Array<StoryBridge & { targetStory: StoryItem }>;

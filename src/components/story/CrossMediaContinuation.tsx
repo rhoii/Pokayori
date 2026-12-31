@@ -6,11 +6,19 @@ import { BookOpen, Play } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
-import { findAnimeMangaCheckpoint } from '@/data/animeMangaCheckpoints';
+import { findAnimeMangaCheckpoint, type AnimeMangaCheckpoint } from '@/data/animeMangaCheckpoints';
+import { matchLiveCheckpointForAnime } from '@/lib/api/mangaUpdates';
 import { baseTitleKey } from '@/lib/catalog/classification';
 import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useShelf } from '@/lib/store/shelfStore';
-import type { AnimeSeasonEntry, MediaType, StoryBridge, StoryItem, StoryRelation } from '@/types/story';
+import type {
+  AnimeSeasonEntry,
+  LiveAnimeCheckpoint,
+  MediaType,
+  StoryBridge,
+  StoryItem,
+  StoryRelation,
+} from '@/types/story';
 
 const WATCHABLE_TYPES = new Set<MediaType>(['movie', 'tv', 'anime']);
 
@@ -48,14 +56,44 @@ function extractVerifiedChapter(toCheckpoint?: string | null): number | null {
   return Number.isInteger(num) && num > 0 ? num : null;
 }
 
+function resolveAnimeCheckpoint(
+  target: {
+    id: string;
+    title: string;
+    nativeTitle?: string | null;
+    mediaType: MediaType;
+    totalUnits?: number | null;
+    animeSeasonNumber?: number | null;
+    animeFormat?: string | null;
+  },
+  animeSeasons: AnimeSeasonEntry[],
+  liveCheckpoints: LiveAnimeCheckpoint[]
+): AnimeMangaCheckpoint | null {
+  const staticCp = findAnimeMangaCheckpoint(target);
+  if (staticCp) return staticCp;
+
+  const liveCp = matchLiveCheckpointForAnime(liveCheckpoints, target, animeSeasons);
+  if (!liveCp) return null;
+
+  return {
+    titles: [],
+    seasonLabel: liveCp.seasonLabel,
+    isMovie: liveCp.isMovie,
+    episodes: typeof target.totalUnits === 'number' && target.totalUnits > 0 ? target.totalUnits : undefined,
+    endsAtChapter: liveCp.endsAtChapter,
+    continueChapter: liveCp.continueChapter,
+  };
+}
+
 export function buildCrossMediaEntries(params: {
   story: StoryItem;
   bridges: Array<StoryBridge & { targetStory: StoryItem }>;
   siblings: StoryItem[];
   relations: StoryRelation[];
   animeSeasons?: AnimeSeasonEntry[];
+  liveCheckpoints?: LiveAnimeCheckpoint[];
 }): CrossMediaEntry[] {
-  const { story, bridges, siblings, relations, animeSeasons = [] } = params;
+  const { story, bridges, siblings, relations, animeSeasons = [], liveCheckpoints = [] } = params;
   const sourceWatchable = isWatchableMedia(story.mediaType);
   const seenTargetIds = new Set<string>([story.id]);
   const seenTitleKeys = new Set<string>();
@@ -117,14 +155,13 @@ export function buildCrossMediaEntries(params: {
     registerSeen(rel.id, rel.title, rel.mediaType);
 
     if (story.mediaType === 'anime' && (rel.mediaType === 'manga' || rel.mediaType === 'manhwa')) {
-      const formatFrom = (cp: NonNullable<ReturnType<typeof findAnimeMangaCheckpoint>>) =>
+      const formatFrom = (cp: AnimeMangaCheckpoint) =>
         cp.isMovie
           ? `${cp.seasonLabel} · Ends at Ch. ${cp.endsAtChapter}`
           : `Anime ${cp.seasonLabel}${cp.episodes ? ` (Ep ${cp.episodes})` : ''} · Ends at Ch. ${cp.endsAtChapter}`;
-      const checkpoint = findAnimeMangaCheckpoint(story);
-      const emittedSeasons = new Set<string>();
+      const checkpoint = resolveAnimeCheckpoint(story, animeSeasons, liveCheckpoints);
       if (checkpoint) {
-        emittedSeasons.add(checkpoint.seasonLabel);
+        const emittedSeasons = new Set<string>([checkpoint.seasonLabel]);
         out.push({
           id: `rel-${rel.id}-${checkpoint.seasonLabel}`,
           targetId: rel.id,
@@ -136,37 +173,49 @@ export function buildCrossMediaEntries(params: {
           toCheckpoint: `Continue at ${MEDIA_DISPLAY[rel.mediaType]} Chapter ${checkpoint.continueChapter}`,
           verifiedChapter: checkpoint.continueChapter,
         });
+        for (const seasonItem of animeSeasons) {
+          if (seasonItem.id === story.id) continue;
+          const seasonCp = resolveAnimeCheckpoint(
+            {
+              id: seasonItem.id,
+              title: seasonItem.title,
+              mediaType: 'anime',
+              totalUnits: null,
+              animeSeasonNumber: seasonItem.season,
+              animeFormat: seasonItem.format,
+            },
+            animeSeasons,
+            liveCheckpoints
+          );
+          if (!seasonCp || emittedSeasons.has(seasonCp.seasonLabel)) continue;
+          emittedSeasons.add(seasonCp.seasonLabel);
+          out.push({
+            id: `rel-${rel.id}-${seasonCp.seasonLabel}`,
+            targetId: rel.id,
+            targetTitle: rel.title,
+            targetMediaType: rel.mediaType,
+            targetCover: rel.coverImage,
+            seasonLabel: seasonCp.seasonLabel,
+            fromCheckpoint: formatFrom(seasonCp),
+            toCheckpoint: `Continue at ${MEDIA_DISPLAY[rel.mediaType]} Chapter ${seasonCp.continueChapter}`,
+            verifiedChapter: seasonCp.continueChapter,
+          });
+        }
+        continue;
       }
-      for (const seasonItem of animeSeasons) {
-        if (seasonItem.id === story.id) continue;
-        const seasonCp = findAnimeMangaCheckpoint({
-          id: seasonItem.id,
-          title: seasonItem.title,
-          mediaType: 'anime',
-          totalUnits: null,
-        });
-        if (!seasonCp || emittedSeasons.has(seasonCp.seasonLabel)) continue;
-        emittedSeasons.add(seasonCp.seasonLabel);
-        out.push({
-          id: `rel-${rel.id}-${seasonCp.seasonLabel}`,
-          targetId: rel.id,
-          targetTitle: rel.title,
-          targetMediaType: rel.mediaType,
-          targetCover: rel.coverImage,
-          seasonLabel: seasonCp.seasonLabel,
-          fromCheckpoint: formatFrom(seasonCp),
-          toCheckpoint: `Continue at ${MEDIA_DISPLAY[rel.mediaType]} Chapter ${seasonCp.continueChapter}`,
-          verifiedChapter: seasonCp.continueChapter,
-        });
-      }
-      if (emittedSeasons.size > 0) continue;
     } else if ((story.mediaType === 'manga' || story.mediaType === 'manhwa') && rel.mediaType === 'anime') {
-      const checkpoint = findAnimeMangaCheckpoint({
-        id: rel.id,
-        title: rel.title,
-        mediaType: rel.mediaType,
-        totalUnits: rel.totalUnits,
-      });
+      const checkpoint = resolveAnimeCheckpoint(
+        {
+          id: rel.id,
+          title: rel.title,
+          mediaType: rel.mediaType,
+          totalUnits: rel.totalUnits,
+          animeSeasonNumber: rel.animeSeasonNumber,
+          animeFormat: rel.animeFormat,
+        },
+        animeSeasons,
+        liveCheckpoints
+      );
       if (checkpoint) {
         out.push({
           id: `rel-${rel.id}`,
@@ -253,12 +302,8 @@ export function CrossMediaContinuation({
 
   const currentSeasonDefault = useMemo(() => {
     if (seasonOptions.length <= 1) return 'ALL';
-    const currentCp = findAnimeMangaCheckpoint(story);
-    if (currentCp && seasonOptions.includes(currentCp.seasonLabel)) {
-      return currentCp.seasonLabel;
-    }
     return seasonOptions[0] ?? 'ALL';
-  }, [seasonOptions, story]);
+  }, [seasonOptions]);
 
   const [selectedSeason, setSelectedSeason] = useState<string>(currentSeasonDefault);
 

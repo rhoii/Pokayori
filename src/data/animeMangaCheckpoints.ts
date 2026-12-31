@@ -15,9 +15,11 @@ const ANIME_MANGA_CHECKPOINTS: AnimeMangaCheckpoint[] = [
   { aniListId: 140960, titles: ['spy x family', 'spy×family'], seasonLabel: 'Season 1', episodes: 12, endsAtChapter: 17, continueChapter: 18 },
   { aniListId: 142838, titles: ['spy x family cour 2', 'spy x family part 2', 'spy×family cour 2'], seasonLabel: 'Season 1 Part 2', episodes: 13, endsAtChapter: 37, continueChapter: 38 },
   { aniListId: 158927, titles: ['spy x family season 2', 'spy×family season 2'], seasonLabel: 'Season 2', episodes: 12, endsAtChapter: 59, continueChapter: 60 },
+  { titles: ['spy x family season 3', 'spy×family season 3', 'spy x family 3rd season'], seasonLabel: 'Season 3', endsAtChapter: 87, continueChapter: 88 },
 
   // Frieren, Solo Leveling, Tower of God, Apothecary Diaries
   { aniListId: 154587, titles: ["frieren: beyond journey's end", 'sousou no frieren'], seasonLabel: 'Season 1', episodes: 28, endsAtChapter: 60, continueChapter: 61 },
+  { titles: ["frieren: beyond journey's end season 2", 'sousou no frieren 2nd season', 'sousou no frieren season 2'], seasonLabel: 'Season 2', endsAtChapter: 80, continueChapter: 81 },
   { aniListId: 151807, titles: ['solo leveling', 'ore dake level up na ken'], seasonLabel: 'Season 1', episodes: 12, endsAtChapter: 45, continueChapter: 46 },
   { titles: ['solo leveling season 2 -arise from the shadow-', 'solo leveling season 2', 'ore dake level up na ken: arise from the shadow'], seasonLabel: 'Season 2', episodes: 13, endsAtChapter: 110, continueChapter: 111 },
   { aniListId: 115230, titles: ['tower of god', 'kami no tou'], seasonLabel: 'Season 1', episodes: 13, endsAtChapter: 79, continueChapter: 80 },
@@ -32,6 +34,7 @@ const ANIME_MANGA_CHECKPOINTS: AnimeMangaCheckpoint[] = [
   { titles: ['chainsaw man – the movie: reze arc', 'chainsaw man - the movie: reze arc', 'chainsaw man the movie: reze arc', 'gekijouban chainsaw man: reze-hen'], seasonLabel: 'Reze Arc Movie', isMovie: true, endsAtChapter: 52, continueChapter: 53 },
   { aniListId: 113415, titles: ['jujutsu kaisen'], seasonLabel: 'Season 1', episodes: 24, endsAtChapter: 63, continueChapter: 64 },
   { aniListId: 145064, titles: ['jujutsu kaisen season 2', 'jujutsu kaisen 2nd season'], seasonLabel: 'Season 2', episodes: 23, endsAtChapter: 137, continueChapter: 138 },
+  { titles: ['jujutsu kaisen season 3', 'jujutsu kaisen 3rd season', 'jujutsu kaisen: the culling game', 'jujutsu kaisen: the culling game part 1', 'jujutsu kaisen: shimetsu kaiyuu'], seasonLabel: 'Season 3', endsAtChapter: 181, continueChapter: 181 },
 
   // Demon Slayer
   { aniListId: 101922, titles: ['demon slayer: kimetsu no yaiba', 'kimetsu no yaiba'], seasonLabel: 'Season 1', episodes: 26, endsAtChapter: 53, continueChapter: 54 },
@@ -65,10 +68,12 @@ const ANIME_MANGA_CHECKPOINTS: AnimeMangaCheckpoint[] = [
   { titles: ['vinland saga season 2'], seasonLabel: 'Season 2', episodes: 24, endsAtChapter: 100, continueChapter: 101 },
   { titles: ['one-punch man', 'one punch man'], seasonLabel: 'Season 1', episodes: 12, endsAtChapter: 37, continueChapter: 38 },
   { titles: ['one-punch man season 2', 'one punch man season 2', 'one-punch man 2'], seasonLabel: 'Season 2', episodes: 12, endsAtChapter: 84, continueChapter: 85 },
+  { titles: ['one-punch man season 3', 'one punch man season 3', 'one-punch man 3'], seasonLabel: 'Season 3', endsAtChapter: 115, continueChapter: 116 },
 
   // Classics & Long-Running
   { titles: ['hunter x hunter (2011)', 'hunter x hunter'], seasonLabel: '2011 Series', episodes: 148, endsAtChapter: 339, continueChapter: 340 },
-  { titles: ['black clover'], seasonLabel: 'TV Series', episodes: 170, endsAtChapter: 270, continueChapter: 270 },
+  { titles: ['black clover'], seasonLabel: 'Season 1', episodes: 170, endsAtChapter: 270, continueChapter: 270 },
+  { titles: ['black clover season 2', 'black clover 2nd season', 'black clover 2'], seasonLabel: 'Season 2', episodes: 13, endsAtChapter: 333, continueChapter: 334 },
   { titles: ['bleach'], seasonLabel: 'Original Series', episodes: 366, endsAtChapter: 479, continueChapter: 480 },
   { titles: ['bleach: thousand-year blood war', 'bleach: sennen kessen-hen'], seasonLabel: 'TYBW Part 1', episodes: 13, endsAtChapter: 542, continueChapter: 543 },
   { titles: ['bleach: thousand-year blood war - the separation', 'bleach: sennen kessen-hen - ketsubetsu-tan'], seasonLabel: 'TYBW Part 2', episodes: 13, endsAtChapter: 609, continueChapter: 610 },
