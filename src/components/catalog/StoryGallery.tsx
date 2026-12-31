@@ -149,9 +149,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
     return () => window.clearInterval(timer);
   }, [items.length, paused, detailsStory, activeIndex]);
 
-  if (items.length === 0) return null;
-
-  const activeStory = items[Math.min(activeIndex, items.length - 1)] ?? items[0];
+  const activeStory = items.length > 0 ? (items[Math.min(activeIndex, items.length - 1)] ?? items[0]) : undefined;
 
   useEffect(() => {
     if (!activeStory) return;
@@ -160,6 +158,8 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
       : activeStory.coverImage || activeStory.bannerImage;
     setAmbientBackdrop(src || null);
   }, [activeStory]);
+
+  if (!activeStory) return null;
   const activeEntry = shelfMounted ? getEntry(activeStory.id) : undefined;
   const activeSaved = Boolean(activeEntry);
   const activeWatchable = isWatchable(activeStory.mediaType);
