@@ -1382,77 +1382,76 @@ function ReadingCanvas({
           immersive ? `min-h-0 flex-1 overflow-y-auto ${BG_CLASSES[prefs.background]}` : ''
         } focus:outline-none`}
       >
-        {effectiveMode === 'vertical' ? (
+        <div className="relative">
+          {effectiveMode === 'vertical' ? (
+            <div
+              className={`mx-auto flex w-full flex-col ${prefs.spacing === 'small' ? 'gap-2' : prefs.spacing === 'comfortable' ? 'gap-5' : 'gap-0'} ${getColumnWidthClass(prefs.width, mediaType)}`}
+            >
+              {visiblePageIndices.map((idx) => renderPageSlot(idx))}
+            </div>
+          ) : (
+            <div
+              className={`mx-auto w-full ${
+                effectiveMode === 'double' && orderedSpreadIndices.length === 2
+                  ? 'max-w-[1200px]'
+                  : getColumnWidthClass(prefs.width, mediaType)
+              }`}
+            >
+              <div
+                className={
+                  effectiveMode === 'double' && orderedSpreadIndices.length === 2
+                    ? `grid w-full grid-cols-2 items-center ${prefs.spacing === 'small' ? 'gap-2' : prefs.spacing === 'comfortable' ? 'gap-5' : 'gap-0'}`
+                    : 'w-full'
+                }
+              >
+                {orderedSpreadIndices.map((idx) => renderPageSlot(idx))}
+              </div>
+            </div>
+          )}
+
+          {/* Floating page controls — stops at the bottom of the last page */}
           <div
-            className={`mx-auto flex w-full flex-col ${prefs.spacing === 'small' ? 'gap-2' : prefs.spacing === 'comfortable' ? 'gap-5' : 'gap-0'} ${getColumnWidthClass(prefs.width, mediaType)}`}
-          >
-            {visiblePageIndices.map((idx) => renderPageSlot(idx))}
-          </div>
-        ) : (
-          <div
-            className={`mx-auto w-full ${
-              effectiveMode === 'double' && orderedSpreadIndices.length === 2
-                ? 'max-w-[1200px]'
-                : getColumnWidthClass(prefs.width, mediaType)
+            inert={!showChrome}
+            onFocus={() => setChromeFocused(true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                setChromeFocused(false);
+              }
+            }}
+            className={`pointer-events-none sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 mt-3 flex justify-center px-3 transition-opacity duration-200 ${
+              showChrome ? 'opacity-100' : 'invisible opacity-0'
             }`}
           >
-            <div
-              className={
-                effectiveMode === 'double' && orderedSpreadIndices.length === 2
-                  ? `grid w-full grid-cols-2 items-center ${prefs.spacing === 'small' ? 'gap-2' : prefs.spacing === 'comfortable' ? 'gap-5' : 'gap-0'}`
-                  : 'w-full'
-              }
-            >
-              {orderedSpreadIndices.map((idx) => renderPageSlot(idx))}
+            <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-ink shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+              <button
+                type="button"
+                aria-label="Previous page"
+                disabled={page <= 1}
+                onClick={() => stepPage(-1)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink disabled:opacity-35"
+              >
+                <ChevronLeft size={15} aria-hidden="true" />
+              </button>
+
+              <span className="px-1.5 text-center text-xs font-medium tabular-nums text-ink">
+                {progressLabel}
+              </span>
+
+              <button
+                type="button"
+                aria-label="Next page"
+                disabled={page >= count}
+                onClick={() => stepPage(1)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink disabled:opacity-35"
+              >
+                <ChevronRight size={15} aria-hidden="true" />
+              </button>
             </div>
           </div>
-        )}
+        </div>
 
         {/* Chapter Conclusion (strictly guarded on final page load) */}
         {(effectiveMode === 'vertical' || isOnFinalPage) && renderChapterEnding()}
-      </div>
-
-      {/* Floating page controls */}
-      <div
-        inert={!showChrome}
-        onFocus={() => setChromeFocused(true)}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-            setChromeFocused(false);
-          }
-        }}
-        className={`pointer-events-none ${
-          immersive ? 'sticky bottom-3 mt-2' : 'fixed inset-x-0 bottom-3'
-        } z-20 flex justify-center px-3 pb-[env(safe-area-inset-bottom)] transition-opacity duration-200 ${
-          showChrome ? 'opacity-100' : 'invisible opacity-0'
-        }`}
-      >
-        <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-border bg-surface/95 px-2.5 py-1 text-xs text-ink shadow-cozy">
-          <button
-            type="button"
-            aria-label="Previous page"
-            disabled={page <= 1}
-            onClick={() => stepPage(-1)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink disabled:opacity-35"
-          >
-            <ChevronLeft size={15} aria-hidden="true" />
-          </button>
-
-          <span className="px-1.5 text-center text-xs font-medium tabular-nums text-ink">
-            {progressLabel}
-          </span>
-
-          <button
-            type="button"
-            aria-label="Next page"
-            disabled={page >= count}
-            onClick={() => stepPage(1)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-ink disabled:opacity-35"
-          >
-            <ChevronRight size={15} aria-hidden="true" />
-          </button>
-
-        </div>
       </div>
     </div>
   );

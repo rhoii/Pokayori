@@ -105,6 +105,8 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const mobileTrackRef = useRef<HTMLDivElement | null>(null);
+  const mobileAutoScrollRef = useRef(false);
+  const mobileAutoScrollTimerRef = useRef<number | undefined>(undefined);
   const hoverTimerRef = useRef<number | null>(null);
   const [detailsStory, setDetailsStory] = useState<StoryItem | null>(null);
   const detailsTrigger = useRef<HTMLElement | null>(null);
@@ -131,8 +133,23 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
   useEffect(() => {
     return () => {
       if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+      window.clearTimeout(mobileAutoScrollTimerRef.current);
     };
   }, []);
+
+  const scrollMobileTrackTo = (idx: number) => {
+    const track = mobileTrackRef.current;
+    if (!track || track.offsetParent === null) return;
+    const first = track.children[0] as HTMLElement | undefined;
+    const target = track.children[idx] as HTMLElement | undefined;
+    if (!first || !target) return;
+    mobileAutoScrollRef.current = true;
+    window.clearTimeout(mobileAutoScrollTimerRef.current);
+    mobileAutoScrollTimerRef.current = window.setTimeout(() => {
+      mobileAutoScrollRef.current = false;
+    }, 750);
+    track.scrollTo({ left: target.offsetLeft - first.offsetLeft, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     if (items.length <= 1 || paused || detailsStory) return;
@@ -144,7 +161,9 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
       return;
     }
     const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % items.length);
+      const next = (activeIndex + 1) % items.length;
+      scrollMobileTrackTo(next);
+      setActiveIndex(next);
     }, SPOTLIGHT_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [items.length, paused, detailsStory, activeIndex]);
@@ -430,7 +449,15 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
       <div
         ref={mobileTrackRef}
         className="home-featured-mobile no-scrollbar relative left-1/2 flex w-screen -translate-x-1/2 snap-x snap-mandatory overflow-x-auto md:hidden"
+        onTouchStart={() => {
+          mobileAutoScrollRef.current = false;
+          window.clearTimeout(mobileAutoScrollTimerRef.current);
+          setPaused(true);
+        }}
+        onTouchEnd={() => setPaused(false)}
+        onTouchCancel={() => setPaused(false)}
         onScroll={e => {
+          if (mobileAutoScrollRef.current) return;
           const track = e.currentTarget;
           const first = track.children[0] as HTMLElement | undefined;
           const second = track.children[1] as HTMLElement | undefined;
@@ -443,6 +470,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
           const saved = Boolean(entry);
           const watchable = isWatchable(story.mediaType);
           const isCurrent = idx === activeIndex;
+          const isUpcoming = idx === (activeIndex + 1) % items.length;
           const primaryLabel =
             entry?.status === 'in_progress' && entry.progress > 0
               ? 'Resume'
@@ -454,7 +482,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
             <article
               key={story.id}
               data-active={isCurrent ? 'true' : 'false'}
-              className="home-featured-card featured-story-panel relative h-[clamp(460px,72dvh,570px)] w-screen shrink-0 snap-start overflow-hidden bg-surface"
+              className="home-featured-card featured-story-panel relative h-[clamp(520px,calc(100dvh-100px-env(safe-area-inset-bottom,0px)),880px)] w-screen shrink-0 snap-start overflow-hidden bg-transparent"
             >
               <button type="button" aria-label={'Details for ' + story.title} className="block h-full w-full"
                 onClick={e => openDetails(story, e.currentTarget)}>
@@ -464,7 +492,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                   alt={story.title}
                   mediaType={story.mediaType}
                   variant="poster"
-                  priority={isCurrent}
+                  priority={idx === 0 || isCurrent || isUpcoming}
                   sizes="100vw"
                   className="h-full w-full [&_img]:object-cover [&_img]:object-top"
                 />
@@ -548,11 +576,7 @@ export function StoryGallery({ stories }: { stories: StoryItem[] }) {
                 aria-label={`Show ${story.title}`}
                 aria-current={active ? 'true' : undefined}
                 onClick={() => {
-                  const track = mobileTrackRef.current;
-                  const target = track?.children[idx] as HTMLElement | undefined;
-                  if (track && target) {
-                    track.scrollTo({ left: target.offsetLeft - track.offsetLeft, behavior: 'smooth' });
-                  }
+                  scrollMobileTrackTo(idx);
                   setActiveIndex(idx);
                 }}
                 className={`h-1.5 rounded-full transition-all duration-300 ${

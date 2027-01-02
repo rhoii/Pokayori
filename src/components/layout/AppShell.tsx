@@ -21,6 +21,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
   const [headerHidden, setHeaderHidden] = useState(false);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [footerVisible, setFooterVisible] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -89,6 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     function onScroll() {
       const y = window.scrollY;
       setShowBackToTop(y > 600);
+      setHeaderScrolled(y > 28);
 
       const reduced =
         typeof window.matchMedia === 'function' &&
@@ -169,11 +171,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile-only header (md:hidden — desktop uses GlobalSidebar) */}
       <header
         data-global-navigation
+        data-scrolled={headerScrolled ? 'true' : 'false'}
         className={`mobile-site-header sticky top-0 z-40 transition-transform duration-300 ease-out md:hidden ${
           headerHidden ? '-translate-y-full' : 'translate-y-0'
         }`}
       >
-        <div className="mx-auto flex h-[54px] max-w-7xl items-center justify-between gap-3 px-5">
+        <div className="mx-auto flex h-[50px] max-w-7xl items-center justify-between gap-3 px-4">
           <Link
             href="/"
             aria-label="Pokayori Home"
