@@ -21,11 +21,18 @@ type Player = {
   loadSource(url:string):void;
   attachMedia(video:HTMLVideoElement):void;
   destroy():void;
-  on(event:string, handler:(event:string,data:{fatal?:boolean;levels?:HlsLevel[];level?:number})=>void):void;
+  startLoad?: () => void;
+  recoverMediaError?: () => void;
+  on(event:string, handler:(event:string,data:{fatal?:boolean;type?:string;levels?:HlsLevel[];level?:number})=>void):void;
   levels?: HlsLevel[];
   currentLevel: number;
 };
-type HlsClass = {new(config?:Record<string,unknown>):Player; isSupported():boolean; Events:{ERROR:string; MANIFEST_PARSED?:string}};
+type HlsClass = {
+  new(config?:Record<string,unknown>):Player;
+  isSupported():boolean;
+  Events:{ERROR:string; MANIFEST_PARSED?:string};
+  ErrorTypes?: { NETWORK_ERROR?: string; MEDIA_ERROR?: string };
+};
 let loading:Promise<HlsClass>|undefined;
 
 function loadHls() {
@@ -101,6 +108,11 @@ type Props={
   episode:number;
   preferredSource?:string;
   preferredAudio?:'sub'|'dub';
+  sourceOptions?: Array<{ value: string; label: string; disabled?: boolean }>;
+  activeSourceValue?: string;
+  activeSourceLabel?: string;
+  onSourceChange?: (value: string) => void;
+  onAudioChange?: (audio: 'sub' | 'dub') => void;
   autoNext?:boolean;
   onAutoNextChange?:(next:boolean)=>void;
   autoplay?:boolean;
@@ -123,6 +135,11 @@ export function AnimePahe({
   episode,
   preferredSource='auto',
   preferredAudio,
+  sourceOptions,
+  activeSourceValue,
+  activeSourceLabel,
+  onSourceChange,
+  onAudioChange,
   autoNext:controlledAutoNext,
   onAutoNextChange:onControlledAutoNextChange,
   autoplay:controlledAutoplay,
@@ -213,6 +230,8 @@ export function AnimePahe({
   onTotalEpisodesRef.current=onTotalEpisodes;
   const failedSourcesRef=useRef(failedSources);
   failedSourcesRef.current=failedSources;
+  const preferredAudioRef=useRef(preferredAudio);
+  preferredAudioRef.current=preferredAudio;
   const onlineEnabledRef=useRef(onlineEnabled);
   onlineEnabledRef.current=onlineEnabled;
   const [fallbackDub,setFallbackDub]=useState(false);
@@ -497,6 +516,11 @@ export function AnimePahe({
               inFlight+=1;
               const startedAt=Date.now();
               void lookup(name,retry>0,raceController.signal).then((data)=>{
+                const wantDub = preferredAudioRef.current === 'dub';
+                const hasWantedAudio = data.options.some((o) => /dub/i.test(o.label) === wantDub);
+                if (!wantDub && !hasWantedAudio) {
+                  throw new Error('No subbed stream available from this source');
+                }
                 attempts.push({provider:displayProvider(name),ok:true,durationMs:Date.now()-startedAt});
                 if(finished) return;
                 finished=true;
@@ -551,7 +575,13 @@ export function AnimePahe({
         setDiagnostics(attempts);
         const resolvedSource=resolved.sourceKey || source;
         setStartupResolutionMs(Math.round(performance.now()-(startupStartedAt.current ?? performance.now())));
-        setIndex(resolvedSource==='miruro' ? defaultMiruroStreamIndex(resolved.options) : 0);
+        const wantDub = preferredAudioRef.current === 'dub';
+        const initialIdx = wantDub
+          ? Math.max(0, resolved.options.findIndex((o) => /dub/i.test(o.label)))
+          : resolvedSource === 'miruro'
+            ? defaultMiruroStreamIndex(resolved.options)
+            : Math.max(0, resolved.options.findIndex((o) => !/dub/i.test(o.label)));
+        setIndex(initialIdx);
         setResult(resolved);
         if(typeof resolved.totalEpisodes==='number'&&resolved.totalEpisodes>0) onTotalEpisodesRef.current?.(resolved.totalEpisodes);
         return;
@@ -584,14 +614,27 @@ export function AnimePahe({
     const fail=()=>{
       if(closed) return;
       closed=true;
-      if(index+1<result.options.length) {
+      const currentIsDub = /dub/i.test(result.options[index]?.label ?? '');
+      let nextOptionIdx = -1;
+      for (let i = index + 1; i < result.options.length; i += 1) {
+        if (/dub/i.test(result.options[i].label) === currentIsDub) {
+          nextOptionIdx = i;
+          break;
+        }
+      }
+      if(nextOptionIdx >= 0) {
         setPlaybackState('recovering');
-        handleSelectOption(index+1);
+        handleSelectOption(nextOptionIdx);
       } else if(source==='auto') {
         const currentKey=result.sourceKey || (result.provider==='Miruro'?'miruro':result.provider==='BingeAPI'?'binge':result.provider==='Online'?'online':'anikoto');
         const currentFailed=failedSourcesRef.current;
         const nextFailed=currentFailed.includes(currentKey)?currentFailed:[...currentFailed,currentKey];
-        const remaining=['anikoto','miruro','binge',...(onlineEnabledRef.current?['online']:[])].filter(p=>!nextFailed.includes(p));
+        const remaining=[
+          'anikoto',
+          'miruro',
+          ...(story.mediaType==='anime' ? [] : ['binge']),
+          ...(onlineEnabledRef.current ? ['online'] : []),
+        ].filter(p=>!nextFailed.includes(p));
         if(remaining.length) {
           setPlaybackState('recovering');
           setFailedSources(nextFailed);
@@ -644,15 +687,39 @@ export function AnimePahe({
     if(isActiveHls) {
       loadHls().then(Hls=>{
         if(closed) return;
+        let networkRecoveries = 0;
+        let mediaRecoveries = 0;
         player=new Hls({
           startFragPrefetch: true,
+          abrEwmaDefaultEstimate: 1_200_000,
           maxBufferLength: 30,
           maxMaxBufferLength: 60,
           backBufferLength: 30,
-          maxBufferHole: 0.5,
+          maxBufferHole: 1.5,
+          nudgeMaxRetry: 8,
+          fragLoadingTimeOut: 30000,
+          fragLoadingMaxRetry: 4,
+          fragLoadingRetryDelay: 1000,
+          manifestLoadingTimeOut: 15000,
+          levelLoadingTimeOut: 15000,
         });
         hlsRef.current=player;
-        player.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal) fail();});
+        player.on(Hls.Events.ERROR,(_,data)=>{
+          if(!data.fatal || closed) return;
+          const netType = Hls.ErrorTypes?.NETWORK_ERROR ?? 'networkError';
+          const mediaType = Hls.ErrorTypes?.MEDIA_ERROR ?? 'mediaError';
+          if (data.type === netType && networkRecoveries < 2 && player?.startLoad) {
+            networkRecoveries += 1;
+            player.startLoad();
+            return;
+          }
+          if (data.type === mediaType && mediaRecoveries < 2 && player?.recoverMediaError) {
+            mediaRecoveries += 1;
+            player.recoverMediaError();
+            return;
+          }
+          fail();
+        });
         player.on(Hls.Events.MANIFEST_PARSED || 'hlsManifestParsed',(_,data)=>{
           const raw=data.levels || player?.levels || [];
           if(raw.length) {
@@ -664,6 +731,16 @@ export function AnimePahe({
         player.on('hlsLevelSwitched',syncLevels);
         player.on('hlsBufferAppended',()=>{
           element.dispatchEvent(new Event('progress'));
+          // Unstick streams whose first TS keyframe starts slightly after 0:00
+          if (
+            !element.paused &&
+            element.readyState < 3 &&
+            element.buffered.length > 0 &&
+            element.currentTime < element.buffered.start(0) &&
+            element.buffered.start(0) - element.currentTime <= 5
+          ) {
+            element.currentTime = element.buffered.start(0) + 0.02;
+          }
         });
         player.loadSource(url);
         player.attachMedia(element);
@@ -936,8 +1013,20 @@ export function AnimePahe({
           options={result.options}
           selectedOption={index}
           onSelectOption={handleSelectOption}
-          autoNext={!hideInlineSettings && onNext ? auto : undefined}
-          onAutoNextChange={!hideInlineSettings && onNext ? handleAutoNextChange : undefined}
+          sourceOptions={sourceOptions}
+          activeSourceValue={activeSourceValue}
+          activeSourceLabel={activeSourceLabel ?? displayProvider(result.provider)}
+          onSourceChange={onSourceChange}
+          audio={/dub/i.test(result.options[index].label) ? 'dub' : 'sub'}
+          hasSub={result.options.some((o) => !/dub/i.test(o.label))}
+          hasDub={result.options.some((o) => /dub/i.test(o.label))}
+          onAudioChange={(nextAudio) => {
+            onAudioChange?.(nextAudio);
+            const matchIdx = result.options.findIndex((o) => /dub/i.test(o.label) === (nextAudio === 'dub'));
+            if (matchIdx >= 0) handleSelectOption(matchIdx);
+          }}
+          autoNext={onNext ? auto : undefined}
+          onAutoNextChange={onNext ? handleAutoNextChange : undefined}
           autoplay={hideInlineSettings ? undefined : autoplay}
           onAutoplayChange={hideInlineSettings ? undefined : handleAutoplayChange}
           theaterMode={theaterMode}

@@ -17,7 +17,7 @@ it('extracts deduplicated Anikoto watch slugs and titles', () => {
   ]);
 });
 
-it('resolves MegaPlay sub and dub embeds via Anikoto', async () => {
+it('returns null when native HLS extraction fails instead of disguising third-party embeds as Yorozuya', async () => {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes('anikoto.ddns.me/api/search')) {
@@ -44,16 +44,5 @@ it('resolves MegaPlay sub and dub embeds via Anikoto', async () => {
   vi.stubGlobal('fetch', fetchMock);
 
   const result = await resolveAnikoto('Solo Leveling', 2, undefined, 52299);
-  expect(result).toEqual({
-    title: 'Solo Leveling',
-    provider: 'Anikoto',
-    link: 'https://anikototv.to/watch/solo-leveling-abc12/ep-2',
-    totalEpisodes: 2,
-    options: [
-      { url: 'https://megaplay.buzz/stream/mal/52299/2/sub', label: 'Subbed · Gintoki' },
-      { url: 'https://megaplay.buzz/stream/mal/52299/2/dub', label: 'Dubbed · Gintoki' },
-      { url: 'https://megavid.buzz/mal/52299/2/sub?autoplay=false', label: 'Subbed · Kagura' },
-      { url: 'https://megavid.buzz/mal/52299/2/dub?autoplay=false', label: 'Dubbed · Kagura' },
-    ],
-  });
+  expect(result).toBeNull();
 });

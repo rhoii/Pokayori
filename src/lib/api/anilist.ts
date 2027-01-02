@@ -266,6 +266,26 @@ export async function fetchAniListTrending(
   }
 }
 
+const DISCOVER_MEDIA_FIELDS = `
+      id
+      type
+      format
+      countryOfOrigin
+      idMal
+      synonyms
+      title { english romaji native }
+      startDate { year month day }
+      status
+      averageScore
+      coverImage { extraLarge large }
+      bannerImage
+      description(asHtml: false)
+      genres
+      episodes
+      chapters
+      siteUrl
+`;
+
 const DISCOVER_PAGE_QUERY = `
 query (
   $page: Int!,
@@ -301,27 +321,158 @@ query (
       sort: $sort,
       isAdult: false
     ) {
-      id
-      type
-      format
-      countryOfOrigin
-      idMal
-      synonyms
-      title { english romaji native }
-      startDate { year month day }
-      status
-      averageScore
-      coverImage { extraLarge large }
-      bannerImage
-      description(asHtml: false)
-      genres
-      episodes
-      chapters
-      siteUrl
+${DISCOVER_MEDIA_FIELDS}
     }
   }
 }
 `;
+
+type DiscoverVariables = {
+  page: number;
+  perPage: number;
+  type: 'ANIME' | 'MANGA';
+  country?: 'JP' | 'CN' | 'KR';
+  formatIn?: readonly string[];
+  status?: string;
+  statusNot?: string;
+  genre?: string;
+  search?: string;
+  startDateGreater?: number;
+  startDateLesser?: number;
+  averageScoreGreater?: number;
+  sort: string[];
+};
+
+type DiscoverPageResult = {
+  pageInfo?: { hasNextPage?: boolean; total?: number | null };
+  media?: AniListMediaNode[];
+};
+
+interface QueuedDiscover {
+  variables: DiscoverVariables;
+  resolve: (page: DiscoverPageResult) => void;
+  reject: (err: unknown) => void;
+}
+
+let discoverBatchQueue: QueuedDiscover[] = [];
+let discoverBatchScheduled = false;
+
+function flushDiscoverBatch() {
+  discoverBatchScheduled = false;
+  const batch = discoverBatchQueue;
+  discoverBatchQueue = [];
+  if (!batch.length) return;
+
+  if (batch.length === 1) {
+    const item = batch[0];
+    void fetchAniListCatalog<{ errors?: unknown[]; data?: { Page?: DiscoverPageResult } }>(
+      JSON.stringify({ query: DISCOVER_PAGE_QUERY, variables: item.variables })
+    ).then(
+      (json) => {
+        if (json.errors?.length || !json.data?.Page) {
+          item.reject(new Error('AniList catalog request failed'));
+        } else {
+          item.resolve(json.data.Page);
+        }
+      },
+      (err) => item.reject(err)
+    );
+    return;
+  }
+
+  // Coalesce multiple same-tick discover calls (e.g. anime + manga + manhwa + donghua)
+  // into a single aliased GraphQL POST to stay well within AniList's rate limit.
+  const varDecls: string[] = [];
+  const fields: string[] = [];
+  const mergedVars: Record<string, unknown> = {};
+
+  batch.forEach((entry, idx) => {
+    const p = `q${idx}`;
+    varDecls.push(
+      `$${p}_page: Int!`,
+      `$${p}_perPage: Int!`,
+      `$${p}_type: MediaType`,
+      `$${p}_country: CountryCode`,
+      `$${p}_formatIn: [MediaFormat]`,
+      `$${p}_status: MediaStatus`,
+      `$${p}_statusNot: MediaStatus`,
+      `$${p}_genre: String`,
+      `$${p}_search: String`,
+      `$${p}_startDateGreater: FuzzyDateInt`,
+      `$${p}_startDateLesser: FuzzyDateInt`,
+      `$${p}_averageScoreGreater: Int`,
+      `$${p}_sort: [MediaSort]`
+    );
+    fields.push(`
+  ${p}: Page(page: $${p}_page, perPage: $${p}_perPage) {
+    pageInfo { hasNextPage total }
+    media(
+      type: $${p}_type,
+      countryOfOrigin: $${p}_country,
+      format_in: $${p}_formatIn,
+      status: $${p}_status,
+      status_not: $${p}_statusNot,
+      genre: $${p}_genre,
+      search: $${p}_search,
+      startDate_greater: $${p}_startDateGreater,
+      startDate_lesser: $${p}_startDateLesser,
+      averageScore_greater: $${p}_averageScoreGreater,
+      sort: $${p}_sort,
+      isAdult: false
+    ) { ...DiscoverMediaFields }
+  }`);
+    const v = entry.variables;
+    mergedVars[`${p}_page`] = v.page;
+    mergedVars[`${p}_perPage`] = v.perPage;
+    mergedVars[`${p}_type`] = v.type;
+    mergedVars[`${p}_country`] = v.country;
+    mergedVars[`${p}_formatIn`] = v.formatIn;
+    mergedVars[`${p}_status`] = v.status;
+    mergedVars[`${p}_statusNot`] = v.statusNot;
+    mergedVars[`${p}_genre`] = v.genre;
+    mergedVars[`${p}_search`] = v.search;
+    mergedVars[`${p}_startDateGreater`] = v.startDateGreater;
+    mergedVars[`${p}_startDateLesser`] = v.startDateLesser;
+    mergedVars[`${p}_averageScoreGreater`] = v.averageScoreGreater;
+    mergedVars[`${p}_sort`] = v.sort;
+  });
+
+  const batchedQuery = `
+fragment DiscoverMediaFields on Media {
+${DISCOVER_MEDIA_FIELDS}
+}
+query (${varDecls.join(', ')}) {
+${fields.join('\n')}
+}`;
+
+  void fetchAniListCatalog<{ errors?: unknown[]; data?: Record<string, DiscoverPageResult | undefined> }>(
+    JSON.stringify({ query: batchedQuery, variables: mergedVars })
+  ).then(
+    (json) => {
+      batch.forEach((entry, idx) => {
+        const page = json.data?.[`q${idx}`];
+        if (!page) {
+          entry.reject(new Error('AniList catalog request failed'));
+        } else {
+          entry.resolve(page);
+        }
+      });
+    },
+    (err) => {
+      batch.forEach((entry) => entry.reject(err));
+    }
+  );
+}
+
+function enqueueDiscoverPage(variables: DiscoverVariables): Promise<DiscoverPageResult> {
+  return new Promise((resolve, reject) => {
+    discoverBatchQueue.push({ variables, resolve, reject });
+    if (!discoverBatchScheduled) {
+      discoverBatchScheduled = true;
+      queueMicrotask(flushDiscoverBatch);
+    }
+  });
+}
 
 const ANILIST_STATUS_MAP: Partial<Record<StoryItem['status'], string>> = {
   ongoing: 'RELEASING',
@@ -571,34 +722,21 @@ export async function discoverAniListPage(params: {
 
 
   {
-    const json = await fetchAniListCatalog<{
-      errors?: unknown[];
-      data?: {
-        Page?: {
-          pageInfo?: { hasNextPage?: boolean; total?: number | null };
-          media?: AniListMediaNode[];
-        };
-      };
-    }>(JSON.stringify({
-        query: DISCOVER_PAGE_QUERY,
-        variables: {
-          page,
-          perPage,
-          type,
-          country,
-          formatIn,
-          status: aniStatus,
-          statusNot,
-          genre: genre?.trim() || undefined,
-          search: q?.trim() || undefined,
-          startDateGreater,
-          startDateLesser,
-          averageScoreGreater: sort === 'rating' ? 1 : undefined,
-          sort: aniSort,
-        },
-      }));
-    if (json.errors?.length || !json.data?.Page) throw new Error('AniList catalog request failed');
-    const pageData = json.data?.Page;
+    const pageData = await enqueueDiscoverPage({
+      page,
+      perPage,
+      type,
+      country,
+      formatIn,
+      status: aniStatus,
+      statusNot,
+      genre: genre?.trim() || undefined,
+      search: q?.trim() || undefined,
+      startDateGreater,
+      startDateLesser,
+      averageScoreGreater: sort === 'rating' ? 1 : undefined,
+      sort: aniSort,
+    });
     const rawItems = (pageData?.media ?? []).map(normalizeAniListMedia);
     const items = rawItems.filter((item) => {
       if (status !== 'all' && item.status !== status) return false;

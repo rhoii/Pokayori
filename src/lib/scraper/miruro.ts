@@ -48,9 +48,9 @@ type MiruroSubtitleScope = 'stream' | 'watch';
 
 const episodesCache = new Map<number, { providers: Record<string, MiruroProviderData>; expiresAt: number }>();
 
-// Prioritize Miruro's independent non-AniKoto upstreams with working WebVTT subtitles
-// (hop first, then sun, zoro, arc, kiwi, bee).
-const PROVIDER_ORDER = ['hop', 'sun', 'zoro', 'arc', 'kiwi', 'bee'];
+// Prioritize Miruro's fast muxed HLS provider (bee) ahead of slower/stalling
+// upstreams (sun/s1.keeply.top), while keeping fallback providers available.
+const PROVIDER_ORDER = ['bee', 'hop', 'zoro', 'arc', 'kiwi', 'sun'];
 
 async function fetchMiruroJson<T>(path: string, timeoutMs = 7000): Promise<T | null> {
   try {
@@ -126,8 +126,10 @@ export async function resolveMiruro(
   ];
 
   let totalEpisodes = 0;
-  let subWatchId: string | undefined;
-  let dubWatchId: string | undefined;
+  let primarySubWatchId: string | undefined;
+  let fallbackSubWatchId: string | undefined;
+  let primaryDubWatchId: string | undefined;
+  let fallbackDubWatchId: string | undefined;
 
   for (const key of keys) {
     const prov = cached.providers[key];
@@ -136,16 +138,20 @@ export async function resolveMiruro(
     if (subList.length > totalEpisodes) totalEpisodes = subList.length;
     if (dubList.length > totalEpisodes) totalEpisodes = dubList.length;
 
-    if (!subWatchId) {
-      subWatchId = subList.find((e) => Number(e.number) === episode)?.id;
+    const subHit = subList.find((e) => Number(e.number) === episode)?.id;
+    if (subHit) {
+      if (!primarySubWatchId) primarySubWatchId = subHit;
+      else if (!fallbackSubWatchId && subHit !== primarySubWatchId) fallbackSubWatchId = subHit;
     }
-    if (!dubWatchId) {
-      dubWatchId = dubList.find((e) => Number(e.number) === episode)?.id;
+    const dubHit = dubList.find((e) => Number(e.number) === episode)?.id;
+    if (dubHit) {
+      if (!primaryDubWatchId) primaryDubWatchId = dubHit;
+      else if (!fallbackDubWatchId && dubHit !== primaryDubWatchId) fallbackDubWatchId = dubHit;
     }
-    if (subWatchId && dubWatchId) break;
+    if (primarySubWatchId && primaryDubWatchId && fallbackSubWatchId && fallbackDubWatchId) break;
   }
 
-  if (!subWatchId && !dubWatchId) {
+  if (!primarySubWatchId && !primaryDubWatchId) {
     if (totalEpisodes > 0) {
       return {
         title,
@@ -164,7 +170,18 @@ export async function resolveMiruro(
     return fetchMiruroJson<MiruroWatchResponse>(`/${cleanPath}`, 9000);
   };
 
-  const [subWatch, dubWatch] = await Promise.all([fetchWatch(subWatchId), fetchWatch(dubWatchId)]);
+  let [subWatch, dubWatch] = await Promise.all([
+    fetchWatch(primarySubWatchId),
+    fetchWatch(primaryDubWatchId),
+  ]);
+  if ((!subWatch?.streams?.length && fallbackSubWatchId) || (!dubWatch?.streams?.length && fallbackDubWatchId)) {
+    const [fbSub, fbDub] = await Promise.all([
+      !subWatch?.streams?.length && fallbackSubWatchId ? fetchWatch(fallbackSubWatchId) : Promise.resolve(null),
+      !dubWatch?.streams?.length && fallbackDubWatchId ? fetchWatch(fallbackDubWatchId) : Promise.resolve(null),
+    ]);
+    if (!subWatch?.streams?.length && fbSub) subWatch = fbSub;
+    if (!dubWatch?.streams?.length && fbDub) dubWatch = fbDub;
+  }
 
   const toTracks = (subs: MiruroSubtitle[] = [], referer?: string) =>
     subs

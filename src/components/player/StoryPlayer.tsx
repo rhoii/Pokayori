@@ -167,11 +167,10 @@ export function StoryPlayer({
     : 1);
   usePlaybackTitle(playbackTitle(story.title, type === 'tv' ? 'tv' : anime && episodic ? 'anime' : undefined,
     episodic ? episode : undefined, season));
-const ANIME_RESTORABLE_SERVERS = new Set(['Episodes', 'AniKoto', 'Miruro', 'NativeOnline', 'AuthorizedHls']);
 const MOVIE_TV_RESTORABLE_SERVERS = new Set(['BingeAPI', 'Stellar', 'FrameXTV', 'VixSrc', 'CineSrc', 'VidSrc', 'VidLink', 'CinePro', 'AuthorizedMovieTv']);
 
 function loadSavedProvider(mediaType: string, fallback: string, anime: boolean, isAnimeLike: boolean): string {
-  if (anime || isAnimeLike) return 'AniKoto';
+  if (anime || isAnimeLike) return 'Episodes';
   try {
     const raw = localStorage.getItem(`pokayori:provider:${mediaType}`);
     if (!raw) return fallback;
@@ -194,11 +193,11 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
 }
 
   const [server, setServer] = useState(() =>
-    loadSavedProvider(type, anime || isAnimeLike ? 'AniKoto' : 'BingeAPI', anime, isAnimeLike)
+    loadSavedProvider(type, anime || isAnimeLike ? 'Episodes' : 'BingeAPI', anime, isAnimeLike)
   );
   useEffect(() => {
     if (anime || isAnimeLike) {
-      setServer('AniKoto');
+      setServer('Episodes');
     }
   }, [key, anime, isAnimeLike]);
   const nativeSource = NATIVE_SOURCES[server];
@@ -1005,9 +1004,7 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
         <div aria-hidden="true" onClick={() => setDimLights(false)}
           className="fixed inset-0 z-[60] bg-[var(--scrim)]" />
       )}
-      <div className={`watch-layout mx-auto w-full space-y-3 ${episodeLayout === "beside" && episodic ? "watch-with-sidebar" : ""} ${theaterMode
-        ? 'max-w-[min(84rem,max(44rem,calc((100svh-5.5rem)*16/9)))]'
-        : 'max-w-[min(76rem,max(38rem,calc((100svh-10rem)*16/9)))]'}`}>
+      <div className={`watch-layout mx-auto w-full space-y-3 ${episodeLayout === "beside" && episodic ? "watch-with-sidebar" : ""}`}>
         <div data-cinema-stage={theaterMode ? "true" : undefined} className={theaterMode ? "watch-cinema-stage" : "watch-stage"}>
           {theaterMode && <button ref={exitCinema} type="button" onClick={toggleCinema} className="watch-exit-cinema pk-touch-target">Exit cinema</button>}
           <div ref={movieTv ? screening.container : undefined}
@@ -1036,7 +1033,12 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
               } : undefined} />
           ) : isNative ? (
             <AnimePahe key={position} onlineEnabled={onlineEnabled} authorizedEnabled={authorizedEnabled} preferredSource={nativeSource}
-              preferredAudio={nativeAudio} autoNext={auto} autoplay={autoplay}
+              preferredAudio={nativeAudio} autoNext={auto} onAutoNextChange={handleAutoChange} autoplay={autoplay}
+              sourceOptions={sourceOptions}
+              activeSourceValue={resolvedSourceValue}
+              activeSourceLabel={snapshot?.providerLabel ?? SERVER_LABELS[server]}
+              onSourceChange={changeSource}
+              onAudioChange={setNativeAudio}
               hideInlineSettings onPlaybackSnapshot={setSnapshot}
               theaterMode={theaterMode} onToggleTheater={toggleCinema}
               story={story} episode={episode}
@@ -1147,7 +1149,7 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
             <h1 className="break-words font-display text-[clamp(1.65rem,3.5vw,2.25rem)] font-semibold leading-[1.08] tracking-tight text-ink">{story.title}</h1>
             {episodic && !titleUnavailable && (
               <p aria-live="polite" className={`mt-1 text-sm ${dimLights ? 'text-ink' : 'text-muted'}`}>
-                {currentSeasonLabel} · Episode {episode}{activeTitle ? ` · ${activeTitle}` : ''}
+                {currentSeasonLabel.split(/\s+[—–]\s+/)[0]} · Episode {episode}{activeTitle ? ` · ${activeTitle}` : ''}
               </p>
             )}
           </div>
@@ -1165,8 +1167,11 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
           )}
         </div>
 
-        {!titleUnavailable && (sourceOptions.length > 0 || local) && (
+        {!titleUnavailable && (sourceOptions.length > 0 || local) && (() => {
+          const showToolbarSourceControls = !isNative || Boolean(snapshot?.embedded) || Boolean(local);
+          return (
           <div ref={prefsMenu} className={`watch-toolbar relative flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 py-2 ${dimLights ? 'z-[70]' : ''}`}>
+            {showToolbarSourceControls && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {sourceOptions.length > 0 && (
                 <Select menuClassName="watch-select-menu" aria-label="Source" size="sm" variant="ghost" value={local ? 'local' : resolvedSourceValue}
@@ -1195,6 +1200,7 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
                 <ScreeningToggleSwitch checked={auto} onChange={handleAutoChange} label="Auto next" />
               )}
             </div>
+            )}
             <div className="ml-auto flex flex-wrap items-center gap-1.5">
               {movieTv && server === 'BingeAPI' && type === 'tv' && <button type="button" className="pk-touch-target inline-flex items-center gap-1.5 rounded-lg px-2 text-xs text-muted hover:text-ink" onClick={() => void screening.toggle()}><Maximize size={15} /> Fullscreen</button>}
               <Button variant="ghost" size="sm" className="pk-touch-target" aria-pressed={dimLights}
@@ -1277,7 +1283,8 @@ function saveProviderPref(mediaType: string, name: string, anime: boolean, isAni
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
         {notice && <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted">
           <span>{notice}</span>
           {((server === 'Stellar' && notice.startsWith('Stellar ')) || (server === 'FrameXTV' && notice.startsWith('FrameXTV '))) && <Button size="sm" variant="secondary"

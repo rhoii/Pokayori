@@ -9,7 +9,6 @@ import { SafeCoverImage } from '@/components/ui/SafeCoverImage';
 import { findAnimeMangaCheckpoint, type AnimeMangaCheckpoint } from '@/data/animeMangaCheckpoints';
 import { matchLiveCheckpointForAnime } from '@/lib/api/mangaUpdates';
 import { baseTitleKey } from '@/lib/catalog/classification';
-import { useDragScroll } from '@/lib/hooks/useDragScroll';
 import { useShelf } from '@/lib/store/shelfStore';
 import type {
   AnimeSeasonEntry,
@@ -317,8 +316,8 @@ export function WatchContinuation({ entries, season, episode }: {
         <div className="min-w-0 space-y-1.5">
           <p className="font-display text-lg font-semibold text-ink">{source.targetTitle}</p>
           {chapter && <p className="text-xs text-muted">Season {season} · Episode {episode} → Chapter {chapter}</p>}
-          <Link href={href} className={buttonClasses({ size: 'sm', variant: 'secondary', className: 'pk-touch-target' })}>
-          <BookOpen size={15} aria-hidden="true" />
+          <Link href={href} className={buttonClasses({ size: 'sm', variant: 'secondary', className: 'pk-touch-target whitespace-nowrap' })}>
+          <BookOpen size={15} className="shrink-0" aria-hidden="true" />
           {chapter ? `Read chapter ${chapter}` : `Read original ${source.targetMediaType}`}
           </Link>
         </div>
@@ -334,7 +333,6 @@ export function CrossMediaContinuation({
   entries: CrossMediaEntry[];
 }) {
   const { getEntry, mounted } = useShelf();
-  const { rail, dragging, dragProps } = useDragScroll();
   const seasonOptions = useMemo(() => {
     const unique = Array.from(
       new Set(entries.map((e) => e.seasonLabel).filter((s): s is string => Boolean(s)))
@@ -348,16 +346,29 @@ export function CrossMediaContinuation({
   }, [seasonOptions]);
 
   const [selectedSeason, setSelectedSeason] = useState<string>(currentSeasonDefault);
+  const [showAllExtras, setShowAllExtras] = useState(false);
 
   const activeSeason =
     selectedSeason === 'ALL' || seasonOptions.includes(selectedSeason)
       ? selectedSeason
       : currentSeasonDefault;
 
-  const visibleEntries = useMemo(() => {
-    if (activeSeason === 'ALL' || seasonOptions.length <= 1) return entries;
-    return entries.filter((e) => e.seasonLabel === activeSeason);
-  }, [entries, activeSeason, seasonOptions.length]);
+  const prioritizedEntries = useMemo(() => {
+    const storyBase = baseTitleKey(story.title);
+    return [...entries].sort((a, b) => {
+      const aVerified = a.verifiedChapter || a.fromCheckpoint?.includes('Ends at') ? 1 : 0;
+      const bVerified = b.verifiedChapter || b.fromCheckpoint?.includes('Ends at') ? 1 : 0;
+      if (aVerified !== bVerified) return bVerified - aVerified;
+      const aExact = baseTitleKey(a.targetTitle) === storyBase ? 1 : 0;
+      const bExact = baseTitleKey(b.targetTitle) === storyBase ? 1 : 0;
+      return bExact - aExact;
+    });
+  }, [entries, story.title]);
+
+  const filteredBySeason = useMemo(() => {
+    if (activeSeason === 'ALL' || seasonOptions.length <= 1) return prioritizedEntries;
+    return prioritizedEntries.filter((e) => e.seasonLabel === activeSeason);
+  }, [prioritizedEntries, activeSeason, seasonOptions.length]);
 
   if (!entries.length) return null;
 
@@ -365,43 +376,45 @@ export function CrossMediaContinuation({
   const heading = sourceWatchable ? 'From Screen to Page' : 'From Page to Screen';
 
   const sourceEntry = mounted ? getEntry(story.id) : undefined;
-  const isMultiple = visibleEntries.length > 1;
+  const visibleEntries = showAllExtras ? filteredBySeason : filteredBySeason.slice(0, 1);
+  const hiddenCount = Math.max(0, filteredBySeason.length - visibleEntries.length);
 
   return (
-    <section aria-labelledby="cross-media-heading" className="space-y-3.5">
+    <section aria-labelledby="cross-media-heading" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2
           id="cross-media-heading"
-          className="font-display text-xl font-semibold tracking-tight text-ink"
+          className="font-display text-xl font-semibold tracking-tight text-ink sm:text-2xl"
         >
           {heading}
         </h2>
 
-        {seasonOptions.length > 1 && (
-          <Select
-            aria-label="Select adaptation season"
-            size="sm"
-            value={activeSeason}
-            onValueChange={setSelectedSeason}
-            options={[
-              ...seasonOptions.map((s) => ({ value: s, label: s })),
-              { value: 'ALL', label: 'All seasons' },
-            ]}
-          />
-        )}
+        <div className="flex items-center gap-3">
+          {seasonOptions.length > 1 && (
+            <Select
+              aria-label="Select adaptation season"
+              size="sm"
+              value={activeSeason}
+              onValueChange={setSelectedSeason}
+              options={[
+                ...seasonOptions.map((s) => ({ value: s, label: s })),
+                { value: 'ALL', label: 'All seasons' },
+              ]}
+            />
+          )}
+          {filteredBySeason.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setShowAllExtras((v) => !v)}
+              className="text-xs font-medium text-muted transition-colors hover:text-accent"
+            >
+              {showAllExtras ? 'Show less' : `+${hiddenCount} more`}
+            </button>
+          )}
+        </div>
       </div>
 
-      <div
-        ref={isMultiple ? rail : undefined}
-        {...(isMultiple ? dragProps : {})}
-        className={
-          isMultiple
-            ? `no-scrollbar flex gap-4 overflow-x-auto pb-1 select-none [&_a]:[-webkit-user-drag:none] [&_img]:[-webkit-user-drag:none] [@media(pointer:coarse)]:snap-x [@media(pointer:coarse)]:snap-proximity ${
-                dragging ? 'cursor-grabbing' : 'cursor-grab'
-              }`
-            : 'space-y-3'
-        }
-      >
+      <div className="space-y-4">
         {visibleEntries.map((item) => {
           const targetWatchable = isWatchableMedia(item.targetMediaType);
           const targetEntry = mounted ? getEntry(item.targetId) : undefined;
@@ -410,8 +423,9 @@ export function CrossMediaContinuation({
 
           let ctaLabel = targetWatchable
             ? 'Watch adaptation'
-            : `Explore original ${item.targetMediaType}`;
+            : `Explore ${item.targetMediaType}`;
           let ctaHref = targetDetailsHref;
+          let isPrimaryCta = false;
 
           if (targetEntry && targetEntry.progress > 0 && targetEntry.status !== 'completed') {
             ctaLabel = targetWatchable
@@ -420,6 +434,7 @@ export function CrossMediaContinuation({
                 : `Continue episode ${targetEntry.progress}`
               : `Continue chapter ${targetEntry.progress}`;
             ctaHref = targetOpenHref;
+            isPrimaryCta = true;
           } else if (
             !targetWatchable &&
             item.verifiedChapter &&
@@ -430,6 +445,7 @@ export function CrossMediaContinuation({
           ) {
             ctaLabel = `Read chapter ${item.verifiedChapter}`;
             ctaHref = `${targetOpenHref}&chapter=${item.verifiedChapter}`;
+            isPrimaryCta = true;
           } else if (targetWatchable && item.targetStatus !== 'upcoming') {
             ctaHref = targetOpenHref;
           }
@@ -439,13 +455,11 @@ export function CrossMediaContinuation({
           return (
             <div
               key={item.id}
-              className={`flex flex-col gap-4 border-t border-border-subtle py-4 sm:flex-row sm:items-center sm:justify-between ${
-                isMultiple ? 'w-[88%] max-w-2xl shrink-0 snap-start pr-4 sm:w-[78%]' : 'w-full'
-              }`}
+              className="flex flex-col gap-4 py-1 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="flex min-w-0 items-center gap-5">
-                <div className="flex shrink-0 items-center -space-x-3 py-1 pl-1">
-                  <div className="relative aspect-[2/3] w-12 -rotate-3 overflow-hidden rounded-md bg-bg shadow-[0_6px_16px_-6px_rgba(0,0,0,0.45)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 sm:w-14">
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="flex shrink-0 items-center -space-x-3 py-0.5 pl-1">
+                  <div className="relative aspect-[2/3] w-11 -rotate-3 overflow-hidden rounded-md bg-bg shadow-[0_6px_16px_-6px_rgba(0,0,0,0.45)] ring-1 ring-inset ring-[var(--overlay-ink)]/10 sm:w-12">
                     <SafeCoverImage
                       src={story.coverImage}
                       alt={story.title}
@@ -456,7 +470,7 @@ export function CrossMediaContinuation({
                   </div>
                   <Link
                     href={targetDetailsHref}
-                    className="relative z-10 aspect-[2/3] w-12 rotate-2 overflow-hidden rounded-md bg-bg shadow-[0_10px_24px_-8px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-[var(--overlay-ink)]/15 transition-transform duration-200 hover:rotate-0 hover:scale-105 sm:w-14"
+                    className="relative z-10 aspect-[2/3] w-11 rotate-2 overflow-hidden rounded-md bg-bg shadow-[0_10px_24px_-8px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-[var(--overlay-ink)]/15 transition-transform duration-200 hover:rotate-0 hover:scale-105 sm:w-12"
                   >
                     <SafeCoverImage
                       src={item.targetCover}
@@ -471,12 +485,12 @@ export function CrossMediaContinuation({
                 <div className="min-w-0 flex-1 space-y-1">
                   <Link
                     href={targetDetailsHref}
-                    className="block truncate font-display text-base font-semibold text-ink transition-colors duration-150 hover:text-accent"
+                    className="block truncate font-display text-[17px] font-semibold leading-snug text-ink transition-colors duration-150 hover:text-accent"
                   >
                     {item.targetTitle}
                   </Link>
                   {(item.fromCheckpoint || item.toCheckpoint) && (
-                    <p className="text-xs text-muted">
+                    <p className="text-xs leading-relaxed text-muted">
                       {item.fromCheckpoint && <span>{item.fromCheckpoint}</span>}
                       {item.fromCheckpoint && item.toCheckpoint && (
                         <span className="mx-1.5 text-accent">→</span>
@@ -490,7 +504,7 @@ export function CrossMediaContinuation({
                             {item.toCheckpoint}
                           </Link>
                         ) : (
-                          <span className="font-medium text-ink">{item.toCheckpoint}</span>
+                          <span className="font-medium text-ink/90">{item.toCheckpoint}</span>
                         )
                       )}
                     </p>
@@ -506,9 +520,13 @@ export function CrossMediaContinuation({
               <div className="shrink-0">
                 <Link
                   href={ctaHref}
-                  className={buttonClasses({ className: 'min-h-10 w-full whitespace-nowrap px-4 text-xs sm:w-auto' })}
+                  className={
+                    isPrimaryCta
+                      ? 'inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-accent px-5 text-xs font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover sm:w-auto'
+                      : 'inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-surface/65 px-5 text-xs font-medium text-ink transition-colors duration-150 hover:border-accent/60 hover:text-accent sm:w-auto'
+                  }
                 >
-                  <Icon size={14} aria-hidden="true" />
+                  <Icon size={13.5} aria-hidden="true" />
                   <span>{ctaLabel}</span>
                 </Link>
               </div>

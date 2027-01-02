@@ -204,6 +204,41 @@ function buildSourceUrl(origin: string, path: string, fileId: string) {
   return endpoint;
 }
 
+const SCRIPT_CACHE_TTL_MS = 15 * 60 * 1000;
+const scriptCache = new Map<string, { text: string | null; expiresAt: number }>();
+const scriptInFlight = new Map<string, Promise<string | null>>();
+const signingKeyCache = new Map<string, { key: string | null; expiresAt: number }>();
+const routesCache = new Map<string, { legacy: string | null; modern: string | null; expiresAt: number }>();
+
+async function fetchCachedScript(url: string, referer: string): Promise<string | null> {
+  const now = Date.now();
+  const cached = scriptCache.get(url);
+  if (cached && cached.expiresAt > now) return cached.text;
+
+  const existing = scriptInFlight.get(url);
+  if (existing) return existing;
+
+  const pending = (async () => {
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': DEFAULT_USER_AGENT, Referer: referer },
+        signal: AbortSignal.timeout(6000),
+      });
+      const text = res.ok ? await res.text() : null;
+      scriptCache.set(url, { text, expiresAt: Date.now() + (text ? SCRIPT_CACHE_TTL_MS : 2 * 60 * 1000) });
+      return text;
+    } catch {
+      scriptCache.set(url, { text: null, expiresAt: Date.now() + 2 * 60 * 1000 });
+      return null;
+    } finally {
+      scriptInFlight.delete(url);
+    }
+  })();
+
+  scriptInFlight.set(url, pending);
+  return pending;
+}
+
 export async function extractMegaPlayDetails(
   embedUrl: string,
   referer?: string
@@ -223,33 +258,57 @@ export async function extractMegaPlayDetails(
   const fileId = pageHtml.match(/data-id=["']([^"']+)["']/i)?.[1];
   if (!fileId) throw new Error('MegaPlay file id not found');
 
-  const scriptUrls = [...pageHtml.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map(
-    (match) => new URL(match[1], pageUrl).href
+  const sameOriginScripts = [...pageHtml.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
+    .map((match) => new URL(match[1], pageUrl))
+    .filter((u) => u.origin === pageUrl.origin)
+    .map((u) => u.href);
+  const priorityScripts = sameOriginScripts.filter((u) =>
+    /\/(?:e1-player|newclient|app\.main)/i.test(u)
   );
-  const scripts = await Promise.all(
-    scriptUrls.map(async (url) => {
-      try {
-        const res = await fetch(url, {
-          headers: { 'User-Agent': DEFAULT_USER_AGENT, Referer: pageUrl.href },
-          signal: AbortSignal.timeout(6000),
-        });
-        return res.ok ? await res.text() : null;
-      } catch {
-        return null;
-      }
-    })
-  );
+  const remainingScripts = sameOriginScripts.filter((u) => !priorityScripts.includes(u));
 
-  const script = scripts.find(
+  let scriptUrls = priorityScripts.length ? priorityScripts : sameOriginScripts;
+  let scripts = await Promise.all(scriptUrls.map((url) => fetchCachedScript(url, pageUrl.href)));
+
+  let scriptIdx = scripts.findIndex(
     (value): value is string => !!value && /getSources/i.test(value) && /AES-CBC/i.test(value)
   );
-  const signingScript = scripts.find(
+  let signingIdx = scripts.findIndex(
     (value): value is string =>
       !!value && value.includes('[a-f0-9]{32}') && value.includes('token=')
   );
+  if ((scriptIdx < 0 || signingIdx < 0) && priorityScripts.length && remainingScripts.length) {
+    const extraScripts = await Promise.all(
+      remainingScripts.map((url) => fetchCachedScript(url, pageUrl.href))
+    );
+    scriptUrls = [...scriptUrls, ...remainingScripts];
+    scripts = [...scripts, ...extraScripts];
+    if (scriptIdx < 0) {
+      scriptIdx = scripts.findIndex(
+        (value): value is string => !!value && /getSources/i.test(value) && /AES-CBC/i.test(value)
+      );
+    }
+    if (signingIdx < 0) {
+      signingIdx = scripts.findIndex(
+        (value): value is string =>
+          !!value && value.includes('[a-f0-9]{32}') && value.includes('token=')
+      );
+    }
+  }
+  const script = scriptIdx >= 0 ? scripts[scriptIdx] : null;
+  const scriptUrl = scriptIdx >= 0 ? scriptUrls[scriptIdx] : '';
+  const signingScript = signingIdx >= 0 ? scripts[signingIdx] : null;
+  const signingUrl = signingIdx >= 0 ? scriptUrls[signingIdx] : '';
   if (!script) throw new Error('MegaPlay client script not found');
 
-  const { legacy, modern } = getMegaPlayRoutes(script);
+  const now = Date.now();
+  let routes = scriptUrl ? routesCache.get(scriptUrl) : undefined;
+  if (!routes || routes.expiresAt <= now) {
+    const parsed = getMegaPlayRoutes(script);
+    routes = { ...parsed, expiresAt: now + SCRIPT_CACHE_TTL_MS };
+    if (scriptUrl) routesCache.set(scriptUrl, routes);
+  }
+  const { legacy, modern } = routes;
   if (!legacy && !modern) throw new Error('MegaPlay source routes not found');
 
   const sourceHeaders = {
@@ -279,16 +338,29 @@ export async function extractMegaPlayDetails(
     }
   };
 
-  const [modernData, legacyData] = await Promise.all([fetchSource(modern), fetchSource(legacy)]);
-  const signingKey = signingScript ? getMegaPlaySigningKey(signingScript) : null;
+  let signingKey: string | null = null;
+  if (signingScript) {
+    const cachedKey = signingUrl ? signingKeyCache.get(signingUrl) : undefined;
+    if (cachedKey && cachedKey.expiresAt > now) {
+      signingKey = cachedKey.key;
+    } else {
+      signingKey = getMegaPlaySigningKey(signingScript);
+      if (signingUrl) signingKeyCache.set(signingUrl, { key: signingKey, expiresAt: now + SCRIPT_CACHE_TTL_MS });
+    }
+  }
+
+  const modernData = await fetchSource(modern);
   const modernUrl = signMegaPlayUrl(
     modernData?.sources?.file ?? decryptMegaPlaySource(modernData?.enc, script),
     signingKey
   );
-  const legacyUrl = signMegaPlayUrl(
-    legacyData?.sources?.file ?? decryptMegaPlaySource(legacyData?.enc, script),
-    signingKey
-  );
+  const legacyData = !modernUrl ? await fetchSource(legacy) : null;
+  const legacyUrl = !modernUrl
+    ? signMegaPlayUrl(
+        legacyData?.sources?.file ?? decryptMegaPlaySource(legacyData?.enc, script),
+        signingKey
+      )
+    : null;
 
   const rawSources: { url: string; variant: 'modern' | 'legacy' }[] = [];
   if (modernUrl) rawSources.push({ url: modernUrl, variant: 'modern' });

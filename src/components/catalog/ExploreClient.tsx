@@ -175,9 +175,9 @@ export function ExploreClient({ initialStories, fixedMedia }: { initialStories: 
     setSort((params.get('sort') as CatalogSort) || 'recommended');
   }, [initialQs, fixedMedia, fixedCatalogMedia]);
 
-  // Debounce search query (300ms)
+  // Debounce search query (420ms) to avoid bursting upstream APIs while typing
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(query), 300);
+    const timer = setTimeout(() => setDebouncedQuery(query), 420);
     return () => clearTimeout(timer);
   }, [query]);
 

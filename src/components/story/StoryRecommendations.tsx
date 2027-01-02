@@ -51,7 +51,7 @@ export function StoryRecommendations({
               aria-label="Scroll recommendations left"
               disabled={!canScrollLeft}
               onClick={() => scroll(-1)}
-              className="pk-touch-target flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
+              className="pk-touch-target flex h-8 w-8 items-center justify-center rounded-full border border-border-subtle bg-surface/60 text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -60,7 +60,7 @@ export function StoryRecommendations({
               aria-label="Scroll recommendations right"
               disabled={!canScrollRight}
               onClick={() => scroll(1)}
-              className="pk-touch-target flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
+              className="pk-touch-target flex h-8 w-8 items-center justify-center rounded-full border border-border-subtle bg-surface/60 text-muted transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-35"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>

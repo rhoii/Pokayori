@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Gauge,
-  Globe,
   Maximize,
   Minimize,
   Music,
@@ -79,6 +78,14 @@ interface VideoControlsProps {
   options?: StreamOption[];
   selectedOption?: number;
   onSelectOption?: (index: number) => void;
+  sourceOptions?: Array<{ value: string; label: string; disabled?: boolean }>;
+  activeSourceValue?: string;
+  activeSourceLabel?: string;
+  onSourceChange?: (value: string) => void;
+  audio?: 'sub' | 'dub';
+  hasSub?: boolean;
+  hasDub?: boolean;
+  onAudioChange?: (audio: 'sub' | 'dub') => void;
   autoNext?: boolean;
   onAutoNextChange?: (auto: boolean) => void;
   autoplay?: boolean;
@@ -92,7 +99,7 @@ interface VideoControlsProps {
   outro?: { start: number; end: number } | null;
 }
 
-type ActiveMenu = 'none' | 'settings' | 'subtitles' | 'quality' | 'servers' | 'playback';
+type ActiveMenu = 'none' | 'settings' | 'sources' | 'subtitles' | 'quality' | 'servers' | 'playback';
 type SubStyle = SubStylePrefs;
 const subtitleKey = (track: SubtitleTrackOption) => `${track.language ?? ''}:${track.label}`;
 function findSubtitleTrack(tracks: SubtitleTrackOption[], preference: string) {
@@ -121,6 +128,14 @@ export function VideoControls({
   options = [],
   selectedOption = 0,
   onSelectOption,
+  sourceOptions = [],
+  activeSourceValue,
+  activeSourceLabel,
+  onSourceChange,
+  audio,
+  hasSub = false,
+  hasDub = false,
+  onAudioChange,
   autoNext,
   onAutoNextChange,
   autoplay,
@@ -675,7 +690,7 @@ export function VideoControls({
   const subtitleOverlayRef = useRef<HTMLDivElement>(null);
   const promptStackRef = useRef<HTMLDivElement>(null);
   const subtitleLayoutKey = JSON.stringify([cueText, activeTrack, subStyle]);
-  const hasPrompts = Boolean((resumeSeconds > 15 && (onResume || onStartOver)) || inIntro || inOutro);
+  const hasPrompts = Boolean(inIntro || inOutro);
 
   useLayoutEffect(() => {
     const stack = promptStackRef.current;
@@ -714,8 +729,12 @@ export function VideoControls({
       {cueText.length > 0 && activeTrack >= 0 && (
         <div
           ref={subtitleOverlayRef}
-          style={{ bottom: `${subStyle.position}%` }}
-          className="pointer-events-none absolute inset-x-4 z-[30] flex flex-col items-center gap-1 text-center"
+          style={{
+            bottom: controlsHidden
+              ? `${subStyle.position}%`
+              : `max(${subStyle.position}%, 4.75rem)`,
+          }}
+          className="pointer-events-none absolute inset-x-4 z-[30] flex flex-col items-center gap-1 text-center transition-[bottom] duration-200"
         >
           {cueText.map((line, i) => {
             const isMusic = /[♪♫♬]|\b(?:music|singing|song|bgm|instrumental)\b/i.test(line);
@@ -737,6 +756,31 @@ export function VideoControls({
               </span>
             );
           })}
+        </div>
+      )}
+      {menu === 'none' && resumeSeconds > 15 && (onResume || onStartOver) && (
+        <div className="pk-player-prompt pointer-events-auto absolute left-3 top-3 z-30 flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full border border-[#e59a52]/25 bg-[#17110d]/92 px-2.5 py-1 text-[11px] text-[#f4eadb] shadow-lg backdrop-blur-md">
+          <span className="truncate pl-1 font-medium text-[#e5d8c6]">
+            {formatPlaybackTime(resumeSeconds)}
+          </span>
+          {onResume && (
+            <button
+              type="button"
+              onClick={onResume}
+              className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-ink transition-opacity duration-150 hover:opacity-90 active:scale-95"
+            >
+              Resume
+            </button>
+          )}
+          {onStartOver && (
+            <button
+              type="button"
+              onClick={onStartOver}
+              className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium text-[#b8a590] transition-colors duration-150 hover:bg-white/10 hover:text-[#f4eadb] active:scale-95"
+            >
+              Start over
+            </button>
+          )}
         </div>
       )}
       {sleepRemainingSec > 0 && (
@@ -763,34 +807,69 @@ export function VideoControls({
           className="pointer-events-auto absolute inset-0 z-10"
         />
       )}
-      <div className="pk-player-chrome pointer-events-none absolute inset-x-0 bottom-0 z-40 flex flex-col justify-end p-3 pt-12 text-white"
+      <div className="pk-player-chrome pointer-events-none absolute inset-x-0 bottom-0 z-40 flex flex-col justify-end px-3.5 pb-3 pt-12 text-[#f6eee2]"
         data-controls-hidden={controlsHidden}>
-      <div aria-hidden="true" className="pk-chrome-shade pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-black/95 via-black/55 to-transparent" />
+      <div aria-hidden="true" className="pk-chrome-shade pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-[#0d0907]/95 via-[#0d0907]/50 to-transparent" />
       {menu !== 'none' && (
         <div
           data-player-menu="panel"
           style={{ maxHeight: 'max(5rem, min(65dvh, calc(56.25cqw - 6rem)))' }}
-          className="animate-pk-popover-up pointer-events-auto mb-3 ml-auto w-72 max-w-full overflow-y-auto overscroll-contain space-y-3 rounded-2xl border border-white/15 bg-zinc-950/95 p-3.5 text-xs shadow-2xl backdrop-blur-xl"
+          className="animate-pk-popover-up pointer-events-auto mb-2.5 ml-auto w-[17.5rem] max-w-full overflow-y-auto overscroll-contain rounded-xl border border-[#e59a52]/20 bg-[#17110d]/95 p-2 text-xs text-[#f4eadb] shadow-[0_18px_44px_-12px_rgba(0,0,0,0.75)] backdrop-blur-xl [scrollbar-color:rgba(229,154,82,0.28)_transparent] [scrollbar-width:thin]"
         >
-          {menu === 'quality' && (
-            <div className="space-y-2">
+          {menu === 'sources' && sourceOptions.length > 0 && (
+            <div className="space-y-1.5 p-1">
               <button
                 type="button"
                 onClick={() => setMenu('settings')}
-                className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 hover:text-white"
+                className="flex items-center gap-1 px-1 py-0.5 text-[11px] font-medium text-[#b8a590] transition-colors hover:text-[#f4eadb]"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Source
+              </button>
+              <div className="max-h-52 space-y-0.5 overflow-y-auto">
+                {sourceOptions.map((src) => {
+                  const active = src.value === activeSourceValue;
+                  return (
+                    <button
+                      key={src.value}
+                      type="button"
+                      disabled={src.disabled}
+                      onClick={() => {
+                        onSourceChange?.(src.value);
+                        setMenu('none');
+                      }}
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors disabled:opacity-40 ${
+                        active ? 'bg-accent font-semibold text-accent-ink' : 'hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span className="truncate">{src.label}</span>
+                      {active && <span>✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {menu === 'quality' && (
+            <div className="space-y-1.5 p-1">
+              <button
+                type="button"
+                onClick={() => setMenu('settings')}
+                className="flex items-center gap-1 px-1 py-0.5 text-[11px] font-medium text-[#b8a590] transition-colors hover:text-[#f4eadb]"
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Quality
               </button>
-              <div className="max-h-48 space-y-1 overflow-y-auto">
+              <div className="max-h-48 space-y-0.5 overflow-y-auto">
                 {activeLevels.length === 0 ? (
-                  <p className="px-2.5 py-2 text-[11px] text-zinc-300">
+                  <p className="px-2.5 py-2 text-[11px] text-[#b8a590]">
                     Only one quality is available for this stream.
                   </p>
                 ) : activeLevels.length === 1 ? (
-                  <div className="flex w-full items-center justify-between rounded-lg bg-accent px-2.5 py-1.5 text-left font-semibold text-black">
+                  <div className="flex w-full items-center justify-between rounded-lg bg-accent px-2.5 py-1.5 text-left font-semibold text-accent-ink">
                     <span>{activeLevels[0].label}</span>
-                    <span className="text-[10px] font-medium">Only quality</span>
+                    <span className="text-[10px] font-medium opacity-80">Only quality</span>
                   </div>
                 ) : (
                   <>
@@ -800,8 +879,8 @@ export function VideoControls({
                         onQualityChange(-1);
                         setMenu('none');
                       }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                        quality === -1 ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                        quality === -1 ? 'bg-accent font-semibold text-accent-ink' : 'hover:bg-white/[0.07]'
                       }`}
                     >
                       <span>{autoQualityLabel}</span>
@@ -815,8 +894,8 @@ export function VideoControls({
                           onQualityChange(lvl.index);
                           setMenu('none');
                         }}
-                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                          quality === lvl.index ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                          quality === lvl.index ? 'bg-accent font-semibold text-accent-ink' : 'hover:bg-white/[0.07]'
                         }`}
                       >
                         <span>{lvl.label}</span>
@@ -830,24 +909,24 @@ export function VideoControls({
           )}
 
           {menu === 'subtitles' && (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 p-1">
               <div className="space-y-1.5">
                 <button
                   type="button"
                   onClick={() => setMenu('settings')}
-                  className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 hover:text-white"
+                  className="flex items-center gap-1 px-1 py-0.5 text-[11px] font-medium text-[#b8a590] transition-colors hover:text-[#f4eadb]"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Subtitles / CC
+                  Subtitles
                 </button>
-                <div className="max-h-32 space-y-1 overflow-y-auto">
+                <div className="max-h-32 space-y-0.5 overflow-y-auto">
                   <button
                     type="button"
                     onClick={() => {
                       selectTrack(-1);
                     }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                      activeTrack === -1 ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                      activeTrack === -1 ? 'bg-accent font-semibold text-accent-ink' : 'hover:bg-white/[0.07]'
                     }`}
                   >
                     <span>Off</span>
@@ -862,9 +941,9 @@ export function VideoControls({
                       The selected subtitle is unavailable on this source. Choose another available track.
                     </p>
                   ) : subtitleLoading ? (
-                    <p role="status" className="px-2.5 py-1 text-[11px] text-zinc-300">Loading subtitles…</p>
+                    <p role="status" className="px-2.5 py-1 text-[11px] text-[#b8a590]">Loading subtitles…</p>
                   ) : null}
-                  {playlistTrackResolving && <p role="status" className="px-2.5 py-1 text-[11px] text-zinc-300">Checking this stream&apos;s subtitles…</p>}
+                  {playlistTrackResolving && <p role="status" className="px-2.5 py-1 text-[11px] text-[#b8a590]">Checking this stream&apos;s subtitles…</p>}
                   {availableTracks.map((track, idx) => (
                     <button
                       key={track.src}
@@ -872,8 +951,8 @@ export function VideoControls({
                       onClick={() => {
                         selectTrack(idx);
                       }}
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                      activeTrackLoaded && activeTrack === idx ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                      activeTrackLoaded && activeTrack === idx ? 'bg-accent font-semibold text-accent-ink' : 'hover:bg-white/[0.07]'
                       }`}
                     >
                       <span className="truncate">{track.label}</span>
@@ -883,11 +962,11 @@ export function VideoControls({
                 </div>
               </div>
 
-              <div className="space-y-2 border-t border-white/10 pt-2">
+              <div className="space-y-2 border-t border-white/[0.08] px-1 pt-2.5">
                 <label className="block space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  <div className="flex items-center justify-between text-[11px] text-[#b8a590]">
                     <span>Position</span>
-                    <span className="tabular-nums text-zinc-200">{subStyle.position}%</span>
+                    <span className="tabular-nums text-[#f4eadb]">{subStyle.position}%</span>
                   </div>
                   <input
                     type="range"
@@ -902,9 +981,9 @@ export function VideoControls({
                 </label>
 
                 <label className="block space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  <div className="flex items-center justify-between text-[11px] text-[#b8a590]">
                     <span>Size</span>
-                    <span className="tabular-nums text-zinc-200">{subStyle.size}px</span>
+                    <span className="tabular-nums text-[#f4eadb]">{subStyle.size}px</span>
                   </div>
                   <input
                     type="range"
@@ -919,9 +998,9 @@ export function VideoControls({
                 </label>
 
                 <label className="block space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                  <div className="flex items-center justify-between text-[11px] text-[#b8a590]">
                     <span>Background</span>
-                    <span className="tabular-nums text-zinc-200">{subStyle.bgOpacity}%</span>
+                    <span className="tabular-nums text-[#f4eadb]">{subStyle.bgOpacity}%</span>
                   </div>
                   <input
                     type="range"
@@ -935,7 +1014,7 @@ export function VideoControls({
                   />
                 </label>
 
-                <label className="flex cursor-pointer items-center justify-between rounded-lg bg-zinc-800 px-2.5 py-1.5 text-white">
+                <label className="flex cursor-pointer items-center justify-between rounded-lg bg-white/[0.05] px-2.5 py-1.5 text-[#f4eadb]">
                   <span>Bold</span>
                   <input
                     type="checkbox"
@@ -950,16 +1029,16 @@ export function VideoControls({
           )}
 
           {menu === 'servers' && options.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-1.5 p-1">
               <button
                 type="button"
                 onClick={() => setMenu('settings')}
-                className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 hover:text-white"
+                className="flex items-center gap-1 px-1 py-0.5 text-[11px] font-medium text-[#b8a590] transition-colors hover:text-[#f4eadb]"
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                Stream / Audio
+                Stream &amp; Audio
               </button>
-              <div className="max-h-48 space-y-1 overflow-y-auto">
+              <div className="max-h-48 space-y-0.5 overflow-y-auto">
                 {options.map((opt, idx) => (
                   <button
                     key={opt.label + idx}
@@ -968,8 +1047,8 @@ export function VideoControls({
                       onSelectOption?.(idx);
                       setMenu('none');
                     }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left ${
-                      selectedOption === idx ? 'bg-accent font-semibold text-black' : 'hover:bg-white/10'
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                      selectedOption === idx ? 'bg-accent font-semibold text-accent-ink' : 'hover:bg-white/[0.07]'
                     }`}
                   >
                     <span className="truncate">{opt.label}</span>
@@ -981,18 +1060,18 @@ export function VideoControls({
           )}
 
           {menu === 'playback' && (
-            <div className="space-y-3">
+            <div className="space-y-3 p-1">
               <button
                 type="button"
                 onClick={() => setMenu('settings')}
-                className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400 hover:text-white"
+                className="flex items-center gap-1 px-1 py-0.5 text-[11px] font-medium text-[#b8a590] transition-colors hover:text-[#f4eadb]"
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Playback Settings
               </button>
 
-              <div className="space-y-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Playback speed</p>
+              <div className="space-y-1.5 px-1">
+                <p className="text-[11px] text-[#b8a590]">Speed</p>
                 <div className="grid grid-cols-3 gap-1">
                   {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
                     <button
@@ -1000,7 +1079,7 @@ export function VideoControls({
                       type="button"
                       onClick={() => onSpeedChange(rate)}
                       className={`rounded-lg py-1.5 text-center font-medium transition-colors ${
-                        speed === rate ? 'bg-accent font-semibold text-black' : 'bg-white/5 text-zinc-200 hover:bg-white/10'
+                        speed === rate ? 'bg-accent font-semibold text-accent-ink' : 'bg-white/[0.05] text-[#e7dccb] hover:bg-white/[0.1]'
                       }`}
                     >
                       {rate === 1 ? '1x' : `${rate}x`}
@@ -1009,8 +1088,8 @@ export function VideoControls({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Seek interval</p>
+              <div className="space-y-1.5 px-1">
+                <p className="text-[11px] text-[#b8a590]">Seek interval</p>
                 <div className="grid grid-cols-4 gap-1">
                   {[5, 10, 15, 30].map((sec) => (
                     <button
@@ -1021,7 +1100,7 @@ export function VideoControls({
                         savePlayerPrefs({ skipStep: sec });
                       }}
                       className={`rounded-lg py-1.5 text-center font-medium transition-colors ${
-                        skipStep === sec ? 'bg-accent font-semibold text-black' : 'bg-white/5 text-zinc-200 hover:bg-white/10'
+                        skipStep === sec ? 'bg-accent font-semibold text-accent-ink' : 'bg-white/[0.05] text-[#e7dccb] hover:bg-white/[0.1]'
                       }`}
                     >
                       {sec}s
@@ -1031,7 +1110,7 @@ export function VideoControls({
               </div>
 
               {onAutoNextChange && (
-                <label className="flex cursor-pointer items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-zinc-200">
+                <label className="flex cursor-pointer items-center justify-between rounded-lg bg-white/[0.05] px-2.5 py-2 text-[#f4eadb]">
                   <span>Auto next episode</span>
                   <input
                     type="checkbox"
@@ -1043,7 +1122,7 @@ export function VideoControls({
               )}
 
               {onAutoplayChange && (
-                <label className="flex cursor-pointer items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-zinc-200">
+                <label className="flex cursor-pointer items-center justify-between rounded-lg bg-white/[0.05] px-2.5 py-2 text-[#f4eadb]">
                   <span>Autoplay on load</span>
                   <input
                     type="checkbox"
@@ -1054,10 +1133,8 @@ export function VideoControls({
                 </label>
               )}
 
-              <div className="space-y-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  Sleep timer
-                </p>
+              <div className="space-y-1.5 px-1">
+                <p className="text-[11px] text-[#b8a590]">Sleep timer</p>
                 <div className="grid grid-cols-5 gap-1">
                   {[0, 15, 30, 45, 60].map((mins) => (
                     <button
@@ -1066,8 +1143,8 @@ export function VideoControls({
                       onClick={() => setSleepMinutes(mins)}
                       className={`rounded-lg py-1.5 text-center font-medium transition-colors ${
                         sleepMinutes === mins
-                          ? 'bg-accent font-semibold text-black'
-                          : 'bg-white/5 text-zinc-200 hover:bg-white/10'
+                          ? 'bg-accent font-semibold text-accent-ink'
+                          : 'bg-white/[0.05] text-[#e7dccb] hover:bg-white/[0.1]'
                       }`}
                     >
                       {mins === 0 ? 'Off' : `${mins}m`}
@@ -1085,143 +1162,171 @@ export function VideoControls({
                 ? 'Unavailable on source'
               : activeTrackLoaded && availableTracks[activeTrack] ? availableTracks[activeTrack].label : subtitleLoading ? 'Loading…' : 'Off';
             const activeServerLabel = options[selectedOption]?.label || 'Default';
+            const qualitySummary = activeLevels.length === 0 ? 'Single quality' : currentQualityLabel;
             return (
-              <div className="space-y-3">
-                {/* 2x2 Quick Tiles (Catflix-inspired, Pokayori themed) */}
-                <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-0.5">
+                {sourceOptions.length > 0 && onSourceChange && (
                   <button
                     type="button"
-                    onClick={() => setMenu('quality')}
-                    className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08]"
+                    onClick={() => setMenu('sources')}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
                   >
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-zinc-400">
-                      <span className="rounded bg-white/15 px-1 py-0.5 text-[9px] font-bold text-zinc-200">HD</span>
-                      Quality
+                    <span className="inline-flex shrink-0 items-center gap-2 text-[#f4eadb]">
+                      <Server className="h-3.5 w-3.5 text-[#b8a590]" aria-hidden="true" />
+                      Source
                     </span>
-                    <span className="w-full truncate font-semibold text-white">
-                      {activeLevels.length === 0 ? 'Single quality' : currentQualityLabel}
+                    <span className="inline-flex min-w-0 items-center gap-1 text-[#b8a590]">
+                      <span className="truncate">{activeSourceLabel || 'Automatic'}</span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
                     </span>
                   </button>
+                )}
 
-                  <button
-                    type="button"
-                    disabled={options.length <= 1 || !onSelectOption}
-                    onClick={() => setMenu('servers')}
-                    className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08] disabled:opacity-50"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-zinc-400">
-                      <Globe className="h-3 w-3" aria-hidden="true" />
-                      Server
+                {hasSub && hasDub && onAudioChange && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5">
+                    <span className="inline-flex shrink-0 items-center gap-2 text-[#f4eadb]">
+                      <Volume2 className="h-3.5 w-3.5 text-[#b8a590]" aria-hidden="true" />
+                      Audio
                     </span>
-                    <span className="w-full truncate font-semibold text-white">{activeServerLabel}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={availableTracks.length === 0 && !subtitleUnavailable && !subtitleLoadError && !playlistTrackResolving}
-                    onClick={() => setMenu('subtitles')}
-                    className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08] disabled:opacity-50"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-zinc-400">
-                      <Subtitles className="h-3 w-3" aria-hidden="true" />
-                      Subtitles
-                    </span>
-                    <span className="w-full truncate font-semibold text-white">{activeTrackLabel}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setMenu('playback')}
-                    className="flex flex-col items-start gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-left transition-colors hover:border-accent/50 hover:bg-white/[0.08]"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-zinc-400">
-                      <Gauge className="h-3 w-3" aria-hidden="true" />
-                      Speed
-                    </span>
-                    <span className="w-full truncate font-semibold text-white">
-                      {speed === 1 ? 'Normal (1x)' : `${speed}x`}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Action & Toggle Rows */}
-                <div className="space-y-1 border-t border-white/10 pt-2">
-                  {availableTracks.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => selectTrack(activeTrack >= 0 ? -1 : 0)}
-                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-zinc-100 transition-colors hover:bg-white/[0.06]"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Subtitles className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                        Enable Subtitles
-                      </span>
-                      <span
-                        className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                          activeTrackLoaded ? 'bg-accent' : 'bg-zinc-700'
+                    <div role="group" aria-label="Audio language" className="inline-flex rounded-full bg-white/[0.07] p-0.5">
+                      <button
+                        type="button"
+                        aria-pressed={audio !== 'dub'}
+                        onClick={() => onAudioChange('sub')}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                          audio !== 'dub' ? 'bg-accent text-accent-ink font-semibold' : 'text-[#c9b8a3] hover:text-[#f4eadb]'
                         }`}
                       >
-                        <span
-                          className={`h-3 w-3 rounded-full bg-white shadow transition-transform ${
-                            activeTrackLoaded ? 'translate-x-3.5' : 'translate-x-0.5'
-                          }`}
-                        />
-                      </span>
-                    </button>
-                  )}
+                        Sub
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={audio === 'dub'}
+                        onClick={() => onAudioChange('dub')}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                          audio === 'dub' ? 'bg-accent text-accent-ink font-semibold' : 'text-[#c9b8a3] hover:text-[#f4eadb]'
+                        }`}
+                      >
+                        Dub
+                      </button>
+                    </div>
+                  </div>
+                )}
 
+                <button
+                  type="button"
+                  onClick={() => setMenu('quality')}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
+                >
+                  <span className="inline-flex shrink-0 items-center gap-2 text-[#f4eadb]">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#b8a590]" aria-hidden="true" />
+                    Quality
+                  </span>
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[#b8a590]">
+                    <span className="truncate">{qualitySummary}</span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={availableTracks.length === 0 && !subtitleUnavailable && !subtitleLoadError && !playlistTrackResolving}
+                  onClick={() => setMenu('subtitles')}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07] disabled:opacity-45"
+                >
+                  <span className="inline-flex shrink-0 items-center gap-2 text-[#f4eadb]">
+                    <Subtitles className="h-3.5 w-3.5 text-[#b8a590]" aria-hidden="true" />
+                    Subtitles
+                  </span>
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[#b8a590]">
+                    <span className="truncate">{activeTrackLabel}</span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                  </span>
+                </button>
+
+                {options.length > 1 && onSelectOption && (
                   <button
                     type="button"
-                    onClick={() => setMenu('playback')}
-                    className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-zinc-100 transition-colors hover:bg-white/[0.06]"
+                    onClick={() => setMenu('servers')}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
                   >
-                    <span className="inline-flex items-center gap-2">
-                      <Gauge className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                      Playback Settings
+                    <span className="inline-flex shrink-0 items-center gap-2 text-[#f4eadb]">
+                      <Server className="h-3.5 w-3.5 text-[#b8a590]" aria-hidden="true" />
+                      Stream
                     </span>
-                    <ChevronRight className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+                    <span className="inline-flex min-w-0 items-center gap-1 text-[#b8a590]">
+                      <span className="truncate">{activeServerLabel}</span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                    </span>
                   </button>
+                )}
 
-                  {availableTracks.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setMenu('subtitles')}
-                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-zinc-100 transition-colors hover:bg-white/[0.06]"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                        Subtitle Settings
-                      </span>
-                      <ChevronRight className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                    </button>
-                  )}
+                <button
+                  type="button"
+                  onClick={() => setMenu('playback')}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
+                >
+                  <span className="inline-flex shrink-0 items-center gap-2 text-[#f4eadb]">
+                    <Gauge className="h-3.5 w-3.5 text-[#b8a590]" aria-hidden="true" />
+                    Playback Settings
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[#b8a590]">
+                    <span className="tabular-nums">{speed === 1 ? '1x' : `${speed}x`}</span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                  </span>
+                </button>
 
+                <div className="my-1 border-t border-white/[0.08]" />
+
+                {onAutoNextChange && (
                   <button
                     type="button"
-                    onClick={() => {
-                      const next = !autoSkip;
-                      setAutoSkip(next);
-                      savePlayerPrefs({ autoSkip: next });
-                    }}
-                    className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-zinc-100 transition-colors hover:bg-white/[0.06]"
+                    onClick={() => onAutoNextChange(!autoNext)}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
                   >
-                    <span className="inline-flex items-center gap-2">
-                      <SkipForward className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                      Auto-skip OP / ED
+                    <span className="inline-flex items-center gap-2 text-[#f4eadb]">
+                      <Play className="h-3.5 w-3.5 text-[#b8a590]" aria-hidden="true" />
+                      Auto next
                     </span>
                     <span
-                      className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                        autoSkip ? 'bg-accent' : 'bg-zinc-700'
+                      className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                        autoNext ? 'bg-accent' : 'bg-white/20'
                       }`}
                     >
                       <span
-                        className={`h-3 w-3 rounded-full bg-white shadow transition-transform ${
-                          autoSkip ? 'translate-x-3.5' : 'translate-x-0.5'
+                        className={`h-3 w-3 rounded-full bg-[#fdf8f1] shadow transition-transform ${
+                          autoNext ? 'translate-x-3.5' : 'translate-x-0.5'
                         }`}
                       />
                     </span>
                   </button>
-                </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !autoSkip;
+                    setAutoSkip(next);
+                    savePlayerPrefs({ autoSkip: next });
+                  }}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
+                >
+                  <span className="inline-flex items-center gap-2 text-[#f4eadb]">
+                    <SkipForward className="h-3.5 w-3.5 text-[#b8a590]" aria-hidden="true" />
+                    Auto-skip OP / ED
+                  </span>
+                  <span
+                    className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                      autoSkip ? 'bg-accent' : 'bg-white/20'
+                    }`}
+                  >
+                    <span
+                      className={`h-3 w-3 rounded-full bg-[#fdf8f1] shadow transition-transform ${
+                        autoSkip ? 'translate-x-3.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </span>
+                </button>
               </div>
             );
           })()}
@@ -1230,42 +1335,17 @@ export function VideoControls({
 
       <div className="pointer-events-auto flex flex-col gap-2">
         <div className="pk-timeline relative">
-      {((resumeSeconds > 15 && (onResume || onStartOver)) || inIntro || inOutro) && (
+      {menu === 'none' && (inIntro || inOutro) && (
       <div ref={promptStackRef} className="pk-prompt-stack pointer-events-none absolute inset-x-0 z-30 flex flex-wrap items-end gap-2"
       >
-      {resumeSeconds > 15 && (onResume || onStartOver) && (
-        <div className="pk-player-prompt pointer-events-auto flex flex-wrap items-center gap-2 rounded-lg border border-white/15 bg-zinc-950/90 px-3 py-2 text-xs text-[#f4e7d4] shadow-lg">
-          <span className="font-medium">Resume from {formatPlaybackTime(resumeSeconds)}</span>
-          {onResume && (
-            <button
-              type="button"
-              onClick={onResume}
-              className="rounded-lg bg-accent px-2.5 py-1 font-semibold text-black transition-all duration-150 hover:opacity-90 active:scale-95"
-            >
-              Resume
-            </button>
-          )}
-          {onStartOver && (
-            <button
-              type="button"
-              onClick={onStartOver}
-              className="rounded-lg bg-white/10 px-2.5 py-1 font-medium text-zinc-200 transition-all duration-150 hover:bg-white/20 active:scale-95"
-            >
-              Start over
-            </button>
-          )}
-        </div>
-      )}
-      {(inIntro || inOutro) && (
         <button
           type="button"
           onClick={() => skipTo(inIntro ? intro!.end : outro!.end)}
-          className="pk-player-prompt pointer-events-auto ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#e8a65c66] bg-zinc-950/90 px-3 py-2 text-xs font-semibold text-[#efb66e] shadow-lg transition-colors duration-150 hover:bg-accent hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="pk-player-prompt pointer-events-auto ml-auto inline-flex items-center gap-1.5 rounded-full border border-[#e59a52]/40 bg-[#17110d]/90 px-3 py-1.5 text-xs font-semibold text-accent shadow-lg backdrop-blur-md transition-colors duration-150 hover:bg-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <span>{inIntro ? 'Skip Intro' : 'Skip Outro'}</span>
           <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
-      )}
       </div>
       )}
         <div className="pk-timeline-track relative flex h-3 w-full items-center">
@@ -1307,7 +1387,7 @@ export function VideoControls({
                     aria-hidden="true"
                     title={seg.label}
                     style={{ left: `${startPct}%`, width: `${widthPct}%` }}
-                    className="pointer-events-none absolute top-1/2 z-20 h-1 -translate-y-1/2 rounded-full bg-sky-400/90"
+                    className="pointer-events-none absolute top-1/2 z-[3] h-[3px] -translate-y-1/2 rounded-full bg-[#f5dcb0]/90"
                   />
                 );
               })}
@@ -1321,18 +1401,18 @@ export function VideoControls({
             onChange={(e) => {
               if (videoRef.current) videoRef.current.currentTime = +e.target.value;
             }}
-            className="pk-seek-range absolute inset-0 z-10 h-3 w-full cursor-pointer bg-transparent accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="pk-seek-range absolute inset-0 z-20 h-3 w-full cursor-pointer bg-transparent accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           />
         </div>
 
         </div>
-        <div className="pk-native-video-controls pk-playback-controls flex items-center gap-1.5 text-xs">
+        <div className="pk-native-video-controls pk-playback-controls flex items-center gap-1 text-xs">
           <button
             type="button"
             aria-label={playing ? 'Pause' : 'Play'}
             data-player-primary
             onClick={togglePlay}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/12 text-[#fdf8f1] transition-colors hover:bg-white/22"
           >
             {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
           </button>
@@ -1342,10 +1422,10 @@ export function VideoControls({
             aria-label={`Rewind ${skipStep} seconds`}
             title={`Rewind ${skipStep}s (←)`}
             onClick={() => seekBy(-skipStep)}
-            className="pk-seek-step flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
+            className="pk-seek-step flex h-8 items-center gap-0.5 rounded-full px-2 text-[#f0e5d4] transition-colors hover:bg-white/12"
           >
-            <RotateCcw className="h-4 w-4" />
-            <span className="text-[10px] font-semibold">{skipStep}</span>
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="text-[10px] font-semibold tabular-nums">{skipStep}</span>
           </button>
 
           <button
@@ -1353,13 +1433,13 @@ export function VideoControls({
             aria-label={`Forward ${skipStep} seconds`}
             title={`Forward ${skipStep}s (→)`}
             onClick={() => seekBy(skipStep)}
-            className="pk-seek-step flex h-8 items-center gap-0.5 rounded-full px-1.5 hover:bg-white/15"
+            className="pk-seek-step flex h-8 items-center gap-0.5 rounded-full px-2 text-[#f0e5d4] transition-colors hover:bg-white/12"
           >
-            <RotateCw className="h-4 w-4" />
-            <span className="text-[10px] font-semibold">{skipStep}</span>
+            <RotateCw className="h-3.5 w-3.5" />
+            <span className="text-[10px] font-semibold tabular-nums">{skipStep}</span>
           </button>
 
-          <button type="button" aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute} className="rounded p-1.5 hover:bg-white/15">
+          <button type="button" aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute} className="flex h-8 w-8 items-center justify-center rounded-full text-[#f0e5d4] transition-colors hover:bg-white/12">
             {muted || volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
           <input
@@ -1378,29 +1458,11 @@ export function VideoControls({
             className="pk-volume hidden h-1 w-16 cursor-pointer accent-accent sm:block"
           />
 
-          <span className="ml-1 whitespace-nowrap tabular-nums text-zinc-200">
-            {formatPlaybackTime(currentTime)} / {formatPlaybackTime(duration)}
+          <span className="ml-1.5 whitespace-nowrap text-[11.5px] tabular-nums text-[#e5d8c6]">
+            {formatPlaybackTime(currentTime)} <span className="opacity-45">/</span> {formatPlaybackTime(duration)}
           </span>
 
-          <div data-player-menu="triggers" className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Quality"
-              title="Quality"
-              onClick={() => toggleMenu('quality')}
-              className={`rounded px-1.5 py-1 text-[10px] font-bold tracking-wide transition-all duration-150 hover:bg-white/15 active:scale-95 ${
-                menu === 'quality' ? 'bg-accent text-black' : 'border border-white/25 text-zinc-100'
-              }`}
-            >
-              {activeLevels.length === 0
-                ? 'HD'
-                : activeLevels.length === 1
-                  ? activeLevels[0].label
-                  : quality === -1
-                    ? (activeQualityLabel ?? 'Auto')
-                    : currentQualityLabel}
-            </button>
-
+          <div data-player-menu="triggers" className="ml-auto flex items-center gap-0.5">
             {(availableTracks.length > 0 || subtitleUnavailable || subtitleLoadError || playlistTrackResolving) && (
               <button
                 type="button"
@@ -1408,24 +1470,11 @@ export function VideoControls({
                 title="Subtitles (C)"
                 aria-expanded={menu === 'subtitles'}
                 onClick={() => toggleMenu('subtitles')}
-                className={`rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 ${
-                  menu === 'subtitles' || activeTrackLoaded ? 'text-accent' : 'text-zinc-300'
+                className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/12 active:scale-95 ${
+                  menu === 'subtitles' || activeTrackLoaded ? 'text-accent' : 'text-[#e5d8c6]'
                 }`}
               >
                 <Subtitles className="h-4 w-4" />
-              </button>
-            )}
-
-            {options.length > 1 && onSelectOption && (
-              <button
-                type="button"
-                aria-label="Servers and audio"
-                title="Stream / Audio"
-                aria-expanded={menu === 'servers'}
-                onClick={() => toggleMenu('servers')}
-                className={`rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 ${menu === 'servers' ? 'text-accent' : 'text-zinc-200'}`}
-              >
-                <Server className="h-4 w-4" />
               </button>
             )}
 
@@ -1435,13 +1484,13 @@ export function VideoControls({
               title="Settings"
               aria-expanded={menu === 'settings'}
               onClick={() => toggleMenu('settings')}
-              className={`rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 ${menu === 'settings' ? 'text-accent' : 'text-zinc-200'}`}
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/12 active:scale-95 ${menu !== 'none' && menu !== 'subtitles' ? 'text-accent' : 'text-[#e5d8c6]'}`}
             >
               <Settings className="h-4 w-4" />
             </button>
 
             {pipSupported && (
-              <button type="button" aria-label="Picture in picture" title="Picture in picture" onClick={togglePiP} className="rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95">
+              <button type="button" aria-label="Picture in picture" title="Picture in picture" onClick={togglePiP} className="flex h-8 w-8 items-center justify-center rounded-full text-[#e5d8c6] transition-colors hover:bg-white/12 active:scale-95">
                 <PictureInPicture2 className="h-4 w-4" />
               </button>
             )}
@@ -1453,8 +1502,8 @@ export function VideoControls({
                 aria-pressed={theaterMode}
                 title="Theater mode (T)"
                 onClick={onToggleTheater}
-                className={`hidden rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95 lg:inline-flex ${
-                  theaterMode ? 'text-accent' : 'text-zinc-200'
+                className={`hidden h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/12 active:scale-95 lg:inline-flex ${
+                  theaterMode ? 'text-accent' : 'text-[#e5d8c6]'
                 }`}
               >
                 <RectangleHorizontal className="h-4 w-4" />
@@ -1466,7 +1515,7 @@ export function VideoControls({
               aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
               title="Fullscreen (F)"
               onClick={toggleFullscreen}
-              className="rounded p-1.5 transition-all duration-150 hover:bg-white/15 active:scale-95"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[#e5d8c6] transition-colors hover:bg-white/12 active:scale-95"
             >
               {fullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>

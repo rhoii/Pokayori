@@ -1,5 +1,5 @@
 import { load } from 'cheerio';
-import { megaPlayUrl, megaVidUrl } from '@/lib/media/providers';
+import { megaPlayUrl } from '@/lib/media/providers';
 import { extractMegaPlayDetails } from '@/lib/scraper/megaplay';
 
 const ANIKOTO_BASE = 'https://anikototv.to';
@@ -181,61 +181,73 @@ export async function resolveAnikoto(
   mal?: number,
   includeSkipMetadata = true
 ) {
-  const names = [...new Set([title, alternative].filter((s): s is string => !!s?.trim()))];
-  const accepted = new Set(names.map(normalize).filter(Boolean));
-  const cacheKey = `${names[0] || ''}:${mal || 0}`.toLowerCase();
+  const hasDirectMal = Boolean(mal && Number.isSafeInteger(mal) && mal > 0);
+  let resolvedMal = hasDirectMal ? Number(mal) : 0;
+  let link: string | undefined;
+  let totalEpisodes: number | undefined;
 
-  let cached = seriesCache.get(cacheKey);
-  if (!cached || cached.expiresAt <= Date.now()) {
-    const ddns = await resolveViaDdns(names, accepted, mal);
-    if (ddns) {
-      cached = { ...ddns, expiresAt: Date.now() + CACHE_TTL_MS };
+  // When MAL ID is already known, skip slow sequential DDNS/HTML slug scraping
+  // and extract the HLS stream directly.
+  if (!hasDirectMal) {
+    const names = [...new Set([title, alternative].filter((s): s is string => !!s?.trim()))];
+    const accepted = new Set(names.map(normalize).filter(Boolean));
+    const cacheKey = `${names[0] || ''}:${mal || 0}`.toLowerCase();
+
+    let cached = seriesCache.get(cacheKey);
+    if (!cached || cached.expiresAt <= Date.now()) {
+      const ddns = await resolveViaDdns(names, accepted, mal);
+      if (ddns) {
+        cached = { ...ddns, expiresAt: Date.now() + CACHE_TTL_MS };
+        seriesCache.set(cacheKey, cached);
+      }
+    }
+    if (!cached || cached.expiresAt <= Date.now()) {
+      let slug = '';
+      for (const name of names.slice(0, 2)) {
+        const res = await fetch(`${ANIKOTO_BASE}/filter?keyword=${encodeURIComponent(name)}`, {
+          headers: HEADERS,
+          signal: AbortSignal.timeout(7000),
+          cache: 'no-store',
+        });
+        if (!res.ok) continue;
+        const candidates = extractAnikotoCandidates(await res.text());
+        if (!candidates.length) continue;
+        const exact = candidates.find((c) => c.title && accepted.has(normalize(c.title)));
+        const loose = exact ?? candidates.find((c) => isTitleMatch(c.title, accepted));
+        slug = loose?.slug || '';
+        if (slug) break;
+      }
+      if (!slug) return null;
+
+      const dataId = await resolveDataId(slug);
+      if (!dataId) return null;
+
+      const episodes = await fetchJson<AnikotoEpisode[]>(
+        `${ANIKOTO_API.replace(/\/$/, '')}/episodes?id=${encodeURIComponent(dataId)}`
+      );
+      if (!Array.isArray(episodes) || !episodes.length) return null;
+
+      cached = { slug, episodes, expiresAt: Date.now() + CACHE_TTL_MS };
       seriesCache.set(cacheKey, cached);
     }
-  }
-  if (!cached || cached.expiresAt <= Date.now()) {
-    let slug = '';
-    for (const name of names.slice(0, 2)) {
-      const res = await fetch(`${ANIKOTO_BASE}/filter?keyword=${encodeURIComponent(name)}`, {
-        headers: HEADERS,
-        signal: AbortSignal.timeout(7000),
-        cache: 'no-store',
-      });
-      if (!res.ok) continue;
-      const candidates = extractAnikotoCandidates(await res.text());
-      if (!candidates.length) continue;
-      const exact = candidates.find((c) => c.title && accepted.has(normalize(c.title)));
-      const loose = exact ?? candidates.find((c) => isTitleMatch(c.title, accepted));
-      slug = loose?.slug || '';
-      if (slug) break;
+
+    const entry = cached.episodes.find((ep) => Number(ep.num) === episode);
+    if (!entry) {
+      return {
+        title,
+        provider: 'Anikoto',
+        totalEpisodes: cached.episodes.length,
+        options: [],
+        notice: `Only ${cached.episodes.length} episodes available so far.`,
+      };
     }
-    if (!slug) return null;
+    if (mal && entry.malid && Number(entry.malid) !== mal) return null;
 
-    const dataId = await resolveDataId(slug);
-    if (!dataId) return null;
-
-    const episodes = await fetchJson<AnikotoEpisode[]>(
-      `${ANIKOTO_API.replace(/\/$/, '')}/episodes?id=${encodeURIComponent(dataId)}`
-    );
-    if (!Array.isArray(episodes) || !episodes.length) return null;
-
-    cached = { slug, episodes, expiresAt: Date.now() + CACHE_TTL_MS };
-    seriesCache.set(cacheKey, cached);
+    resolvedMal = Number(entry.malid) || 0;
+    link = `${ANIKOTO_BASE}/watch/${cached.slug}/ep-${episode}`;
+    totalEpisodes = cached.episodes.length;
   }
 
-  const entry = cached.episodes.find((ep) => Number(ep.num) === episode);
-  if (!entry) {
-    return {
-      title,
-      provider: 'Anikoto',
-      totalEpisodes: cached.episodes.length,
-      options: [],
-      notice: `Only ${cached.episodes.length} episodes available so far.`,
-    };
-  }
-  if (mal && entry.malid && Number(entry.malid) !== mal) return null;
-
-  const resolvedMal = Number(entry.malid) || mal;
   if (!resolvedMal || !Number.isSafeInteger(resolvedMal) || resolvedMal <= 0) return null;
 
   const subEmbed = megaPlayUrl(episode, false, resolvedMal);
@@ -294,18 +306,15 @@ export async function resolveAnikoto(
     });
   }
 
-  options.push(
-    { url: subEmbed, label: 'Subbed · Gintoki' },
-    { url: dubEmbed, label: 'Dubbed · Gintoki' },
-    { url: megaVidUrl(resolvedMal, episode, false), label: 'Subbed · Kagura' },
-    { url: megaVidUrl(resolvedMal, episode, true), label: 'Dubbed · Kagura' }
-  );
+  if (!options.length) {
+    return null;
+  }
 
   return {
     title,
     provider: 'Anikoto',
-    link: `${ANIKOTO_BASE}/watch/${cached.slug}/ep-${episode}`,
-    totalEpisodes: cached.episodes.length,
+    ...(link ? { link } : {}),
+    ...(totalEpisodes ? { totalEpisodes } : {}),
     options,
   };
 }

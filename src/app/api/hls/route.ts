@@ -48,8 +48,9 @@ export async function GET(request: Request) {
     fetchHeaders.Range = range;
   }
 
+  const isLikelyPlaylist = /\.m3u8(?:$|\?)/i.test(target.pathname + target.search);
   const fetched = await fetchWithSafeRedirects(target, fetchHeaders, {
-    timeoutMs: 12_000,
+    timeoutMs: isLikelyPlaylist ? 14_000 : 30_000,
     signal: request.signal,
   });
 

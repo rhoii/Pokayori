@@ -28,8 +28,8 @@ export async function fetchAniListCatalog<T>(body: string): Promise<T> {
       if (!response.ok) {
         const retryAfter = Number(response.headers?.get('retry-after'));
         if (response.status === 429) {
-          const waitSec = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(30, retryAfter) : 10;
-          if (waitSec > 2.5) {
+          const waitSec = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(20, retryAfter) : 1.5;
+          if (waitSec > 3) {
             rateLimitedUntil = Date.now() + waitSec * 1000;
             retryAllowed = false;
           } else {

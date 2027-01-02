@@ -56,9 +56,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         <div
           role={toast.tone === 'error' ? 'alert' : 'status'}
           aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
-          className={`animate-pk-popover-up fixed bottom-20 left-1/2 z-[180] flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl border ${toneBorder} bg-elevated px-4 py-2.5 text-sm text-ink shadow-[var(--shadow-lg)] sm:bottom-6`}
+          className={`animate-pk-popover-up fixed inset-x-4 bottom-20 z-[180] mx-auto flex w-fit max-w-[min(calc(100vw-2rem),28rem)] items-center gap-3 rounded-full border ${toneBorder} bg-elevated px-4 py-2.5 text-sm text-ink shadow-[var(--shadow-lg)] sm:inset-x-auto sm:bottom-6 sm:right-6 sm:mx-0`}
         >
-          <span className="min-w-0 flex-1">{toast.message}</span>
+          <span className="min-w-0 flex-1 truncate">{toast.message}</span>
           {toast.actionLabel && toast.onAction && (
             <button
               type="button"
@@ -75,7 +75,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={clearToast}
             aria-label="Dismiss notification"
-            className="pk-touch-target -mr-1 inline-flex shrink-0 items-center justify-center rounded-lg p-1 text-muted transition-colors hover:text-ink"
+            className="pk-touch-target -mr-1 inline-flex shrink-0 items-center justify-center rounded-full p-1 text-muted transition-colors hover:text-ink"
           >
             <X size={14} aria-hidden="true" />
           </button>
